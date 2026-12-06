@@ -658,3 +658,7 @@
  .chat-search-hit>svg:last-child{display:none}
  .chat-search-list{padding-inline:3px}
 }
+.diagnostics-fields{display:grid;gap:8px;min-width:0}
+.diagnostics-fields :is(input[type=url],textarea){box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--text);font:inherit}
+.diagnostics-fields label{overflow-wrap:anywhere}
+.diagnostics-fields textarea{resize:vertical}

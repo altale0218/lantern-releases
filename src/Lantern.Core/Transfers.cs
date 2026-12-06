@@ -25,7 +25,8 @@ internal sealed class SpeedMeter
         var first=samples.Peek(); return (bytes-first.Bytes)/Math.Max(.01,Stopwatch.GetElapsedTime(first.Tick,now).TotalSeconds);
     }
 }
-public record Decision(bool Accept);
+public record Decision(bool Accept, string? Reason = null);
+internal sealed class TransferDeclinedException() : IOException("已拒绝接收");
 public record FileDigest(string Id, string Sha256);
 public record Receipt(string TaskId, bool Verified);
 public static class Transfers
@@ -55,16 +56,20 @@ public static class Transfers
         if (total > MaxTaskBytes) throw new InvalidDataException("Task exceeds quota");
     }
     public static async Task SendAsync(SecureChannel channel, DeviceIdentity me, IReadOnlyList<SourceFile> sources,
-        string taskId, TransferOptions options, TransferControl control, Action<TransferProgress> progress, CancellationToken ct, Action<TransferOffer>? manifest = null)
+        string taskId, TransferOptions options, TransferControl control, Action<TransferProgress> progress, CancellationToken ct, Action<TransferOffer>? manifest = null, Action<string>? phase = null)
     {
         var offer = new TransferOffer(taskId, me, sources.Select(f => new FileOffer(Guid.NewGuid().ToString("N"), f.Name, f.Size, f.Mime)).ToArray());
         Validate(offer);
         manifest?.Invoke(offer);
+        phase?.Invoke("offer");
         await channel.SendJsonAsync(offer, ct);
         using (var decisionTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             decisionTimeout.CancelAfter(TimeSpan.FromMinutes(2));
-            if (!(await channel.ReceiveJsonAsync<Decision>(decisionTimeout.Token)).Accept) throw new IOException("对方已拒绝接收");
+            var decision = await channel.ReceiveJsonAsync<Decision>(decisionTimeout.Token);
+            if (!decision.Accept) throw new IOException(decision.Reason == "receiver-unavailable"
+                ? "接收端无法准备保存位置，请检查接收目录、可用空间和写入权限"
+                : "对方未接受传输，请检查接收端");
         }
         int chunkSize = Math.Clamp(options.ChunkBytes, 64 * 1024, 1024 * 1024);
         var buffer = ArrayPool<byte>.Shared.Rent(chunkSize);
@@ -74,6 +79,7 @@ public static class Transfers
             for (int i = 0; i < sources.Count; i++)
             {
                 var item = offer.Files[i];
+                phase?.Invoke("read-source");
                 await using var source = await sources[i].OpenRead();
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 long fileCompleted = 0;
@@ -84,7 +90,9 @@ public static class Transfers
                     int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(chunkSize, item.Size - fileCompleted)), ct);
                     if (read == 0) throw new IOException("源文件在传输过程中发生变化");
                     hash.AppendData(buffer, 0, read);
+                    phase?.Invoke("send-content");
                     await channel.SendAsync(buffer.AsMemory(0, read), ct);
+                    phase?.Invoke("read-source");
                     fileCompleted += read; completed += read;
                     progress(new(taskId, item.Id, completed, offer.Total, fileCompleted, meter.Observe(completed), "transferring"));
                     if (options.LimitMiB > 0)
@@ -95,6 +103,7 @@ public static class Transfers
                 }
                 if (await source.ReadAsync(buffer.AsMemory(0, 1), ct) != 0) throw new IOException("源文件大小发生变化");
                 await channel.SendJsonAsync(new FileDigest(item.Id, Convert.ToHexString(hash.GetHashAndReset())), ct);
+                phase?.Invoke("verify-receipt");
                 var receipt = await channel.ReceiveJsonAsync<Receipt>(ct);
                 if (!receipt.Verified || receipt.TaskId != item.Id) throw new CryptographicException("File integrity failed");
             }
@@ -104,7 +113,7 @@ public static class Transfers
     }
     public static async Task<string> ReceiveAsync(SecureChannel channel, DeviceIdentity authenticatedPeer, string inbox,
         Func<TransferOffer, Task<bool>> approve, TransferControl control, Action<TransferProgress> progress, CancellationToken ct,
-        Action<TransferOffer>? manifest = null, Func<string,CancellationToken,Task>? finalize = null, JsonElement? initialMessage = null)
+        Action<TransferOffer>? manifest = null, Func<string,CancellationToken,Task>? finalize = null, JsonElement? initialMessage = null, Action<string>? phase = null)
     {
         TransferOffer offer;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -119,20 +128,38 @@ public static class Transfers
         // Names shown to the user come from the authenticated identity, not manifest claims.
         offer = offer with { Sender = authenticatedPeer };
         manifest?.Invoke(offer);
-        bool accepted;
-        try { accepted = await approve(offer).WaitAsync(TimeSpan.FromMinutes(2), ct); }
-        catch (TimeoutException) { accepted = false; }
-        await channel.SendJsonAsync(new Decision(accepted), ct);
-        if (!accepted) throw new IOException("已拒绝接收");
-        Directory.CreateDirectory(inbox);
-        string root = Path.GetFullPath(inbox);
-        if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) throw new IOException("Inbox must not be a link");
-        string directory = Path.Combine(root, "Transfer-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        string root;
+        string directory;
+        try
+        {
+            phase?.Invoke("approval");
+            bool accepted;
+            try { accepted = await approve(offer).WaitAsync(TimeSpan.FromMinutes(2), ct); }
+            catch (TimeoutException) { accepted = false; }
+            if (!accepted)
+            {
+                await channel.SendJsonAsync(new Decision(false), ct);
+                throw new TransferDeclinedException();
+            }
+            phase?.Invoke("prepare-inbox");
+            Directory.CreateDirectory(inbox);
+            root = Path.GetFullPath(inbox);
+            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("接收目录不能是链接");
+            directory = Path.Combine(root, "Transfer-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception error) when (error is (IOException or UnauthorizedAccessException) and not TransferDeclinedException)
+        {
+            await channel.SendJsonAsync(new Decision(false, "receiver-unavailable"), ct);
+            throw;
+        }
         long completed = 0; var meter = new SpeedMeter();
         var buffer = ArrayPool<byte>.Shared.Rent(SecureChannel.MaxPlaintext);
         try
         {
+            await channel.SendJsonAsync(new Decision(true), ct);
+            phase?.Invoke("receive-content");
             foreach (var item in offer.Files)
             {
                 string partial = Path.Combine(directory, item.Id + ".part");
@@ -162,7 +189,11 @@ public static class Transfers
                 // A unique prefix avoids same-name collisions. No untrusted path components.
                 File.Move(partial, Path.Combine(directory, item.Id[..8] + "-" + item.Name), false);
                 // Commit the verified batch to its destination before the final success receipt.
-                if(item.Id==offer.Files[^1].Id&&finalize is not null)await finalize(directory,ct);
+                if (item.Id == offer.Files[^1].Id && finalize is not null)
+                {
+                    phase?.Invoke("publish");
+                    await finalize(directory, ct);
+                }
                 await channel.SendJsonAsync(new Receipt(item.Id, true), ct);
             }
             progress(new(offer.Id, "", completed, offer.Total, 0, 0, "completed"));

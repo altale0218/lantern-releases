@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.32";
-    public const int AndroidCode=65;
+    public const string Version="0.7.33";
+    public const int AndroidCode=66;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.32\n• 修复更新渠道和下载来源保存失败后的同步问题。保存未成功时，后台与界面均继续使用原先的渠道和来源。\n• 补齐 iPhone 和 iPad 模拟器的签名、首启及钥匙串检查步骤。";
+    public const string Notes="0.7.33\n• 接收端先准备保存目录，再开始接收。目录或空间不可用时向发送端返回明确原因。\n• 增加传输诊断，可预览、手动上传，或主动开启失败自动上传。后台支持按报告编号和任务编号查询。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

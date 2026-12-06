@@ -147,6 +147,39 @@ Test("Receiver decline happens before file data", async () =>
     await sender.SendJsonAsync(new TransferOffer(Guid.NewGuid().ToString("N"),alice,[new(Guid.NewGuid().ToString("N"),"private.bin",123,"bin")]),timeout.Token);
     Assert(!(await sender.ReceiveJsonAsync<Decision>(timeout.Token)).Accept);await Reject(async()=>await operation);Assert(!Directory.Exists(root));
 });
+Test("Unusable inbox is reported to the sender before opening the source", async () =>
+{
+    var (a, b) = await Sockets();
+    using var senderSocket = a;
+    using var receiverSocket = b;
+    byte[] key = RandomNumberGenerator.GetBytes(32);
+    await using var sender = new SecureChannel(a.GetStream(), key, true);
+    await using var receiver = new SecureChannel(b.GetStream(), key, false);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    string blockedInbox = Path.GetTempFileName();
+    bool opened = false;
+    try
+    {
+        var receive = Transfers.ReceiveAsync(receiver, alice, blockedInbox, _ => Task.FromResult(true), new(), _ => { }, timeout.Token);
+        var source = new SourceFile("sample.bin", 1, "application/octet-stream", () =>
+        {
+            opened = true;
+            return Task.FromResult<Stream>(new MemoryStream([1]));
+        });
+        try
+        {
+            await Transfers.SendAsync(sender, alice, [source], Guid.NewGuid().ToString("N"), new(), new(), _ => { }, timeout.Token);
+            throw new Exception("Expected an authenticated negative decision");
+        }
+        catch (IOException error)
+        {
+            Assert(error.Message.Contains("接收端无法准备保存位置", StringComparison.Ordinal));
+        }
+        await Reject(async () => await receive);
+        Assert(!opened && File.Exists(blockedInbox));
+    }
+    finally { File.Delete(blockedInbox); }
+});
 Test("Trusted device impersonation with wrong secret fails", async () =>
 {
     var fake=new TrustStore(new MemorySecrets());await fake.SaveAsync(new(bob,Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),DateTimeOffset.UtcNow));

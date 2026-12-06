@@ -150,6 +150,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     public async Task InitializeAsync(int port=LanService.DefaultPort)
     {
         Directory.CreateDirectory(host.DataDirectory);
+        InitializeDiagnostics();
         string? id = await host.Secrets.GetAsync("lantern.identity");
         if (id is null)
         {
@@ -470,6 +471,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     foreach (var item in tasks.Values.Where(t => IsFinished(t.State))){RemoveTask(item.Id);retrySources.TryRemove(item.Id,out _);}
                     await SaveHistoryAsync(); break;
                 case "open-network-settings": await host.OpenNetworkSettingsAsync(); break;
+                case "diagnostics-read": return GetDiagnostics();
+                case "diagnostics-settings": return SetDiagnostics(Text("endpoint"), command.GetProperty("automatic").GetBoolean());
+                case "diagnostics-upload": return await UploadDiagnosticsAsync();
                 case "setting":
                     if(Text("key")=="history"&&!command.GetProperty("value").GetBoolean()&&HasPrivateAndroidFiles())throw new IOException("请先导出或删除旧版接收文件，再关闭记录");
                     ApplySetting(Text("key"), command.GetProperty("value")); service.Discoverable = settings.Discoverable;
@@ -565,6 +569,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         var control = new TransferControl(); using var cancel = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         CancelSpeedForTransfer();
         controls[item.Id] = (control, cancel); bool entered = false;
+        string stage = "connect";
         try
         {
             await sendSlots.WaitAsync(cancel.Token); entered = true;
@@ -573,13 +578,14 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             await using (connected.Channel)
             {
                 lock (taskGate) item.State = "waiting";
-                await Transfers.SendAsync(connected.Channel, me, files.Select(f => f.Source).ToArray(), item.Id, new(settings.ChunkBytes, settings.LimitMiB), control, p => Progress(item, p), cancel.Token, offer => SetManifest(item, offer, files));
+                await Transfers.SendAsync(connected.Channel, me, files.Select(f => f.Source).ToArray(), item.Id, new(settings.ChunkBytes, settings.LimitMiB), control, p => Progress(item, p), cancel.Token, offer => SetManifest(item, offer, files), value => stage = value);
             }
             if (settings.Notifications) notice = "已完成发送：" + item.Name;
         }
         catch (Exception ex)
         {
             SetTransferFailure(item, ex, cancel.IsCancellationRequested);
+            if (!cancel.IsCancellationRequested) RecordTransferFailure("send", stage, ex, item);
             if (settings.Notifications) notice = "传输已结束：" + item.Message;
         }
         finally { controls.TryRemove(item.Id, out var ignored); if(item.State!="failed")retrySources.TryRemove(item.Id,out _);foreach(var id in retrySources.Keys.Where(id=>!tasks.ContainsKey(id)).ToArray())retrySources.TryRemove(id,out _);foreach(var old in tasks.Values.Where(t=>t.State=="failed").OrderByDescending(t=>t.Created).Skip(100))retrySources.TryRemove(old.Id,out _);if (entered) sendSlots.Release(); await SaveHistoryAsync(); }
@@ -590,16 +596,19 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         if(connection.FirstMessage is {} chat&&chat.TryGetProperty("Chat",out _)){await ReceiveChatAsync(connection,chat,ct);return;}
         CancelSpeedForTransfer();
         // Pair-only sessions close immediately; transfer sessions begin with an encrypted manifest.
-        var authenticatedTrust=await trust.FindAsync(connection.Peer.Id)??throw new UnauthorizedAccessException();
         UiTask? task = null; var control = new TransferControl(); using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        string stage = "manifest";
         try
         {
+            var authenticatedTrust=await trust.FindAsync(connection.Peer.Id)??throw new UnauthorizedAccessException();
             string folder = await Transfers.ReceiveAsync(connection.Channel, connection.Peer, Inbox, async offer =>
             {
                 // Disk-space check is done before accepting any content.
-                if (await trust.FindAsync(connection.Peer.Id) is null||!host.CanReceive) return false;
+                if (await trust.FindAsync(connection.Peer.Id) is null) return false;
+                if (!host.CanReceive) throw new IOException("接收目录的写入权限已失效");
                 var drive = new DriveInfo(host.Platform == "Windows" ? Path.GetPathRoot(Path.GetFullPath(Inbox))! : host.DataDirectory);
-                if (drive.IsReady && drive.AvailableFreeSpace < offer.Total + 64L * 1024 * 1024) return false;
+                if (host.Platform == "Windows" && !drive.IsReady) throw new IOException("接收磁盘不可用");
+                if (drive.IsReady && drive.AvailableFreeSpace < offer.Total + 64L * 1024 * 1024) throw new IOException("接收磁盘剩余空间不足");
                 if (settings.AutoAccept) return true;
                 var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 pending[offer.Id] = (offer, answer);
@@ -630,7 +639,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     });
                 }
                 task.Folder=await host.PublishReceivedAsync(staging,token);
-            },connection.FirstMessage);
+            },connection.FirstMessage,value => stage = value);
             if (task is not null)
             {
                 task.Folder ??= folder;
@@ -642,6 +651,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         catch (Exception ex)
         {
             if (task is not null) SetTransferFailure(task, ex, cancel.IsCancellationRequested);
+            if (!cancel.IsCancellationRequested) RecordTransferFailure("receive", stage, ex, task);
         }
         finally { if (task is not null){ controls.TryRemove(task.Id, out var ignored); await SaveHistoryAsync();} }
     }
@@ -651,7 +661,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         {
             bool offline = task.Message == OfflineReason;
             task.State = cancelled && !offline ? "cancelled" : "failed";
-            if (!offline) task.Message = error.Message;
+            if (!offline) task.Message = error is EndOfStreamException
+                ? "连接在传输完成前关闭，请查看接收端的失败详情或上传两端诊断日志"
+                : error.Message;
             task.Speed = 0;
         }
     }
