@@ -1,27 +1,27 @@
 [
   {
-    "tag_name": "v0.7.33",
+    "tag_name": "v0.7.34",
     "draft": false,
     "prerelease": true,
-    "body": "闪传 Lantern 0.7.33 测试版\n\n- 接收端先准备保存目录，再开始接收。目录或空间不可用时向发送端返回明确原因。\n- 增加传输诊断，可预览、手动上传，或主动开启失败自动上传。后台支持按报告编号和任务编号查询。\n- Android versionCode 66，Windows 手动确认安装。",
+    "body": "闪传 Lantern 0.7.34 测试版\n\n- Windows 更新中心支持直接打开更新程序，确认后在原路径升级，保留配对、设置和记录。\n- 安装前重新校验 Windows 更新包的 SHA-256、版本和文件清单。\n- Android versionCode 67，Windows 手动确认安装。",
     "assets": [
       {
         "name": "Lantern-Android.apk",
         "size": 47091315,
-        "digest": "sha256:1e4811011eab281dcf8ba954b230aaf39e53b842889beee82634e716144ee2e8",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.33/Lantern-Android.apk"
+        "digest": "sha256:666c489ad841c035c1e0d0719cbcec135df6f73aebd278a9942e2c08eb3e8dbd",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.34/Lantern-Android.apk"
       },
       {
         "name": "Lantern-Windows.zip",
-        "size": 3419631,
-        "digest": "sha256:17c70d78c0bcb647fad21ac204434ee3e0585a13d3cb6e8917ff80b0909e908e",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.33/Lantern-Windows.zip"
+        "size": 3420951,
+        "digest": "sha256:54c16e251cb62676817a4da8f05c974f2f42be223b9afb821cf952298e4b5aa7",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.34/Lantern-Windows.zip"
       },
       {
         "name": "SHA256SUMS.txt",
         "size": 172,
-        "digest": "sha256:637affb847b292c9108422acbe242bce9012d8492acc460722be4eb9914e53eb",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.33/SHA256SUMS.txt"
+        "digest": "sha256:90e1119b035d76ba06b643ce48f3f58d95f08cfd53a9166fd903b329292b2715",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.34/SHA256SUMS.txt"
       }
     ]
   }
