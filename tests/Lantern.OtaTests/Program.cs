@@ -124,9 +124,16 @@ feed.OversizedCatalog=true;
 Assert(!Ok(await Cmd(desktop,check)),"the actual catalog length is bounded even with a short length header");
 feed.OversizedCatalog=false;
 Assert(Ok(await Cmd(desktop,check)),"Windows checks public servers with no mobile device");
+Assert(!Ok(await Cmd(desktop,install))&&windows.Installs==0,"Windows cannot open an unverified download");
 await Cmd(desktop,download);
 await WaitPhase(desktop,"ready");
-Assert(Ok(await Cmd(desktop,install))&&windows.OpenedFolders==1&&windows.Installs==0,"Windows just opens the verified ZIP's folder");
+Assert(windows.Installs==0,"Downloading a Windows update never installs it");
+string windowsZip=Path.Combine(windows.DataDirectory,"OtaCache","Lantern-Windows.zip");
+byte[] validZip=await File.ReadAllBytesAsync(windowsZip);
+await File.AppendAllTextAsync(windowsZip,"tampered");
+Assert(!Ok(await Cmd(desktop,install))&&windows.Installs==0,"Windows rechecks a cached download before opening the installer");
+await File.WriteAllBytesAsync(windowsZip,validZip);
+Assert(Ok(await Cmd(desktop,install))&&windows.Installs==1,"Windows opens the updater only after a manual request");
 var pagedFeed=new FakeServers{LeadingBetaPages=4};
 var pagedHost=new Host("Windows",Path.Combine(root,"Paged"));
 await using(var paged=new AppController(pagedHost,new ServerUpdateClient(pagedFeed)))
@@ -208,7 +215,7 @@ sealed class Host(string platform,string directory):IPlatformHost
     public ISecretStore Secrets {get;}=new Secrets();
     public bool CanInstallUpdates {get;set;}=true;
     public bool RejectSignature {get;set;}
-    public int Validations,Installs,PermissionRequests,OpenedFolders;
+    public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}
     public Task ValidateUpdateAsync(string file,ServerRelease manifest)
     {
@@ -218,8 +225,14 @@ sealed class Host(string platform,string directory):IPlatformHost
         return Task.CompletedTask;
     }
     public Task InstallUpdateAsync(string file){Installs++;return Task.CompletedTask;}
+    public Task InstallWindowsUpdateAsync(string file,ServerRelease manifest)
+    {
+        if(manifest.Platform!="Windows"||Path.GetFileName(file)!="Lantern-Windows.zip")throw new InvalidDataException("Wrong Windows package");
+        Installs++;
+        return Task.CompletedTask;
+    }
     public Task<IReadOnlyList<PickedFile>> PickAsync()=>Task.FromResult<IReadOnlyList<PickedFile>>([]);
-    public Task OpenFolderAsync(string folder){OpenedFolders++;return Task.CompletedTask;}
+    public Task OpenFolderAsync(string folder)=>Task.CompletedTask;
     public Task<string?> ThumbnailAsync(string f,string m)=>Task.FromResult<string?>(null);
 }
 

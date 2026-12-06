@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.33";
-    public const int AndroidCode=66;
+    public const string Version="0.7.34";
+    public const int AndroidCode=67;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.33\n• 接收端先准备保存目录，再开始接收。目录或空间不可用时向发送端返回明确原因。\n• 增加传输诊断，可预览、手动上传，或主动开启失败自动上传。后台支持按报告编号和任务编号查询。";
+    public const string Notes="0.7.34\n• Windows 更新中心支持直接打开更新程序，确认后在原路径升级，保留配对、设置和记录。\n• 安装前重新校验 Windows 更新包的 SHA-256、版本和文件清单。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
@@ -235,8 +235,10 @@ public sealed partial class AppController
             await ValidateUpdateAsync(UpdateFile,release,life.Token);
             if(host.Platform=="Windows")
             {
-                await host.OpenFolderAsync(UpdateRoot);
-                return new{ok=true,message="请解压已校验的 Windows ZIP 后手动更新"};
+                if(tasks.Values.Any(task=>task.State is "transferring" or "paused" or "saving" or "queued" or "waiting"))
+                    throw new IOException("请先结束进行中的传输，再安装更新");
+                await host.InstallWindowsUpdateAsync(UpdateFile,release);
+                return new{ok=true,message="请在 Windows 更新窗口中确认"};
             }
             await host.InstallUpdateAsync(UpdateFile);
             return new{ok=true,message="请在系统安装界面确认"};

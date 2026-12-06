@@ -1,6 +1,6 @@
 {
   "kind": "reviewed-source-snapshot",
-  "version": "0.7.33",
+  "version": "0.7.34",
   "license": "MIT (prepared for maintainer review)",
   "includesGitHistory": false,
   "includesRuntimeData": false,
@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 14964,
-      "sha256": "e0b1b94da2b8f78e622a2f8d92441756fdb29797135c57608e015726ba3e007e"
+      "bytes": 15178,
+      "sha256": "5724578021c875e0727cc5edeb4f9465dc5402706d16e7a8afde86c4d895f45b"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -183,8 +183,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 5917,
-      "sha256": "de22efc62e25ed4f243e46b8dd28ee4640e13f3afdc76ccd3570871eae01939b"
+      "bytes": 5978,
+      "sha256": "938d58ec16f3844aa63588f784a6f9ac58212d6a0997f63b3534e16fcbf190fb"
     },
     {
       "path": "SECURITY.md",
@@ -214,12 +214,12 @@
     {
       "path": "src/Lantern.Android/Lantern.Android.csproj",
       "bytes": 2125,
-      "sha256": "3351de8a9d58357dd27dda19e705f4cc7566c81f775552065b23b930062dd1bd"
+      "sha256": "633e8a42ecc3214a3919d869d9652c0668ab2376eed664560b98baa8f3da7576"
     },
     {
       "path": "src/Lantern.Android/MainActivity.cs",
       "bytes": 20453,
-      "sha256": "c024bd7d908c6c3f9565fc38f6dd6e295081f60df88d5f44d5e53df588f706a4"
+      "sha256": "5f1cdcc21a1728606fb63ce01addd5c0a3c5ff7d2c25b7abd7fae16b48ce3872"
     },
     {
       "path": "src/Lantern.Android/Native/BrandSplashView.java",
@@ -229,7 +229,7 @@
     {
       "path": "src/Lantern.Android/Native/CrashCaptureApplication.java",
       "bytes": 2562,
-      "sha256": "a0b380d9ececb207965c190bd5fc6a48e49b6835c0fe3ad45a4c9a6a19be9078"
+      "sha256": "394b6b4fd784868774d22071cdc4c3918fdcb487ea337c38eb7b365313a8ff36"
     },
     {
       "path": "src/Lantern.Android/Native/CrashJournal.java",
@@ -239,7 +239,7 @@
     {
       "path": "src/Lantern.Android/Native/StartupActivity.java",
       "bytes": 9143,
-      "sha256": "5bc767a605614f8f706659855e4af7fa78c1156c8fe61ca05d4ce75d48ebc6b4"
+      "sha256": "d7d5b348c76f5636125472255b684ed0e5930444da04c52f1ed4ca93b277a520"
     },
     {
       "path": "src/Lantern.Android/Native/StartupManifestOverlay.xml",
@@ -313,8 +313,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/AppController.cs",
-      "bytes": 47504,
-      "sha256": "4447aa569b2e3293bb2d163bc3088ce894507fd6e16f8c8ee98a651ba9c4160f"
+      "bytes": 47655,
+      "sha256": "c21c70ea2b1a71648639aa170352fbb1f30b000900e90594cb84f3a811f0ad97"
     },
     {
       "path": "src/Lantern.AppLogic/Chat.cs",
@@ -343,8 +343,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 12322,
-      "sha256": "fe012130e120fc3b762a8ce5f34901e05ab5b3f116c4b062c0c1cb8ae2764a2c"
+      "bytes": 12491,
+      "sha256": "a7e8683e6db317a0f5abb5f5940ec7123f291f534770d237f3f5a7acafd33b07"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
@@ -469,7 +469,7 @@
     {
       "path": "src/Lantern.iOS/Lantern.iOS.csproj",
       "bytes": 1062,
-      "sha256": "d0bbf358d2a030ef3ccb9bccd8eaf9b4292ff8a18caf1406f74eec5b8aa6ba7e"
+      "sha256": "954a35ddbbb915ab21e94b3f9d5770294ce5e289652c71a611cf953010bc49fe"
     },
     {
       "path": "src/Lantern.iOS/LanternTabs.cs",
@@ -498,8 +498,8 @@
     },
     {
       "path": "src/Lantern.Windows/Lantern.Windows.csproj",
-      "bytes": 1529,
-      "sha256": "d5558c09f97e74bd5b322c3ee4f5feb75f11931e06962272be3eb1cc0366bca1"
+      "bytes": 1712,
+      "sha256": "cd93bfe952785a5a4203f2a1572904926eb38026eba904142b1dc09f54cd8854"
     },
     {
       "path": "src/Lantern.Windows/Program.cs",
@@ -523,8 +523,8 @@
     },
     {
       "path": "src/Lantern.Windows/WindowsHost.cs",
-      "bytes": 11255,
-      "sha256": "d87c58983a075f88b8206cc08a0d6511c1851993554171007b677c8b09e29622"
+      "bytes": 12696,
+      "sha256": "617f1578964a398842d4e7a5b210b137d3944f2329fba4745bf94dee795cede7"
     },
     {
       "path": "src/Lantern.Windows/WindowsReceiveStorage.cs",
@@ -603,8 +603,8 @@
     },
     {
       "path": "tests/Lantern.OtaTests/Program.cs",
-      "bytes": 21703,
-      "sha256": "88a6bf0da2f790fabedaef4100ad1c47ef76dbf4ce96f276ec3190149c79afe2"
+      "bytes": 22503,
+      "sha256": "4fb3e41f86286d231c03809821fd510cc3bc2e0245d048e81d36c32b3da875cc"
     },
     {
       "path": "tests/Lantern.PairingTests/Lantern.PairingTests.csproj",
@@ -753,8 +753,8 @@
     },
     {
       "path": "tests/ui/public-preview.cjs",
-      "bytes": 43024,
-      "sha256": "d434175950b4de970744126421648c85de55ac0b8c403e9f713bc5ced6fd9f1d"
+      "bytes": 42972,
+      "sha256": "58222ed97bc2974b2232f7922aa9abde9d2603bedef7278a4ddd06ae0f185c24"
     },
     {
       "path": "tests/ui/speed-test.cjs",
@@ -803,13 +803,13 @@
     },
     {
       "path": "tools/Update-Windows.ps1",
-      "bytes": 6757,
-      "sha256": "282536ed48f21526200c54e35eb02f38f64915ab8fdd1c718864f04ca3331d83"
+      "bytes": 9186,
+      "sha256": "6d3df00f6443459a5381492e47dad928b6bfcd942cd949ca7fbfdfe4454d546a"
     },
     {
       "path": "ui/app.js",
-      "bytes": 147696,
-      "sha256": "2004b7d07d085c0f0ef427e0bd6b7627071e350de25e7fbd03f2190e8eba89d3"
+      "bytes": 147698,
+      "sha256": "04991415dbb4d02f68957cce1753f8c75bb095fcc172ffbcbeb25cfa102891e5"
     },
     {
       "path": "ui/coast.svg",

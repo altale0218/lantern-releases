@@ -130,7 +130,7 @@ async function checkUpdateStages(p,platform){
  check(await p.locator('#ota-source').isDisabled(),platform+' source stays locked during download');
  check(await p.locator('.update-source-details').evaluate(details=>details.open),platform+' opened source diagnostics stay open during progress refresh');
  await p.evaluate(()=>{fixture.ota.phase='ready';window.lantern.setState(fixture)});
- check((await p.locator('[data-action="ota-install"]').innerText()).includes(platform==='Android'?'安装更新':'打开安装包目录'),platform+' verified installer uses the platform-specific action');
+ check((await p.locator('[data-action="ota-install"]').innerText()).includes('安装更新'),platform+' exposes installation after verification');
  await p.evaluate(()=>{fixture.ota.phase='current';window.lantern.setState(fixture)});
  check(await p.locator('.update-release-log').count()===0&&await p.locator('.current-release .release-notes').count()===1,platform+' current version displays only its own notes');
  await p.evaluate(()=>{
@@ -432,7 +432,7 @@ async function checkTouch(p,label){
    }
    await p.locator('[data-action="open-updates"]:visible').first().click();await route(p,'updates');await checkTouch(p,platform+' '+theme+' update center');
    await p.screenshot({path:path.join(output,platform.toLowerCase()+'-updates-'+theme+'.png'),fullPage:true});const text=await p.locator('.update-layout').innerText();
-   check(platform==='Windows'?text.includes('随后由你手动更新'):text.includes('通过互联网访问发布服务器'),platform+' '+theme+' platform-specific update instructions');
+   check(platform==='Windows'?text.includes('随后由你手动确认安装'):text.includes('通过互联网访问发布服务器'),platform+' '+theme+' platform-specific update instructions');
    check(await p.locator('#ota-source').inputValue()==='auto' && await p.locator('#ota-channel').inputValue()==='stable',platform+' '+theme+' default update source and channel');
    check(await p.locator('[data-action="ota-check"]').isEnabled()&&await p.locator('#ota-peer').count()===0,platform+' '+theme+' server updates work without a paired PC');
    check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),platform+' '+theme+' update instructions fit viewport');

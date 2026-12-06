@@ -36,6 +36,7 @@ public interface IPlatformHost
     int ApplicationVersionCode=>AppRelease.AndroidCode;
     Task ValidateUpdateAsync(string file,ServerRelease manifest)=>Task.FromException(new IOException("此平台不支持安装更新"));
     Task InstallUpdateAsync(string file)=>Task.FromException(new IOException("此平台不支持安装更新"));
+    Task InstallWindowsUpdateAsync(string file,ServerRelease release)=>Task.FromException(new IOException("此平台不支持安装 Windows 更新"));
     bool CanInstallUpdates=>false;
     Task OpenUpdatePermissionAsync()=>Task.FromException(new IOException("此平台不支持安装权限设置"));
     Task CopyLocalFileAsync(string file,bool received)=>Task.FromException(new IOException("此平台不支持复制文件"));

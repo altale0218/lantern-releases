@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Lantern.AppLogic;
@@ -82,6 +83,33 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
         });
     }
     public Task<IReadOnlyList<PickedFile>> RestoreSourcesAsync(IReadOnlyList<string> paths)=>PrepareFilesAsync(paths);
+    private Process? updateProcess;
+    public Task InstallWindowsUpdateAsync(string file, ServerRelease release)
+    {
+        if (updateProcess is { HasExited: false })
+            throw new IOException("Windows 更新窗口已经打开");
+        updateProcess?.Dispose();
+        updateProcess = null;
+
+        string installDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        string updater = Path.Combine(installDirectory, "Update-Windows.ps1");
+        if (!File.Exists(updater))
+            throw new IOException("找不到 Windows 更新程序，请重新安装完整的 Windows 发布包");
+
+        string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var start = new ProcessStartInfo(powershell)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = installDirectory
+        };
+        foreach (var argument in new[] { "-NoProfile", "-NoLogo", "-ExecutionPolicy", "Bypass", "-File", updater,
+            "-InstallDirectory", installDirectory, "-VerifiedPackage", file, "-ExpectedSha256", release.Sha256,
+            "-ExpectedVersion", release.Version })
+            start.ArgumentList.Add(argument);
+        updateProcess = Process.Start(start) ?? throw new IOException("无法打开 Windows 更新程序");
+        return Task.CompletedTask;
+    }
     public Task OpenFolderAsync(string folder)
     {
         folder=Storage.ValidateFolder(folder);
