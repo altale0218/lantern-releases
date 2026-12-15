@@ -36,10 +36,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep -F 'system-images;android-37.0;google_apis;x86_64' > "$RUNNER_TEMP/available-images"; then
-            IMAGE='system-images;android-37.0;google_apis;x86_64'
-          fi
-          echo "Image $IMAGE with SwiftShader"
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -52,11 +48,11 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           printf 'no\n' | "$avdmanager" create avd --name Lantern_API35 --package "$IMAGE" --device pixel_6 --force
           "$ANDROID_HOME/emulator/emulator" -avd Lantern_API35 -port 5554 -no-window -no-audio \
-            -no-snapshot -no-boot-anim -gpu swiftshader -feature -Vulkan -memory 6144 -partition-size 8192 \
+            -no-snapshot -no-boot-anim -gpu off -memory 6144 -partition-size 8192 \
             -camera-back none -camera-front none > "$RUNNER_TEMP/lantern-emulator.log" 2>&1 &
           emu=$!
           trap 'kill "$emu" 2>/dev/null || true' EXIT
-          device() { adb -s "$SERIAL" "$@"; }
+          device() { timeout 65 adb -s "$SERIAL" "$@"; }
           for attempt in $(seq 1 90); do
             if ! kill -0 "$emu" 2>/dev/null; then
               tail -n 100 "$RUNNER_TEMP/lantern-emulator.log"; exit 1;
@@ -75,6 +71,7 @@ jobs:
           test -s "$RUNNER_TEMP/lantern-package-service.log"
           echo "Android guest data partition before installation"
           device shell df -h /data
+          sleep 22
           device logcat -b crash -c
           install_apk() {
             output="$RUNNER_TEMP/lantern-install.txt"
@@ -84,7 +81,7 @@ jobs:
                 return 0
               fi
               cat "$output"
-              if ! grep -Eqi "Can.t find service|DEAD_OBJECT|broken pipe|device offline" "$output"; then return 1; fi
+              if ! grep -Eqi "Can.t find service|DEAD_OBJECT|broken pipe|device offline|NullPointerException|ServiceSpecificException" "$output"; then return 1; fi
               sleep 3
             done
             return 1
@@ -131,7 +128,7 @@ jobs:
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
           startup 72 0.7.39
-          trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
+          trap 'timeout 8 adb -s "$SERIAL" logcat -b crash -d | tail -135 || true; kill "$emu" 2>/dev/null || true' EXIT
           await_screen() {
             for trial in {1..6}; do
               if timeout 16 adb -s "$SERIAL" shell uiautomator dump /data/local/tmp/lantern-check.xml | grep -qi "dump"; then
