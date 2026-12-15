@@ -1,27 +1,27 @@
 [
   {
-    "tag_name": "v0.7.35",
+    "tag_name": "v0.7.36",
     "draft": false,
     "prerelease": true,
-    "body": "闪传 Lantern 0.7.35 测试版\n\n- iPhone 和 iPad 支持通过 AltStore Classic 订阅测试版和检查更新，接收文件可用快速查看预览并另存到“文件”。\n- iPad 宽屏聊天增加会话侧栏，窄窗口自动收起。改进跨端设备发现、文件打开和更新后接收记录的路径恢复。\n- 优化 Android 与 Windows 的发送卡片、聊天排版和切页动效，连接建立期间暂停 Windows 安装操作。\n- Android versionCode 68，Windows 手动确认安装。\n\niPhone 和 iPad 需要 iOS / iPadOS 17 或更新版本。使用 AltStore Classic 打开 Lantern-iOS.ipa，或在来源页添加[闪传测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)。请允许本地网络访问，并在传输期间保持应用位于前台。",
+    "body": "闪传 Lantern 0.7.36 测试版\n\n- iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n- 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n- 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n- Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。\n- 统一三端卡片圆角与留白，重排首次连接引导、优化进度页与动效，取消 Windows 侧栏选中项左侧描边。\n- iPhone 和 iPad 启动时自动发现附近设备，iPad 配对支持双栏与键盘避让。新版在局域网内展示硬件型号和设备短编号。\n- Android versionCode 69，Windows 手动确认安装。\n\niPhone 和 iPad 使用 [AltStore Classic 测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 更新。备用方式需要手动选择下载，校验通过后可在“文件”中的闪传 Lantern / Updates 找到 IPA，在 AltStore 中重签安装。",
     "assets": [
       {
         "name": "Lantern-Android.apk",
-        "size": 47099507,
-        "digest": "sha256:ff83409985ea46967243c79cc492b798cde54b0a731e4310b740fc442c601211",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.35/Lantern-Android.apk"
+        "size": 47107699,
+        "digest": "sha256:175b9fc6ff55f8aa9b4ec509ca70131c65f475c0d05e18f3c00e86c6e4574515",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.36/Lantern-Android.apk"
       },
       {
         "name": "Lantern-Windows.zip",
-        "size": 3425707,
-        "digest": "sha256:2ae6eca3aa102bf0f03a93ab9e65655073d2d6fb491ded52fab61d735e2f9b40",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.35/Lantern-Windows.zip"
+        "size": 3432344,
+        "digest": "sha256:4dc438c24394cfb5ed7a13c9f9a3f2f041a216aca435e8853d00925041b8f949",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.36/Lantern-Windows.zip"
       },
       {
         "name": "SHA256SUMS.txt",
         "size": 254,
-        "digest": "sha256:884ff6846cf71feb5e7d51362a365a0fc430ec051bbadd41e37f074659b20652",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.35/SHA256SUMS.txt"
+        "digest": "sha256:b03ab4b4c61dabac401516f52b8f4076bf582506b9a4c0a43c069afe38ebb904",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.36/SHA256SUMS.txt"
       }
     ]
   }
