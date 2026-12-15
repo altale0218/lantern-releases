@@ -162,6 +162,12 @@ await Cmd(b,new{type="close-pairing"});
 await Cmd(a,new{type="invite-pairing",id=bid});
 await Task.Delay(100);
 Assert((await State(b)).GetProperty("pairInvitation").ValueKind==JsonValueKind.Null,"Repeated display invitations throttled");
+var mismatchCode=(await Cmd(b,new{type="open-pairing"})).GetProperty("code").GetString();
+var mismatched=await Cmd(a,new{type="pair",address="127.0.0.1",port=Service(b).Port,code=mismatchCode,expectedId=cid});
+Assert(mismatched.GetProperty("started").GetBoolean(),"Selected-target check starts over the normal pairing transport");
+await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean()&&(await Requests(b)).Length==0,"target mismatch closes both sides");
+Assert(!await Trusted(a,bid)&&!await Trusted(b,aid)&&(await Requests(a)).Length==0,"Valid code from a different selected target cannot create trust");
+await Cmd(b,new{type="close-pairing"});
 await Begin(a,b);
 var ar=(await Requests(a)).Single();var br=(await Requests(b)).Single();
 Assert(ar.GetProperty("verificationCode").GetString()==br.GetProperty("verificationCode").GetString(),"both PAKE-authenticated sessions show identical verification code");
@@ -194,6 +200,14 @@ var wrongRoute=await Cmd(a,new{type="reconnect-device",id=cid,address="127.0.0.1
 Assert(!wrongRoute.GetProperty("ok").GetBoolean(),"manual reconnect rejects a different trusted device at the same address");
 var correctRoute=await Cmd(a,new{type="reconnect-device",id=cid,address="127.0.0.1",port=Service(c).Port});
 Assert(correctRoute.GetProperty("ok").GetBoolean()&&Service(a).Presence(cid)=="online","manual reconnect verifies the remembered key before advertising online");
+Service(a).ForgetPresence(cid);
+Service(a).Nearby[cid]=new(new(cid,"Example","iPadOS"),"127.0.0.1",Service(c).Port,DateTimeOffset.UtcNow);
+var checking=(await State(a)).GetProperty("devices").EnumerateArray().Single(d=>d.GetProperty("id").GetString()==cid);
+Assert(!checking.GetProperty("online").GetBoolean()&&checking.GetProperty("status").GetString()=="checking","Discovery alone never shows an authenticated paired device online");
+await Cmd(a,new{type="reconnect-device",id=cid,address="127.0.0.1",port=Service(c).Port});
+var refreshRevision=a.DiscoveryRefresh;
+await Cmd(a,new{type="refresh-devices"});
+Assert(a.DiscoveryRefresh!=refreshRevision&&Service(a).Presence(cid)=="online","Refresh notifies native discovery without dropping an authenticated route");
 var unpairedRoute=await Cmd(c,new{type="reconnect-device",id=bid,address="127.0.0.1",port=Service(b).Port});
 Assert(!unpairedRoute.GetProperty("ok").GetBoolean(),"manual reconnect cannot add an unpaired device");
 using(var socket=new TcpClient())
@@ -229,6 +243,13 @@ try
 {
     for(int i=0;i<4;i++){var pick=Element(a.SelectNativeFiles([blocked]));Assert((await Cmd(a,new{type="send",peerIds=new[]{bid},selectionId=pick.GetProperty("selectionId").GetString()})).GetProperty("ok").GetBoolean(),"file lane queued "+i);}
     await Until(()=>Task.FromResult(Volatile.Read(ref openedStreams)==4),"four file streams blocked");
+    // Simulate loss of the independent discovery link, keeping all four data sockets open.
+    var temporarilyUnavailable=(Action<string>)typeof(LanService).GetField(nameof(LanService.PeerUnavailable),
+        BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Service(a))!;
+    Service(a).ForgetPresence(bid);
+    temporarilyUnavailable(bid);
+    var restoredRoute=await Cmd(a,new{type="reconnect-device",id=bid,address="127.0.0.1",port=Service(b).Port});
+    Assert(restoredRoute.GetProperty("ok").GetBoolean()&&!releaseFiles.Task.IsCompleted,"Transient discovery loss permits authenticated reconnect while four file streams remain open");
     var chat=await Cmd(a,new{type="chat-send",peerId=bid,text="大文件传输时消息仍可送达"});Assert(chat.GetProperty("ok").GetBoolean(),"chat queued while all four file lanes busy");
     string chatId=chat.GetProperty("id").GetString()!;
     await Until(async()=>(await State(a)).GetProperty("tasks").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==chatId&&t.GetProperty("state").GetString()=="completed"),"chat bypasses four blocked file lanes",3000);

@@ -99,7 +99,7 @@ internal sealed partial class NativeShell
         stack.AddView(bar,new LP(-1,-2){TopMargin=Dp(2),BottomMargin=Dp(4)});
         return stack;
     }
-    private View TaskCard(Row row)
+    private View TaskCard(Row row,Holder holder)
     {
         var job=row.Transfer!;
         bool open=row.Detail=="open",multi=row.Title=="select";
@@ -134,13 +134,24 @@ internal sealed partial class NativeShell
         var amount=Text(job.Amount,13,muted);
         amount.SetSingleLine(true);amount.SetAutoSizeTextTypeUniformWithConfiguration(10,Math.Max(12,(int)(13*font)),1,(int)Android.Util.ComplexUnitType.Sp);
         caption.AddView(amount,new LP(0,Gap(23),1));
-        caption.AddView(Text($"{job.Ratio*100:0}%",13,status,true));
+        var percentage=Text($"{job.Ratio*100:0}%",13,status,true);
+        caption.AddView(percentage);
         card.AddView(caption,new LP(-1,-2));
-        if(job.Note!="")
+        if(job.Note!=""||job.State=="transferring")
         {
             var note=Text(job.Note,12,job.Failed?danger:muted);
             if(!open){note.SetMaxLines(2);note.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
             card.AddView(note,new LP(-1,-2){TopMargin=Dp(3)});
+            note.Visibility=job.Note==""?ViewStates.Gone:ViewStates.Visible;
+            if(job.State=="transferring")holder.UpdateProgress=update=>
+            {
+                int next=(int)(1000*update.Ratio);
+                track.SetProgress(next,canAnimate&&next>track.Progress&&track.IsShown);
+                track.ContentDescription=$"传输进度 {update.Ratio*100:0}%";
+                percentage.Text=$"{update.Ratio*100:0}%";
+                amount.Text=update.Amount;note.Text=update.Note;
+                note.Visibility=update.Note==""?ViewStates.Gone:ViewStates.Visible;
+            };
         }
         var actions=Line();actions.BaselineAligned=false;
         void Add(string label,Action run)

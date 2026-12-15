@@ -16,12 +16,27 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
     private Registration? registration;
     private Resolver? resolving;
     private long startAfter, observeAfter;
+    private long resolveDeadline,renewAfter;
+    private int seenRefresh;
 
     public void Refresh()
     {
         if (manager is null) return;
         if (!controller.IsDiscoverable) { Stop(); return; }
         long now = Environment.TickCount64;
+        if(resolving!=null&&now>=resolveDeadline)
+        {
+            // A missing NSD callback must not block every other peer in the queue.
+            resolving=null;
+            ResolveNext();
+        }
+        bool renew=now>=renewAfter||seenRefresh!=controller.DiscoveryRefresh;
+        if(renew)
+        {
+            seenRefresh=controller.DiscoveryRefresh;
+            renewAfter=now+30_000;
+            startAfter=observeAfter=0;
+        }
         if (now >= startAfter)
         {
             startAfter = now + 12_000;
@@ -39,13 +54,17 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
                 if (!TryNsd(() => manager.DiscoverServices(LocalServiceIdentity.Type, NsdProtocol.DnsSd, browser))) browser = null;
             }
             foreach (var (name, service) in found)
-                if (!routes.ContainsKey(name) && pending.Count < 100 && !pending.Contains(service) && resolving?.Service != service)
+                if ((renew||!routes.ContainsKey(name)) && pending.Count < 100 && !pending.Contains(service) && resolving?.Service != service)
                     pending.Enqueue(service);
             ResolveNext();
         }
         if (now < observeAfter) return;
         observeAfter = now + 2_000;
-        foreach (var route in routes.Values) controller.ObserveLocalService(route.Identity, route.Address, route.Port);
+        foreach (var (name,route) in routes.ToArray())
+        {
+            if(DateTimeOffset.UtcNow-route.SeenAt>TimeSpan.FromSeconds(75)){routes.Remove(name);continue;}
+            controller.ObserveLocalService(route.Identity,route.Address,route.Port);
+        }
     }
 
     private void Found(Browser source, NsdServiceInfo info)
@@ -70,6 +89,7 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
         {
             if (info.ServiceName is not { } name || !found.TryGetValue(name, out var current) || current != info) continue;
             resolving = new Resolver(this, info);
+            resolveDeadline=Environment.TickCount64+8_000;
             // The listener API is also available on Android 8 through 13.
 #pragma warning disable CA1422
             if (!TryNsd(() => manager!.ResolveService(info, resolving))) resolving = null;
@@ -103,6 +123,7 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
         var oldRegistration = registration;
         browser = null;
         registration = null;
+        resolving=null;
         found.Clear();
         routes.Clear();
         pending.Clear();

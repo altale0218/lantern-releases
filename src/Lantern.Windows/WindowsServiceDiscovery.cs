@@ -40,11 +40,18 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
         public Operation? Resolve;
     }
 
+    private int seenRefresh;
     public void Refresh()
     {
         while (updates.TryDequeue(out var update)) { Interlocked.Decrement(ref queued); update(); }
         if (!controller.IsDiscoverable) { Stop(); return; }
         long now = Environment.TickCount64;
+        if(seenRefresh!=controller.DiscoveryRefresh)
+        {
+            seenRefresh=controller.DiscoveryRefresh;
+            retryAt=observeAt=0;
+            foreach(var entry in entries.Values)entry.ProbeAt=0;
+        }
         if (now >= retryAt)
         {
             retryAt = now + 12_000;

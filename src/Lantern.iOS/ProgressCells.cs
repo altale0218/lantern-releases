@@ -114,13 +114,18 @@ internal sealed class TransferCell : UITableViewCell
         name.Text=item.Name;name.Font=UIFont.SystemFontOfSize(16*app.FontScale,UIFontWeight.Semibold);
         peer.Text=item.Caption;spec.Text=item.Spec;
         status.Text="  "+item.Status+"  ";status.TextColor=tone;status.BackgroundColor=tone.ColorWithAlpha(.12f);
-        meter.ProgressTintColor=tone;meter.Progress=(float)item.Ratio;
-        amount.Text=item.Amount;percent.Text=$"{item.Ratio*100:0}%";
+        meter.ProgressTintColor=tone;
         note.Lines=open?0:2;
-        note.Text=item.Note;note.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
+        note.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
         expand.Text=editing&&item.State is not ("completed" or "cancelled" or "failed" or "rejected")?"任务结束后可选择":"";
         expand.Hidden=expand.Text=="";
         Accessory=editing&&selected?UITableViewCellAccessory.Checkmark:UITableViewCellAccessory.None;
+        UpdateMeter(item,false);
+    }
+    internal void UpdateMeter(ProgressItem item,bool animate)
+    {
+        meter.SetProgress((float)item.Ratio,animate&&!UIAccessibility.IsReduceMotionEnabled&&item.Ratio>meter.Progress);
+        amount.Text=item.Amount;percent.Text=$"{item.Ratio*100:0}%";note.Text=item.Note;
         AccessibilityLabel=string.Join("，",item.Name,item.Caption,item.Spec,item.Status,item.Amount,percent.Text,item.Note,expand.Text);
         IsAccessibilityElement=true;
     }

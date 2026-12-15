@@ -197,7 +197,6 @@ internal sealed partial class LanternTabs : UITabBarController
         try
         {
             var input=JsonSerializer.SerializeToElement(command,AppController.Json);
-            if(input.S("type")=="refresh-devices")discovery.Refresh(restart:true);
             var result=JsonSerializer.SerializeToElement(await controller.DispatchAsync(input),AppController.Json);
             if(!result.B("ok")&&result.S("message").Length>0) Message("操作未完成",result.S("message"));
             if(refresh)await RefreshAsync(true);

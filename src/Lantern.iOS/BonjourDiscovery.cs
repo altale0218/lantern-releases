@@ -14,19 +14,32 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
     private NSNetServiceBrowser? browser;
     private NSNetService? advertised;
     private long retryAt, nextObservation;
+    private long nextScan;
+    private int seenRefresh;
 
     public void Refresh(bool restart = false)
     {
         if (!controller.IsDiscoverable) { Stop(); return; }
         long now = Environment.TickCount64;
         if (restart || retryAt != 0 && now >= retryAt) Stop();
+        if(seenRefresh!=controller.DiscoveryRefresh&&now>=nextScan)
+        {
+            seenRefresh=controller.DiscoveryRefresh;nextScan=now+1800;
+            var old=browser;
+            browser=null;
+            old?.Stop();old?.Dispose();
+            foreach(string key in services.Keys.ToArray())Remove(key);
+        }
         if (browser is null)
         {
+            if(advertised==null)
+            {
             advertised = new NSNetService(LocalServiceIdentity.Domain, Type, LocalServiceIdentity.InstanceName(controller.LocalIdentity), controller.ListeningPort);
             advertised.PublishFailure += (sender, _) => { if (sender == advertised) Retry(); };
             using var txt = NSData.FromArray(LocalServiceIdentity.ModelRecord(controller.DiscoveryModel));
             advertised.SetTxtRecordData(txt);
             advertised.Publish(NSNetServiceOptions.NoAutoRename);
+            }
             browser = new NSNetServiceBrowser();
             browser.FoundService += (sender, found) => { if (sender == browser) Resolve(found.Service); };
             browser.ServiceRemoved += (sender, removed) => { if (sender == browser) Remove(removed.Service.Name); };

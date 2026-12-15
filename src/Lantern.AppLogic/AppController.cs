@@ -191,11 +191,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         service.Paired += OnPaired;
         service.PairCodeRequested += RequestCodeDisplay;
         service.Error += message => notice = message;
-        service.PeerUnavailable += id=>
-        {
-            foreach(var task in tasks.Values.Where(t=>t.PeerId==id))if(controls.TryGetValue(task.Id,out var control))
-            {task.Message=OfflineReason;try{control.Cancel.Cancel();}catch(ObjectDisposedException){}}
-        };
+        service.PeerUnavailable += id=>_=CheckInterruptedTransfers(id);
         service.Start(port);
         await InitializeOtaAsync();
         StartStartupUpdateCheck();
@@ -205,6 +201,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     public int ListeningPort => service.Port;
     public string LocalAddress => Addresses();
     public bool IsDiscoverable => settings.Discoverable;
+    private int discoveryRefresh;
+    public int DiscoveryRefresh=>Volatile.Read(ref discoveryRefresh);
     public void ObserveLocalService(DeviceIdentity identity,string address,int port) => service.Observe(new(identity,address,port,DateTimeOffset.UtcNow));
     public async Task<object> GetStateAsync(bool includeThumbnailData = true)
     {
@@ -222,9 +220,15 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             var saved = savedById.GetValueOrDefault(id);
             var found = nearby.GetValueOrDefault(id);
             var identity = saved?.Identity ?? found!.Identity;
-            var presence=service.Presence(id);bool online=presence!="offline";
+            var presence=service.Presence(id);
+            if(saved!=null&&presence=="discovered")presence="checking";
+            bool online=saved==null?presence!="offline":presence=="online";
             bool transferring=online&&activePeers.Contains(id);
-            return new { id, conversationKey = saved is null ? "" : ConversationKey(saved), name = identity.Name, platform = identity.Platform, address = found?.Address, port = found?.Port ?? LanService.DefaultPort,
+            string connectionLabel=transferring?"正在传输":presence switch
+            {
+                "checking"=>"正在验证身份","online"=>"在线 · 已验证","discovered"=>"等待配对",_=>"离线"
+            };
+            return new { id, connectionLabel, conversationKey = saved is null ? "" : ConversationKey(saved), name = identity.Name, platform = identity.Platform, address = found?.Address, port = found?.Port ?? LanService.DefaultPort,
                 online, status=transferring?"transferring":presence, trusted = saved is not null, pairedAt = saved?.PairedAt.ToLocalTime().ToString("yyyy-MM-dd"), fingerprint = id };
         }).OrderByDescending(d=>d.online).ThenBy(d=>d.name,StringComparer.OrdinalIgnoreCase).ThenBy(d=>d.id).ToArray();
         var pairingState=PairSnapshot();
@@ -366,6 +370,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     try{ClearUpdateFiles();ota=new();return new{ok=true,message="更新缓存已删除"};}finally{otaGate.Release();}
                 case "refresh-devices":
                     lock (addressGate) addressSnapshot = default;
+                    Interlocked.Increment(ref discoveryRefresh);
                     service.RefreshDiscovery();return new{ok=true,message="正在刷新附近设备与在线状态"};
                 case "ready": return new { ok = true };
                 case "invite-pairing":
@@ -379,7 +384,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "pair":
                 {
                     string address = Text("address"), code = Text("code");
-                    return BeginPairing(address,code,command.TryGetProperty("port",out var targetPort)?targetPort.GetInt32():LanService.DefaultPort);
+                    return BeginPairing(address,code,command.TryGetProperty("port",out var targetPort)?targetPort.GetInt32():LanService.DefaultPort,
+                        command.TryGetProperty("expectedId",out var expectedId)?expectedId.GetString():null);
                 }
                 case "reconnect-device":
                 {
@@ -433,7 +439,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "forget":
                     CancelSpeedForPeer(Text("id"));
                     foreach (var task in tasks.Values.Where(t => t.PeerId == Text("id"))) if (controls.TryGetValue(task.Id, out var c)) c.Cancel.Cancel();
-                    await trust.ForgetAsync(Text("id")); return new { ok = true, message = "已撤销设备信任" };
+                    await trust.ForgetAsync(Text("id"));service.ForgetPresence(Text("id"));
+                    return new { ok = true, message = "已撤销设备信任" };
                 case "open-folder":
                     if (tasks.TryGetValue(Text("id"), out var open) && open.Folder is not null) await host.OpenFolderAsync(open.Folder);
                     else throw new IOException("接收文件夹不存在"); break;
@@ -600,6 +607,35 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             task.ProgressFile = null;
         }
     }
+    // A heartbeat is a separate TCP connection. Do not tear down a healthy stream
+    // when that connection is busy or a network interface is changing.
+    private async Task CheckInterruptedTransfers(string peer)
+    {
+        var token=life.Token;
+        try
+        {
+            while(!token.IsCancellationRequested&&service.Presence(peer)=="offline")
+            {
+                var watch=controls.Keys.Select(id=>tasks.GetValueOrDefault(id))
+                    .Where(t=>t!=null&&t.PeerId==peer&&t.Kind!="text"&&t.State is "waiting" or "transferring" or "paused")
+                    .Select(t=>(Task:t!,Bytes:t!.Completed)).ToArray();
+                if(watch.Length==0)return;
+                await Task.Delay(TimeSpan.FromSeconds(15),token);
+                if(service.Presence(peer)!="offline")return;
+                foreach(var (task,bytes) in watch)
+                {
+                    if(!controls.TryGetValue(task.Id,out var control))continue;
+                    lock(taskGate)
+                    {
+                        if(task.State is not ("transferring" or "waiting")||control.Control.IsPaused||task.Completed!=bytes)continue;
+                        task.Message=OfflineReason;
+                    }
+                    try{control.Cancel.Cancel();}catch(ObjectDisposedException){}
+                }
+            }
+        }
+        catch(OperationCanceledException)when(token.IsCancellationRequested){}
+    }
     private void Progress(UiTask task, TransferProgress p)
     {
         lock (taskGate)
@@ -629,7 +665,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         {
             await sendSlots.WaitAsync(cancel.Token); entered = true;
             lock (taskGate) item.State = "connecting";
-            var connected = await service.ConnectAsync(target.Address, target.Port, null, target.Identity.Id, cancel.Token);
+            if(await trust.FindAsync(item.PeerId) is not {} current||ConversationKey(current)!=item.ConversationKey)
+                throw new UnauthorizedAccessException("配对已更改，请重新选择接收设备");
+            if(service.Nearby.TryGetValue(item.PeerId,out var fresh)&&service.Presence(item.PeerId)=="online")target=fresh;
+            var connected = await service.ConnectAsync(target.Address, target.Port, null, item.PeerId, cancel.Token);
             await using (connected.Channel)
             {
                 lock (taskGate) item.State = "waiting";
@@ -659,7 +698,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             string folder = await Transfers.ReceiveAsync(connection.Channel, connection.Peer, Inbox, async offer =>
             {
                 // Disk-space check is done before accepting any content.
-                if (await trust.FindAsync(connection.Peer.Id) is null) return false;
+                if (await trust.FindAsync(connection.Peer.Id) is not {} trusted||ConversationKey(trusted)!=ConversationKey(authenticatedTrust)) return false;
                 if (!host.CanReceive) throw new IOException("接收目录的写入权限已失效");
                 var drive = new DriveInfo(host.Platform == "Windows" ? Path.GetPathRoot(Path.GetFullPath(Inbox))! : host.DataDirectory);
                 if (host.Platform == "Windows" && !drive.IsReady) throw new IOException("接收磁盘不可用");
@@ -671,10 +710,13 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 finally { pending.TryRemove(offer.Id, out var ignored); }
             }, control, p => { if (task is not null) Progress(task, p); }, cancel.Token, offer =>
             {
+                lock(taskGate)
+                {
                 if(tasks.ContainsKey(offer.Id))throw new InvalidDataException("任务编号已存在，请新建发送任务");
                 task = new() { Id = offer.Id, PeerId = connection.Peer.Id, Peer = connection.Peer.Name, Direction = "receive", Name = offer.Files.Length == 1 ? offer.Files[0].Name : $"收到文件 · {offer.Files.Length} 个文件", State = "waiting", Total = offer.Total, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") };
                 task.ConversationKey=ConversationKey(authenticatedTrust);
                 SetManifest(task, offer); StoreTask(task); sessionTasks[task.Id] = 0; controls[task.Id] = (control, cancel);
+                }
             },async (staging,token)=>
             {
                 if(task is null)return;
