@@ -6,17 +6,25 @@ permissions:
   contents: read
 jobs:
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: '35'
+            image: system-images;android-35;google_apis;x86_64
+          - api: '37'
+            image: system-images;android-37.0;default;x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
-      IMAGE: system-images;android-35;google_apis;x86_64
-      SDK: '35'
+      IMAGE: ${{ matrix.image }}
+      SDK: ${{ matrix.api }}
       SERIAL: emulator-5554
       PACKAGE: com.lantern.transfer
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: d36228b8f840a026b5905d8ab03fdee1cf838c6b
+          ref: 43ad408fe423a14a88150a2b317d062ca6cf086f
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -123,12 +131,13 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 71 0.7.38
+          startup 72 0.7.39
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
           def call(*args):
               return subprocess.check_output(['adb','-s',os.environ['SERIAL'],*args],timeout=30)
           def screen(name):
+              if os.environ['SDK']=='37': return
               with open(os.environ['RUNNER_TEMP']+'/qa-'+name+'.png','wb') as f:
                   data=call('exec-out','screencap','-p')
                   assert data.startswith(bytes.fromhex('89504e47')), data[:100]
@@ -155,6 +164,17 @@ jobs:
               screen('missing')
               raise RuntimeError('Missing '+label)
           time.sleep(4)
+          find('传输中心')
+          screen('home')
+          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
+          tap(find('进度'))
+          find('实时速度')
+          screen('progress')
+          tap(find('聊天'))
+          find('设备聊天')
+          screen('chats')
+          tap(find('传输'))
+          print('PASS Android native tabs, zero WebView, progress and conversations')
           tap(find('本机连接信息'))
           done=find('完成')
           screen('info')
@@ -186,10 +206,45 @@ jobs:
           assert switch().get('checked')!=s.get('checked')
           screen('toggled')
           print('PASS Android native panel, settings, toggle state change')
+          tap(switch())
+          tab_bounds=[]
+          for name in ['传输','聊天','进度','设置','传输']:
+              n=find(name)
+              a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+              tab_bounds.append((str((a+c)//2),str((b+d)//2)))
+          for x,y in tab_bounds*3:
+              call('shell','input','tap',x,y)
+          time.sleep(1)
+          find('传输中心')
+          call('shell','cmd','uimode','night','yes')
+          time.sleep(3)
+          find('选择文件')
+          screen('dark')
+          call('shell','settings','put','system','font_scale','1.3')
+          call('shell','wm','size','900x1700')
+          time.sleep(4)
+          find('传输中心')
+          screen('compact')
+          call('shell','settings','put','system','accelerometer_rotation','0')
+          call('shell','settings','put','system','user_rotation','1')
+          time.sleep(3)
+          find('传输中心')
+          screen('landscape')
+          call('shell','input','keyevent','KEYCODE_HOME')
+          time.sleep(2)
+          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
+          time.sleep(3)
+          find('传输中心')
+          assert os.environ['PACKAGE'] not in call('logcat','-b','crash','-d').decode(errors='ignore')
+          print('PASS rapid tabs, night mode, font scale, display resize, rotation, background/foreground')
           PY
+      - name: Report isolated startup failure
+        if: failure()
+        run: |
+          adb -s "$SERIAL" logcat -b crash -d | tail -45 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-controls
+          name: android-controls-${{ matrix.api }}
           path: ${{ runner.temp }}/qa-*.png
           retention-days: 1
