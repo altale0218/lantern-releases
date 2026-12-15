@@ -9,14 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
-      IMAGE: system-images;android-37.0;default;x86_64
-      SDK: '37'
+      IMAGE: system-images;android-35;google_apis;x86_64
+      SDK: '35'
       SERIAL: emulator-5554
       PACKAGE: com.lantern.transfer
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: f3d89628f5f9389b3d6bb210a80a0639b83d8aa2
+          ref: 1719b50320a73ade3db2c48bc12f69c726dfe431
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -40,8 +40,8 @@ jobs:
             tail -n 100 "$RUNNER_TEMP/lantern-sdk.log"; exit 1;
           }
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          printf 'no\n' | "$avdmanager" create avd --name Lantern_API37 --package "$IMAGE" --device pixel_6 --force
-          "$ANDROID_HOME/emulator/emulator" -avd Lantern_API37 -port 5554 -no-window -no-audio \
+          printf 'no\n' | "$avdmanager" create avd --name Lantern_API35 --package "$IMAGE" --device pixel_6 --force
+          "$ANDROID_HOME/emulator/emulator" -avd Lantern_API35 -port 5554 -no-window -no-audio \
             -no-snapshot -no-boot-anim -gpu software -memory 6144 -partition-size 8192 \
             -camera-back none -camera-front none > "$RUNNER_TEMP/lantern-emulator.log" 2>&1 &
           emu=$!
@@ -127,7 +127,9 @@ jobs:
               return subprocess.check_output(['adb','-s',os.environ['SERIAL'],*args],timeout=30)
           def screen(name):
               with open(os.environ['RUNNER_TEMP']+'/qa-'+name+'.png','wb') as f:
-                  f.write(call('exec-out','screencap','-p'))
+                  data=call('exec-out','screencap','-p')
+                  assert data.startswith(bytes.fromhex('89504e47')), data[:100]
+                  f.write(data)
           def tree():
               call('shell','uiautomator','dump','/sdcard/ui.xml')
               return list(ET.fromstring(call('exec-out','cat','/sdcard/ui.xml')).iter('node'))
