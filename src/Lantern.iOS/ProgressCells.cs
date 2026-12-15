@@ -116,6 +116,7 @@ internal sealed class TransferCell : UITableViewCell
         status.Text="  "+item.Status+"  ";status.TextColor=tone;status.BackgroundColor=tone.ColorWithAlpha(.12f);
         meter.ProgressTintColor=tone;meter.Progress=(float)item.Ratio;
         amount.Text=item.Amount;percent.Text=$"{item.Ratio*100:0}%";
+        note.Lines=open?0:2;
         note.Text=item.Note;note.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
         expand.Text=editing?"":open?"收起":"详情";expand.TextColor=app.Accent;
         Accessory=editing&&selected?UITableViewCellAccessory.Checkmark:UITableViewCellAccessory.None;

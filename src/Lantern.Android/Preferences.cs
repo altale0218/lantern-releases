@@ -187,7 +187,6 @@ internal sealed partial class NativeShell
         yield return new("folder","查看接收文件",host.ReceiveLocation);
         yield return new("update","安装更新",host.CanInstallUpdates?"已允许安装此来源的应用":"可选。仅在安装更新时需要此权限。",host.CanInstallUpdates?null:()=>_=Call(new{type="ota-install-permission"}));
         yield return new("info","版本更新 · "+AppRelease.Version,AppRelease.Notes);
-        yield return new("check","开始使用","",()=>Tab("transfer"),"primary");
     }
     private async Task LoadDiagnostics()
     {

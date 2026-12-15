@@ -213,8 +213,8 @@
     },
     {
       "path": "src/Lantern.Android/ConversationViews.cs",
-      "bytes": 8869,
-      "sha256": "649f64104445201d70d02761f2818fde41c512711b0007c36aa143dcbcc8c670"
+      "bytes": 9052,
+      "sha256": "4ed99870d3b764519ebf84bb6d5082c72619b9ad794c7da615e9f9b7974c312a"
     },
     {
       "path": "src/Lantern.Android/Glyph.cs",
@@ -283,8 +283,8 @@
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
-      "bytes": 12886,
-      "sha256": "3c25c670e5fd7903e30d15f5addc9ac39b88e3b69def971e0f0f3cb4edbc047d"
+      "bytes": 12803,
+      "sha256": "1dbfae4779787e37e9f0271f76547619c17c3cd702253b3f3a735150ae22f68b"
     },
     {
       "path": "src/Lantern.Android/ProgressLayout.cs",
@@ -573,13 +573,13 @@
     },
     {
       "path": "src/Lantern.iOS/ProgressCells.cs",
-      "bytes": 7798,
-      "sha256": "eedea48c4c5b9a6774a6de8f86325e695920787c15d8b9e364a930563fe1729c"
+      "bytes": 7827,
+      "sha256": "67f7bd5538327dc31c5fb8a71e9d8e92df56bb0385c3ef3d9d84400f28159885"
     },
     {
       "path": "src/Lantern.iOS/ProgressPage.cs",
-      "bytes": 9589,
-      "sha256": "187523124e89f2b3981d3ea21de9fbff719e4d51a3c6814e153e1ab7eeb911f4"
+      "bytes": 9498,
+      "sha256": "f95aa99ad7ca5124d8bc241592501d2b2b86034884583cb1f23de9ee4fc9dfdb"
     },
     {
       "path": "src/Lantern.iOS/README.md",

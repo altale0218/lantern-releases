@@ -73,7 +73,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         if(row.Summary!=null)
         {
             var cells=tableView.DequeueReusableCell("metrics") as ProgressOverviewCell??new ProgressOverviewCell(this);
-            cells.Bind(App,row.Summary,row.Selected,wide,visible.Length>0);
+            cells.Bind(App,row.Summary,row.Selected,wide,!editing&&visible.Length>0);
             return cells;
         }
         if(row.Transfer!=null)
@@ -125,7 +125,6 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
                 if(!job.Done()||job.S("state")=="failed")rows.AddRange(Operations(App,job,false));
                 if(open)
                 {
-                    if(item.Failed&&job.S("message")!="")rows.Add(new("","失败详情",item.Note));
                     if(job.S("direction")=="receive"&&job.S("folder")!=""&&job.S("state")=="completed")
                         rows.Add(new("folder","查看接收文件","",()=>_=App.Call(new{type="open-folder",id})));
                     rows.AddRange(Files(App,job));
