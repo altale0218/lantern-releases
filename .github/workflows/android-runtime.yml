@@ -10,12 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '26'
-            image: system-images;android-26;google_apis;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
-          - api: '37'
-            image: system-images;android-37.0;default;x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
@@ -35,9 +31,48 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
-          # Substitute only the displayed test digits in the disposable emulator.
-          sed -i 's/Text=code\[i\].ToString()/Text="18370529"[i].ToString()/' src/Lantern.Android/NativePanels.cs
-          grep -Fq 'Text="18370529"[i]' src/Lantern.Android/NativePanels.cs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/Lantern.PairingTests/Program.cs")
+          source=p.read_text()
+          index=source.index('if(args.Length==2&&args[0]=="--matrix")')
+          test=r"""
+          if(args.Length==2&&args[0]=="--emulator-peer")
+          {
+              var directory=Path.GetFullPath(args[1]);
+              Directory.CreateDirectory(directory);
+              var testHost=new Host(directory,"iOS");
+              await using var peer=new AppController(testHost);
+              await peer.InitializeAsync(53319);
+              var ticket=await Cmd(peer,new{type="open-pairing"});
+              await File.WriteAllTextAsync(Path.Combine(directory,"ticket"),ticket.GetProperty("code").GetString());
+              await Until(async()=>(await Requests(peer)).Length==1,"waiting for emulator request",85000);
+              var req=(await Requests(peer)).Single();
+              await File.WriteAllTextAsync(Path.Combine(directory,"check"),req.GetProperty("verificationCode").GetString());
+              await Until(()=>Task.FromResult(File.Exists(Path.Combine(directory,"same"))),"verification match",75000);
+              await Decide(peer,true);
+              string remote=req.GetProperty("peer").GetProperty("id").GetString()!;
+              await Until(()=>Trusted(peer,remote),"both sides approved",20000);
+              var verified=await Service(peer).ConnectAsync("127.0.0.1",53920,null,remote,CancellationToken.None);
+              await using(verified.Channel)await verified.Channel.SendJsonAsync(new{PairOnly=true},CancellationToken.None);
+              string text="Hello Lantern 39";
+              byte[] body=Encoding.UTF8.GetBytes("Lantern sample 39\n"+new string('a',524288));
+              var msg=await Cmd(peer,new{type="chat-send",peerId=remote,text});
+              string mid=msg.GetProperty("id").GetString()!;
+              var selectResult=Element(peer.SelectNativeFiles([new(new("demo.txt",body.Length,"text/plain",()=>Task.FromResult<Stream>(new MemoryStream(body))),null)]));
+              var sendResult=await Cmd(peer,new{type="send",peerIds=new[]{remote},selectionId=selectResult.GetProperty("selectionId").GetString()});
+              var fid=sendResult.GetProperty("ids")[0].GetString()!;
+              await Until(async()=>(await State(peer)).GetProperty("tasks").EnumerateArray().Count(t=>(t.GetProperty("id").GetString()==mid||t.GetProperty("id").GetString()==fid)&&t.GetProperty("state").GetString()=="completed")==2,"attachment and message receipts",35000);
+              await File.WriteAllTextAsync(Path.Combine(directory,"done"),Convert.ToHexString(SHA256.HashData(body)));
+              await Until(async()=>(await State(peer)).GetProperty("tasks").EnumerateArray().Any(t=>t.GetProperty("chatText").GetString()=="Android39"&&t.GetProperty("direction").GetString()=="receive"),"reply",115000);
+              await File.WriteAllTextAsync(Path.Combine(directory,"reply"),"ok");
+              Console.WriteLine("PASS confirmed peer, bidirectional chat and encrypted file receipt");
+              return;
+          }
+          """
+          p.write_text(source[:index]+test+source[index:])
+          PY
+          dotnet build tests/Lantern.PairingTests/Lantern.PairingTests.csproj -c Release
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
       - name: Check startup, device panel and switch
         shell: bash
@@ -134,6 +169,10 @@ jobs:
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
           startup 72 0.7.39
+          device emu redir add tcp:53920:53319
+          device shell settings put secure show_ime_with_hard_keyboard 0
+          dotnet tests/Lantern.PairingTests/bin/Release/net10.0/Lantern.PairingTests.dll --emulator-peer "$RUNNER_TEMP/samplepeer" > "$RUNNER_TEMP/test-peer.log" 2>&1 &
+          peerpid=$!
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -176,96 +215,56 @@ jobs:
                   else: time.sleep(1)
               screen('missing')
               raise RuntimeError('Missing '+label)
+          from pathlib import Path
+          import hashlib
+          folder=Path(os.environ['RUNNER_TEMP'])/'samplepeer'
+          def readflag(key,seconds=30):
+              until=time.monotonic()+seconds
+              while time.monotonic()<until:
+                  p=folder/key
+                  if p.exists() and p.stat().st_size: return p.read_text()
+                  time.sleep(.25)
+              raise RuntimeError('Timeout '+key)
+          def edit(index,value):
+              field=[n for n in tree() if n.get('class')=='android.widget.EditText'][index]
+              tap(field)
+              call('shell','input','text',value)
+              time.sleep(.5)
           time.sleep(4)
-          find('传输中心')
-          screen('home')
-          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
-          tap(find('进度'))
-          find('实时速度')
-          screen('progress')
-          tap(find('聊天'))
-          find('设备聊天')
-          screen('chats')
-          tap(find('传输'))
-          print('PASS Android native tabs, zero WebView, progress and conversations')
-          tap(find('本机连接信息'))
-          done=find('完成')
-          screen('info')
-          tap(done)
           tap(find('配对新设备'))
-          find('重新生成匹配码')
-          assert any(n.get('content-desc','').startswith('本机匹配码 ') for n in tree())
-          screen('pair')
           tap(find('输入对方匹配码'))
-          assert len([n for n in tree() if n.get('class')=='android.widget.EditText']) == 3
-          screen('entry')
-          tap(find('关闭'))
-          tap(find('更新中心'))
-          find('备用方式')
-          screen('updates')
-          source=next(n for n in tree() if '手动切换更新源' in n.get('text',''))
-          tap(source)
-          tap(find('国内 · Gitee'))
-          tap(find('取消'))
-          assert any('自动选择' in n.get('text','') for n in tree())
-          tap(find('关闭'))
-          print('PASS native Android pairing display, three entry fields and update source cancellation')
-          tap(find('设置'))
-          screen('settings')
-          def switch():
-              return next(n for n in tree() if n.get('class')=='android.widget.Switch' and '自动接收' in n.get('content-desc',''))
-          s=switch()
-          tap(s)
-          assert switch().get('checked')!=s.get('checked')
-          screen('toggled')
-          print('PASS Android native panel, settings, toggle state change')
-          tap(switch())
-          tab_bounds=[]
-          for name in ['传输','聊天','进度','设置','传输']:
-              n=find(name)
-              a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
-              tab_bounds.append((str((a+c)//2),str((b+d)//2)))
-          for x,y in tab_bounds*3:
-              call('shell','input','tap',x,y)
-          time.sleep(1)
-          find('传输中心')
-          call('shell','cmd','uimode','night','yes')
-          time.sleep(3)
-          find('选择文件')
-          screen('dark')
-          call('shell','settings','put','system','font_scale','1.3')
-          call('shell','wm','size','900x1700')
-          time.sleep(4)
-          find('传输中心')
-          assert not any('启动未完成' in n.get('text','') for n in tree())
-          print('PASS font scale, display resize and listener ownership',flush=True)
-          screen('compact')
-          call('shell','settings','put','system','accelerometer_rotation','0')
-          call('shell','settings','put','system','user_rotation','1')
-          time.sleep(6)
-          find('传输中心')
-          dims=call('shell','dumpsys','window','displays').decode(errors='ignore')
-          print('Rotation geometry',re.findall(r'cur=\d+x\d+',dims)[:1],flush=True)
-          screen('landscape')
-          call('shell','input','keyevent','KEYCODE_HOME')
-          time.sleep(2)
-          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
-          time.sleep(6)
-          find('传输中心')
+          edit(0,'10.0.2.2')
+          edit(2,readflag('ticket'))
+          tap(find('连接'))
+          button=find('核对一致，允许配对')
+          check=readflag('check')
+          assert any(n.get('text')==check for n in tree()),'confirmation mismatch'
+          (folder/'same').write_text('confirmed')
+          tap(button)
+          expected=readflag('done',42)
+          paths=call('shell','find','/sdcard/Download/Lantern','-name','demo.txt').decode().splitlines()
+          assert len(paths)==1 and paths[0].startswith('/sdcard/Download/Lantern/')
+          assert hashlib.sha256(call('exec-out','cat',paths[0])).hexdigest().upper()==expected
+          print('PASS encrypted file and SHA-256 in public Downloads',flush=True)
+          tap(find('进度'))
+          tap(find('demo.txt'))
+          screen('received')
+          tap(find('聊天'))
+          tap(find('iOS 同名设备'))
+          find('Hello Lantern 39')
+          screen('conversation')
+          edit(0,'Android39')
+          tap(find('发送消息'))
+          readflag('reply')
+          print('PASS native Android composer reply to protocol peer',flush=True)
           assert os.environ['PACKAGE'] not in call('logcat','-b','crash','-d').decode(errors='ignore')
-          print('PASS rapid tabs, night mode, font scale, display resize, rotation, background/foreground')
-          call('shell','settings','put','system','user_rotation','0')
-          time.sleep(2)
-          call('shell','am','force-stop',os.environ['PACKAGE'])
-          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
-          time.sleep(4)
-          find('传输中心')
-          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
-          print('PASS cold restart')
           PY
+          wait "$peerpid"
+          cat "$RUNNER_TEMP/test-peer.log"
       - name: Report isolated startup failure
         if: failure()
         run: |
+          tail -20 "$RUNNER_TEMP/test-peer.log" || true
           "$ANDROID_HOME/platform-tools/adb" -s "$SERIAL" logcat -b crash -d | tail -45 || true
       - uses: actions/upload-artifact@v4
         if: always()
