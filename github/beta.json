@@ -1,27 +1,27 @@
 [
   {
-    "tag_name": "v0.7.37",
+    "tag_name": "v0.7.38",
     "draft": false,
     "prerelease": true,
-    "body": "闪传 Lantern 0.7.37 测试版\n\n- iPhone 和 iPad 设置页接入原生 UISwitch，开关随系统外观和主题色变化。\n- 稍微缩小 iPhone 底部标签图标，保留系统点击区域。\n- iOS 26 起采用系统柔和滚动边缘，改善导航栏下方的过渡，聊天内容可滚入顶部安全区。\n- 本机信息改用 iOS 系统表单和 Android 系统对话框，按手机、平板显示图标，改进遮罩和开合动画。\n- Android 设置接入系统开关，调整移动端卡片层次、图标与切页反馈。\n- 首次进入 Apple 更新中心时对比 Gitee、GitHub 的订阅响应、下载采样速度、波动和失败次数。确认后固定线路，支持跳转 AltStore 和复制订阅链接。\n- Android versionCode 70，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n请在常用网络下选择。确认后闪传应用内无法切换，已有订阅请在 AltStore 中管理。",
+    "body": "闪传 Lantern 0.7.38 测试版\n\n- iPhone 和 iPad 的传输、进度、聊天、设置及更新中心改用 UIKit 原生页面，移除内嵌网页与脚本。\n- 统一页面和下拉回弹背景，主界面不再随双指缩放。系统预览保留图片和文档缩放。\n- 重新设计发送卡片、配对表单、聊天输入栏与任务详情。宽屏 iPad 支持会话列表和消息并排查看。\n- 设置改为原生分组列表，移除设置跳转入口。保留主题色、字体与界面间距选项。\n- iOS 与 Android 的匹配码按四位一组等宽居中显示，地址和操作按钮跟随主题色。\n- Android 配对与更新中心接入原生对话框。两端均可在备用方式中手动切换更新源，原有设备认证与传输校验保持不变。\n- Android versionCode 71，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
     "assets": [
       {
         "name": "Lantern-Android.apk",
-        "size": 47132426,
-        "digest": "sha256:9138d7cf7f2ad0837b96cc5095fdcefab71d028df9716df1f300cf9df658b8c9",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.37/Lantern-Android.apk"
+        "size": 47157002,
+        "digest": "sha256:6cd362651de101a3bc045662c2cfb1ae1eaa451f74fcf8233768b906732c1920",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.38/Lantern-Android.apk"
       },
       {
         "name": "Lantern-Windows.zip",
-        "size": 3442242,
-        "digest": "sha256:6d9a0dd6f4c94d43642ec6d4c7a51640d8477c1f0300ee2c0e93b7023c7e8683",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.37/Lantern-Windows.zip"
+        "size": 3443102,
+        "digest": "sha256:e05e7c23a6f24a6f0d99f5b58ee217eeb95ef989b0cfd8f4d22704416a077fe9",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.38/Lantern-Windows.zip"
       },
       {
         "name": "SHA256SUMS.txt",
         "size": 254,
-        "digest": "sha256:9dfa6891b21b347f6a643da55ce00d0ffb12b716bd75d8d1d8ae837f417a65de",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.37/SHA256SUMS.txt"
+        "digest": "sha256:b4d0721352714feb7b5aa76677e9d6b56cae02f5c96612a8c471f3850df27148",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.38/SHA256SUMS.txt"
       }
     ]
   }

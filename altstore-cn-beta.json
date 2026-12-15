@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.38",
+          "buildVersion": "71",
+          "date": "2026-12-15",
+          "localizedDescription": "闪传 Lantern 0.7.38 测试版\n\n- iPhone 和 iPad 的传输、进度、聊天、设置及更新中心改用 UIKit 原生页面，移除内嵌网页与脚本。\n- 统一页面和下拉回弹背景，主界面不再随双指缩放。系统预览保留图片和文档缩放。\n- 重新设计发送卡片、配对表单、聊天输入栏与任务详情。宽屏 iPad 支持会话列表和消息并排查看。\n- 设置改为原生分组列表，移除设置跳转入口。保留主题色、字体与界面间距选项。\n- iOS 与 Android 的匹配码按四位一组等宽居中显示，地址和操作按钮跟随主题色。\n- Android 配对与更新中心接入原生对话框。两端均可在备用方式中手动切换更新源，原有设备认证与传输校验保持不变。\n- Android versionCode 71，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.38/Lantern-iOS.ipa",
+          "size": 17865289,
+          "minOSVersion": "17.0",
+          "sha256": "9b048a1535e6a0c7515baee70a3d6abb5659695c73ca07fdbe1712f5d62fd86f"
+        },
+        {
           "version": "0.7.37",
           "buildVersion": "70",
           "date": "2026-12-15",
