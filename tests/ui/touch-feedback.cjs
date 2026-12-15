@@ -5,6 +5,16 @@ const server=http.createServer((q,r)=>fs.readFile(path.join(root,q.url==='/'?'in
 const state=platform=>({mode:'native',version:'0.7.2',self:{platform,name:'虚构测试设备'},settings:{theme:'light',autoAccept:true,discoverable:true,uiScale:100,fontScale:100},devices:[],tasks:[],pending:[],ota:{phase:'idle'},releaseNotes:{showOnStartup:false}});
 const check=(v,label)=>{assert.ok(v,label);checks++};
 async function route(p,name){await p.waitForFunction(n=>document.documentElement.dataset.page===n,name);await p.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))))}
+async function checkDoubleTap(p,selector){
+ const target=p.locator(selector).first();
+ await target.scrollIntoViewIfNeeded();
+ const scale=await p.evaluate(()=>visualViewport.scale);
+ check(await target.evaluate(el=>getComputedStyle(el).touchAction)==='manipulation',selector+' keeps pan and pinch without smart zoom');
+ const box=await target.boundingBox();
+ for(let i=0;i<2;i++)await p.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+ await p.waitForTimeout(350);
+ check(await p.evaluate(()=>visualViewport.scale)===scale,selector+' double tap preserves page scale');
+}
 async function press(p,cdp,selector,label){
  const e=p.locator(selector).first();await e.scrollIntoViewIfNeeded();await p.mouse.move(0,0);
  const style=()=>e.evaluate(e=>{const s=getComputedStyle(e);return {background:s.backgroundColor,border:s.borderColor,color:s.color,shadow:s.boxShadow,outline:s.outlineStyle,tap:s.webkitTapHighlightColor}});
@@ -20,6 +30,24 @@ async function press(p,cdp,selector,label){
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,headless:true});
  try{
+  for(const platform of ['iOS','iPadOS','Android','Windows']){
+   const viewport=platform==='iPadOS'||platform==='Windows'?{width:1024,height:768}:{width:390,height:844};
+   const p=await browser.newPage({viewport,isMobile:true,hasTouch:true});
+   await p.addInitScript(()=>{
+    localStorage.setItem('lantern.guide.v1','done');
+    localStorage.setItem('lantern.welcome.v1','done');
+   });
+   await p.goto('http://127.0.0.1:'+server.address().port);
+   await p.evaluate(s=>window.lantern.setState(s),state(platform));
+   await checkDoubleTap(p,'.send-card-heading h2');
+   await p.locator('[data-action="connection-help"]').first().tap();
+   await checkDoubleTap(p,'#modal .help-steps p');
+   await p.locator('#modal [data-action="close-modal"]').first().tap();
+   await p.evaluate(()=>window.lantern.openTab('settings'));
+   await route(p,'settings');
+   await checkDoubleTap(p,'[data-render-key="settings-updates"] h2');
+   await p.close();
+  }
   for(const size of [{width:320,height:640},{width:390,height:844},{width:844,height:390}])for(const theme of ['light','dark']){
    const p=await browser.newPage({viewport:size,isMobile:true,hasTouch:true}),cdp=await p.context().newCDPSession(p),label=theme+' '+size.width+'x'+size.height;
    await p.addInitScript(()=>{window.LanternNative={postMessage(raw){const m=JSON.parse(raw);if(m.id)setTimeout(()=>window.lanternNativeResult(m.id,{ok:true}),0)}}});

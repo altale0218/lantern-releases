@@ -82,6 +82,7 @@ public sealed class AppSettings
     public string UpdateSource { get; set; } = "auto";
     public string UpdateChannel { get; set; } = "stable";
     public string Theme { get; set; } = "system";
+    public string Accent { get; set; } = "jade";
     public int UiScale { get; set; } = 100;
     public int FontScale { get; set; } = 100;
     public bool ShowDeviceSecurityHint { get; set; }
@@ -544,6 +545,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         switch (key)
         {
             case "theme": settings.Theme = value.GetString() is "light" or "dark" or "system" ? value.GetString()! : throw new InvalidDataException("Invalid theme"); break;
+            case "accent":
+                settings.Accent = value.GetString() is "jade" or "ocean" or "iris" or "berry" or "amber" or "lime"
+                    ? value.GetString()! : throw new InvalidDataException("请选择可用的主题色");
+                break;
             case "uiScale": settings.UiScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
             case "fontScale": settings.FontScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
             case "discoverable": settings.Discoverable = value.GetBoolean(); break;

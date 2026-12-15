@@ -8,3 +8,7 @@
 6. 使用 `tools/New-ServerCatalog.ps1` 生成核验过的渠道清单，然后同步到对应更新分支。单站附件受限时，可通过 `-Sources github` 或 `-Sources gitee` 只更新已验证下载的来源。另一个来源的清单继续指向实际可下载的版本，其发行说明可以提供已验证的外站下载链接。
 
 客户端从项目固定的 HTTPS 发行接口读取版本，并对照同仓库发布的摘要。匹配的 Android 安装包还须通过原应用签名、包名和版本校验。Windows 使用经过摘要核对的 ZIP，由用户手动安装。发布资产和开发源码分别审查。
+
+## iPhone 和 iPad 测试包
+
+从同版源码运行 Apple device IPA and simulator checks。下载设备构建的 Lantern-iOS.ipa，检查 arm64、通用设备族、包名和隐私声明。把 IPA 的 SHA-256 追加到同一份校验清单，上传到 GitHub 并匿名核对。生成清单时加上 `-AltStore -Sources github -Channel beta`，需要 Python 3 读取 IPA 内的 Info.plist。检查 `altstore-beta.json` 中的版本顺序、安装包地址和权限，再把它与服务器清单一起推送到更新分支。Apple 设备由 AltStore Classic 使用用户的签名安装。

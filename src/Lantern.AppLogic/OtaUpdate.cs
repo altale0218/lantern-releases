@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.35";
-    public const int AndroidCode=68;
+    public const string Version="0.7.36";
+    public const int AndroidCode=69;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.35\n• iPhone 和 iPad 支持通过 AltStore Classic 订阅测试版和检查更新，接收文件可用快速查看预览并另存到“文件”。\n• iPad 宽屏聊天增加会话侧栏，窄窗口自动收起。改进跨端设备发现、文件打开和更新后接收记录的路径恢复。\n• 优化 Android 与 Windows 的发送卡片、聊天排版和切页动效，连接建立期间暂停 Windows 安装操作。";
+    public const string Notes="0.7.36\n• iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n• 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n• 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

@@ -67,6 +67,36 @@ function privacyInfo(){openModal(modalTop('shield')+'<h2>你的内容，如何�
 let renderedRoute='',routeEntry=null;
 const primaryScroll=new Map();
 const applePlatform=platform=>platform==='iOS'||platform==='iPadOS';
+const accents={
+ jade:['翡翠','#00765c','#61dfb9'],ocean:['海蓝','#1162bb','#85baff'],
+ iris:['紫藤','#7042bd','#bea3ff'],berry:['莓红','#b02d63','#ff99c1'],
+ amber:['琥珀','#995000','#ffbc62'],lime:['青柠','#507217','#c3e990']
+};
+function applyAccent(){
+ const root=document.documentElement;
+ const key=Object.hasOwn(accents,state.settings.accent)?state.settings.accent:'jade';
+ const color=accents[key][root.dataset.theme==='dark'?2:1];
+ if(root.style.getPropertyValue('--accent')!==color)root.style.setProperty('--accent',color);
+ root.dataset.accent=key;
+ return parseInt(color.slice(1),16);
+}
+function accentChooser(){
+ const current=document.documentElement.dataset.accent;
+ return '<fieldset class="accent-picker"><legend>主题色 · '+accents[current][0]+'</legend><div>'+
+  Object.entries(accents).map(([key,[name,light,dark]])=>'<button aria-label="'+name+'" title="'+name+'" aria-pressed="'+(key===current)+
+   '" data-accent-choice="'+key+'" style="--swatch-light:'+light+';--swatch-dark:'+dark+'">'+icon('check')+'</button>').join('')+
+  '</div></fieldset>';
+}
+let navigationSignature='';
+function syncAppleNavigation(title,current,tint){
+ if(!window.LanternUIKit)return;
+ const message=JSON.stringify({id:0,command:{type:'navigation',route:page,title,tint,
+  update:['available','ready'].includes(state.ota?.phase),searchable:!!current?.items.length}});
+ if(message!==navigationSignature){
+  navigationSignature=message;
+  window.LanternNative.postMessage(message);
+ }
+}
 const deviceIcon=platform=>platform==='iPadOS'?'devices':platform==='Android'||platform==='iOS'?'phone':'monitor';
 const motionEase='cubic-bezier(.2,.78,.24,1)';
 const currentRoute=()=>page==='chat'?'chat:'+chatKey:page;
@@ -113,10 +143,10 @@ function render(){
   routeEntry?.cancel();
   routeEntry=null;
  }
+ if(navigating)syncNativeTab(target);
  renderFrame();
  renderedRoute=target;
  if(!navigating)return;
- syncNativeTab(target);
  if(!previous)return;
  window.scrollTo({left:0,top:primaryScroll.get(target)||0,behavior:'instant'});
  if(!modalType&&inputRoot.dataset.inputModality==='keyboard'){
@@ -139,12 +169,15 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  updateThumbnailPreference();
  const root=document.documentElement,secondary=page==='chat'||page==='updates'||page==='speed-test';if(root.dataset.page!==page)root.dataset.page=page;if(root.dataset.platform!==state.self.platform)root.dataset.platform=state.self.platform;if(root.dataset.secondary!==String(secondary))root.dataset.secondary=String(secondary);if(page!=='chat'){root.classList.remove('chat-short','chat-compact');if(root.dataset.chatOpen!=='false')root.dataset.chatOpen='false';}
  window.LanternTheme.apply(state.settings.theme,state.systemTheme);const sizingChanged=applySizing();
+ const tint=applyAccent();
+ if(window.LanternUIKit)root.dataset.uikit='true';
  const current=page==='chat'?currentConversation():null,title=({transfer:'传输中心',progress:'传输进度',history:'设备聊天',settings:'设置',chat:current?.name||'聊天',updates:'更新中心','speed-test':'连接测速'})[page]||'传输中心';
+ syncAppleNavigation(title,current,tint);
  const updateButton=page!=='updates'?'<button class="icon-btn update-entry" data-action="open-updates" aria-label="更新中心" title="检查更新与更新日志">'+icon('download')+(state.ota?.phase==='available'||state.ota?.phase==='ready'?'<i class="update-dot"></i>':'')+'</button>':'';
  const peerAvatar=page==='chat'&&current?.device?'<span class="conversation-avatar '+(current.device.online?'is-online':'')+'" aria-hidden="true">'+icon(deviceIcon(current.device.platform))+'</span>':'';
  const secondaryActions=page==='chat'?'<div class="chat-header-actions"><button class="icon-btn" data-action="chat-search" aria-label="查找聊天记录" title="查找聊天记录"'+(current?.items.length?'':' disabled')+'>'+icon('search')+'</button>'+
   '<button class="icon-btn" data-action="chat-record-menu" aria-label="聊天记录管理" aria-pressed="'+recordMode+'" title="'+(recordMode?'退出记录多选':'管理聊天记录')+'">'+icon('log')+'</button>'+updateButton+'</div>':updateButton;
- const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.35'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(applePlatform(state.self.platform)&&page==='transfer'?'<button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
+ const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.36'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(applePlatform(state.self.platform)&&page==='transfer'?'<button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
  const activeTransfers=secondary?0:state.tasks.reduce((count,task)=>count+(isActiveFileTask(task)?1:0),0);
  const sidebar=secondary?'':'<aside class="sidebar"><div class="brand"><div class="brand-icon">'+icon('bolt')+'</div><span>闪传<small>LANTERN</small></span></div><div class="nav-label">设备与传输</div><nav aria-label="主导航">'+navigationButtons(activeTransfers,false)+'</nav><div class="sidebar-foot">'+(state.settings.showSidebarSecurityHint?'<div class="secure-note">'+icon('shield','shield')+'<h3>只在你的设备之间</h3><p>密码认证配对 · 端到端加密<br>无需服务器，文件留在局域网。</p><button class="link" data-page="settings">查看安全设置 '+icon('arrow')+'</button></div>':'')+'<div class="self-device"><div class="self-avatar">'+icon(deviceIcon(state.self.platform))+'</div><div class="grow"><b>'+esc(state.self.name)+'</b><small>本机 · '+esc(state.self.platform)+'</small></div><button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button></div></div></aside>';
  const content=page==='transfer'?transferPage():page==='progress'?progressPage():page==='history'?historyPage():page==='chat'?chatPage(current):page==='updates'?updatesPage():page==='speed-test'?speedTestPage():settingsPage();
@@ -157,7 +190,13 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  if(changed||sizingChanged)queueChatResize();
 }
 
-function heading(title,sub='',button=''){return`<div class="page-heading${!sub&&!button?' title-only':''}"><div><h1 tabindex="-1">${title}</h1>${sub?'<p>'+sub+'</p>':''}</div>${button}</div>`}
+function heading(title,sub='',button=''){
+ if(applePlatform(state.self.platform)){
+  if(!button||window.LanternUIKit&&page==='transfer')return '';
+  return '<div class="apple-page-actions">'+button+'</div>';
+ }
+ return `<div class="page-heading${!sub&&!button?' title-only':''}"><div><h1 tabindex="-1">${title}</h1>${sub?'<p>'+sub+'</p>':''}</div>${button}</div>`;
+}
 function pairButton(){return`<button class="btn secondary" data-action="pair">${icon('plus')} 配对新设备</button>`}
 function sendPanel(pairedCount){
  const canDrop=state.self.platform==='Windows'&&state.settings.allowFileDrop!==false;
@@ -522,7 +561,8 @@ function resizeChat(){
  const short=selected&&bottom/zoom<520;if(root.classList.contains('chat-short')!==short)root.classList.toggle('chat-short',short);
  const nav=document.querySelector('.mobile-nav'),navHeight=nav&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().height:0;
  const compact=(bottom-navHeight)/zoom<720;if(root.classList.contains('chat-compact')!==compact)root.classList.toggle('chat-compact',compact);
- const available=Math.max(100,(bottom-navHeight-layout.getBoundingClientRect().top)/zoom-8),value=Math.floor(available)+'px';
+ const appleBottom=window.LanternUIKit&&bottom>=innerHeight-10?parseFloat(root.style.getPropertyValue('--native-bottom'))||0:0;
+ const available=Math.max(100,(bottom-navHeight-appleBottom-layout.getBoundingClientRect().top)/zoom-8),value=Math.floor(available)+'px';
  const toastTop=Math.floor((layout.getBoundingClientRect().top+(document.querySelector('.chat-selection-bar')?.getBoundingClientRect().height||0))/zoom+8)+'px';if(root.style.getPropertyValue('--chat-toast-top')!==toastTop)root.style.setProperty('--chat-toast-top',toastTop);
  if(root.style.getPropertyValue('--chat-height')!==value)root.style.setProperty('--chat-height',value);
  scrollChat();
@@ -562,7 +602,7 @@ function sizingSettings(){return [['uiScale','界面缩放','调整整体控件�
 function updatesPage(){
  return '<div class="update-layout">'+updateSettings()+
   '<section class="settings-group current-release"><h2>'+icon('log')+'当前版本更新日志</h2><b class="update-version">Lantern '+
-  esc(state.version||'0.7.35')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
+  esc(state.version||'0.7.36')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
 }
 const updateServers={auto:'自动选择',github:'GitHub',gitee:'Gitee'};
 const updateChannels={stable:'稳定版',beta:'测试版'};
@@ -636,7 +676,8 @@ function jumpToSettingsGroup(select){
  title.tabIndex=-1;
  title.focus({preventScroll:true});
  const header=document.querySelector('.topbar');
- const headerHeight=getComputedStyle(header).position==='sticky'?header.getBoundingClientRect().height:0;
+ const headerHeight=window.LanternUIKit?(parseFloat(document.documentElement.style.getPropertyValue('--native-top'))||0)
+  :getComputedStyle(header).position==='sticky'?header.getBoundingClientRect().height:0;
  const top=window.scrollY+title.getBoundingClientRect().top-headerHeight-12;
  window.scrollTo({top,left:0,behavior:'instant'});
 }
@@ -654,11 +695,11 @@ async function openDiagnostics(){
 }
 function settingsPage(){const windows=state.self.platform==='Windows',apple=applePlatform(state.self.platform),status=state.transferNotifications||{};return `<div class="settings-heading">${heading('设置')}${settingsJump(apple)}</div><div class="preferences-grid">
 <section class="settings-group" data-render-key="settings-receive"><h2>${icon('shield')} 接收与连接</h2>${settingToggle('autoAccept','自动接收认证设备的文件','仅在已配对设备通过密钥认证后自动保存。关闭后每次确认。')}${settingToggle('discoverable','允许局域网发现','让同一局域网的设备找到你。发现不会自动配对。')}<div class="setting"><div class="grow"><b>接收位置</b><small>${esc(state.inbox||'手机存储 / Download / Lantern')}</small></div>${apple?'':`<div class="preference-actions"><button class="btn secondary" data-action="choose-receive-folder">更改位置</button>${windows?'<button class="btn ghost" data-action="reset-receive-folder">恢复下载文件夹</button>':''}</div>`}</div></section>
-<section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${sizingSettings()}</section>
+<section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${accentChooser()}${sizingSettings()}</section>
 <section class="settings-group" data-render-key="settings-files"><h2>${icon('log')} 文件与记录</h2>${settingToggle('thumbnails','图片和视频缩略图','在本机生成预览；接收文件完成校验后才生成。')}${settingToggle('history','保存聊天与传输记录','文字、记录与缩略图加密保存在本机；关闭后仅保留当前会话。')}${windows?settingToggle('allowFileDrop','拖拽文件发送','拖入窗口任意位置，再选择一个或多个发送对象。'):''}<details class="advanced-settings" data-motion-disclosure><summary>高级传输选项</summary><div class="setting"><div class="grow"><b>发送速度上限</b><small>为其他应用预留带宽。</small></div><select data-setting="limitMiB" aria-label="发送速度上限">${[[0,'不限速'],[10,'10 MB/s'],[30,'30 MB/s'],[60,'60 MB/s']].map(([v,l])=>'<option value="'+v+'" '+(Number(state.settings.limitMiB)===v?'selected':'')+'>'+l+'</option>').join('')}</select></div></details></section>
 ${apple?'':`<section class="settings-group" data-render-key="settings-notifications"><h2>${icon('bell')} 通知</h2>${windows?settingToggle('windowsNotifications','系统传输通知','显示传输开始、完成与失败；点击通知返回应用。')+settingToggle('windowsTaskbarProgress','任务栏传输进度','在任务栏图标显示任务合并进度。'):settingToggle('transferNotifications','通知栏传输状态','合并显示进度、速度与结果；传输期间请保持应用运行。')}${settingToggle('notificationDetails','在通知中显示文件名','默认关闭，保护通知区域的内容隐私。')}${windows?'':'<div class="setting"><div class="grow"><b>系统通知权限</b><small>'+(status.enabled?'已允许系统通知，可在系统设置管理。':'需要系统授权才能显示通知栏传输状态。')+'</small></div><button class="btn secondary" data-action="'+(status.enabled?'notification-settings':'notification-permission')+'">'+(status.enabled?'系统设置':'允许通知')+'</button></div>'}</section>`}
-<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.35'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
-<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.35')}</span></h2></div><div class="about-actions"><button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
+<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.36'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
+<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.36')}</span></h2></div><div class="about-actions"><button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
 let modalOrigin=null,modalRevision=0;
 function patchModalContent(html,type){
  const titlePattern=/<h2(?=\s|>)(?![^>]*\bid=)/i;
@@ -1051,6 +1092,18 @@ if(b.dataset.exportAppleFile){
  await command('export-apple-file',{id:b.dataset.task,fileId:b.dataset.exportAppleFile});
  return;
 }
+if(b.dataset.accentChoice){
+ const value=b.dataset.accentChoice;
+ if(!Object.hasOwn(accents,value)||pendingSettings.has('accent'))return;
+ pendingSettings.add('accent');
+ try{
+  if(state.mode!=='preview'&&!(await command('setting',{key:'accent',value}))?.ok)return;
+  state.settings.accent=value;
+  if(state.mode==='preview')localStorage.setItem('lantern.preview.settings',JSON.stringify(state.settings));
+  render();
+ }finally{pendingSettings.delete('accent')}
+ return;
+}
 if(b.dataset.action==='open-guide'){showGuide();return;}
 if(b.dataset.action==='ota-clear-confirm'){
  openModal(modalTop('download')+'<h2>删除已下载的更新？</h2><p>之后可以从发布服务器重新下载。</p><div class="modal-actions"><button class="btn ghost" data-action="close-modal">保留</button><button class="btn primary" data-action="ota-clear-approved">删除安装包</button></div>','ota-clear');
@@ -1412,6 +1465,12 @@ window.addEventListener('resize',()=>closeFileMenu());window.addEventListener('b
 
 // Native hosts expose only a message bridge. No file paths or secrets enter JavaScript.
 const nativePost=window.LanternNative?m=>window.LanternNative.postMessage(m):window.chrome?.webview?m=>window.chrome.webview.postMessage(m):null;
+window.lantern.nativeAction=action=>{
+ if(modalType||welcomeCover)return;
+ if(action==='pair'){pairModal();return;}
+ if(['self','open-updates','secondary-back','chat-search','chat-record-menu'].includes(action))
+  document.querySelector('.topbar [data-action="'+action+'"]')?.click();
+};
 if(nativePost)state={...state,mode:'native',self:{...state.self,name:'',platform:window.LanternNativePlatform||state.self.platform},tasks:[],devices:[],pending:[],address:'等待网络'};
 render();
 const applyNativeState=window.lantern.setState;

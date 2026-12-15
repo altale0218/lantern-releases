@@ -19,6 +19,7 @@ internal sealed class LanternTabs : UITabBarController
     private readonly WKUserContentController scripts;
     private readonly NavigationPolicy navigation;
     private readonly UIViewController[] tabs;
+    private readonly ContentPage[] pages;
     private readonly TabSelection? nativeSelection;
     private Task? initializing;
     private NSTimer? timer;
@@ -28,6 +29,8 @@ internal sealed class LanternTabs : UITabBarController
     private string? contentSizeCategory;
     private bool loaded, ready, polling, suspended, closing, discoveryRequested;
     private bool showingWebModal;
+    private string? lastInsets;
+    private string? lastNavigation;
 
     public LanternTabs()
     {
@@ -39,7 +42,7 @@ internal sealed class LanternTabs : UITabBarController
         appUrl = NSUrl.FromFilename(Path.Combine(directory, "index.html"));
         scripts = new WKUserContentController();
         scripts.AddScriptMessageHandler(new ScriptMessages(this), Handler);
-        string bridge = "window.LanternNativePlatform=" + JsonSerializer.Serialize(host.Platform) + ";" +
+        string bridge = "window.LanternUIKit=true;window.LanternNativePlatform=" + JsonSerializer.Serialize(host.Platform) + ";" +
             "window.LanternNative=Object.freeze({postMessage:message=>window.webkit.messageHandlers.lantern.postMessage(message)});";
         using var source = new NSString(bridge);
         using var script = new WKUserScript(source, WKUserScriptInjectionTime.AtDocumentStart, true);
@@ -56,6 +59,7 @@ internal sealed class LanternTabs : UITabBarController
         };
         web.ScrollView.ContentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.Never;
         web.ScrollView.KeyboardDismissMode = UIScrollViewKeyboardDismissMode.Interactive;
+        pages = [new(this, "传输中心"), new(this, "传输进度"), new(this, "设备聊天"), new(this, "设置")];
         tabs = [CreateTab("传输", "arrow.left.arrow.right", 0), CreateTab("进度", "chart.bar", 1),
             CreateTab("聊天", "bubble.left.and.bubble.right", 2), CreateTab("设置", "gearshape", 3)];
         if (OperatingSystem.IsIOSVersionAtLeast(18) && host.Platform == "iPadOS")
@@ -89,10 +93,85 @@ internal sealed class LanternTabs : UITabBarController
         web.LoadFileUrl(appUrl, resourceDirectory);
     }
 
-    private static UIViewController CreateTab(string title, string symbol, int index) => new()
+    private sealed class ContentPage(LanternTabs owner, string title) : UIViewController
+    {
+        public override void ViewDidLoad()
+        {
+            base.ViewDidLoad();
+            NavigationItem.Title = title;
+            EdgesForExtendedLayout = UIRectEdge.All;
+            ExtendedLayoutIncludesOpaqueBars = true;
+        }
+
+        public override void ViewDidLayoutSubviews()
+        {
+            base.ViewDidLayoutSubviews();
+            owner.UpdateInsets(View!);
+        }
+
+        public override void ViewSafeAreaInsetsDidChange()
+        {
+            base.ViewSafeAreaInsetsDidChange();
+            owner.UpdateInsets(View!);
+        }
+    }
+
+    private UIViewController CreateTab(string title, string symbol, int index) => new UINavigationController(pages[index])
     {
         TabBarItem = new UITabBarItem(title, UIImage.GetSystemImage(symbol), index)
     };
+
+    private void UpdateInsets(UIView view)
+    {
+        if (!ready || closing || view != webParent || view.Window is null) return;
+        var safe = view.SafeAreaInsets;
+        string value = JsonSerializer.Serialize(new { top = (double)safe.Top, bottom = (double)safe.Bottom,
+            left = (double)safe.Left, right = (double)safe.Right });
+        if (lastInsets == value) return;
+        lastInsets = value;
+        Evaluate("window.lantern?.setInsets(" + value + ")");
+    }
+
+    private UIBarButtonItem ActionItem(string symbol, string label, string action)
+    {
+        return new UIBarButtonItem(UIImage.GetSystemImage(symbol)!, UIBarButtonItemStyle.Plain, (_, _) =>
+        {
+            if (!showingWebModal) Evaluate("window.lantern?.nativeAction(" + JsonSerializer.Serialize(action) + ")");
+        }) { AccessibilityLabel = label };
+    }
+
+    private void ConfigureNavigation(JsonElement command)
+    {
+        string route = command.GetProperty("route").GetString() ?? "";
+        string title = command.GetProperty("title").GetString() ?? "";
+        int tint = command.GetProperty("tint").GetInt32();
+        bool update = command.GetProperty("update").GetBoolean();
+        bool searchable = command.GetProperty("searchable").GetBoolean();
+        if (tint is < 0 or > 0xffffff || title.Length > 160) return;
+        int index = Array.FindIndex(pages, page => page.IsViewLoaded && page.View == webParent);
+        if (index < 0) return;
+        var color = UIColor.FromRGB((byte)(tint >> 16), (byte)(tint >> 8), (byte)tint);
+        View!.TintColor = color;
+        TabBar.TintColor = color;
+        var item = pages[index].NavigationItem;
+        item.Title = title;
+        item.LeftBarButtonItem = route is "chat" or "updates" or "speed-test"
+            ? ActionItem("chevron.backward", "返回", "secondary-back")
+            : route == "transfer" ? ActionItem("info.circle", "本机连接信息", "self") : null;
+        var actions = new List<UIBarButtonItem>();
+        if (route == "transfer") actions.Add(ActionItem("plus", "配对新设备", "pair"));
+        if (route == "chat")
+        {
+            actions.Add(ActionItem("ellipsis.circle", "管理聊天记录", "chat-record-menu"));
+            var search = ActionItem("magnifyingglass", "搜索聊天记录", "chat-search");
+            search.Enabled = searchable;
+            actions.Add(search);
+        }
+        if (route != "updates")
+            actions.Add(ActionItem(update ? "arrow.down.circle.fill" : "arrow.down.circle", update ? "有可用更新" : "更新中心", "open-updates"));
+        item.SetRightBarButtonItems(actions.ToArray(), false);
+        lastNavigation = command.GetRawText();
+    }
 
     private UIViewController Presenter()
     {
@@ -103,17 +182,23 @@ internal sealed class LanternTabs : UITabBarController
 
     private void AttachWebView(UIViewController child)
     {
-        UIView view = child.View!;
+        int index = Array.IndexOf(tabs, child);
+        if (index < 0) return;
+        var page = pages[index];
+        UIView view = page.View!;
         if (view == webParent) return;
         if (constraints is not null) NSLayoutConstraint.DeactivateConstraints(constraints);
         web.RemoveFromSuperview();
         view.BackgroundColor = UIColor.SystemBackground;
         view.AddSubview(web);
         webParent = view;
-        var safe = view.SafeAreaLayoutGuide;
-        constraints = [web.LeadingAnchor.ConstraintEqualTo(safe.LeadingAnchor), web.TrailingAnchor.ConstraintEqualTo(safe.TrailingAnchor),
-            web.TopAnchor.ConstraintEqualTo(safe.TopAnchor), web.BottomAnchor.ConstraintEqualTo(safe.BottomAnchor)];
+        // UIKit draws the bars above the scroll view. Only interactive content needs insets.
+        constraints = [web.LeadingAnchor.ConstraintEqualTo(view.LeadingAnchor), web.TrailingAnchor.ConstraintEqualTo(view.TrailingAnchor),
+            web.TopAnchor.ConstraintEqualTo(view.TopAnchor), web.BottomAnchor.ConstraintEqualTo(view.BottomAnchor)];
         NSLayoutConstraint.ActivateConstraints(constraints);
+        page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Top | NSDirectionalRectEdge.Bottom);
+        lastNavigation = lastInsets = null;
+        UpdateInsets(view);
     }
 
     private void ShowTab(UIViewController child)
@@ -200,6 +285,11 @@ internal sealed class LanternTabs : UITabBarController
             id = document.RootElement.GetProperty("id").GetInt32();
             var command = document.RootElement.GetProperty("command");
             string? type = command.GetProperty("type").GetString();
+            if (id == 0 && type == "navigation")
+            {
+                if (lastNavigation != command.GetRawText()) ConfigureNavigation(command);
+                return;
+            }
             if (id == 0 && type == "modal-state")
             {
                 showingWebModal = command.GetProperty("open").GetBoolean();
@@ -221,6 +311,7 @@ internal sealed class LanternTabs : UITabBarController
                 await (initializing ?? Task.CompletedTask);
                 if (closing) return;
                 ready = true;
+                if (webParent is not null) UpdateInsets(webParent);
                 if (!suspended) StartTimer();
                 ShowTab(SelectedViewController ?? tabs[0]);
             }

@@ -9,7 +9,6 @@
 .icon-btn{min-width:40px;min-height:40px;border-radius:11px}
 .topbar .icon-btn{min-width:40px;min-height:40px}
 .nav-btn.active{box-shadow:inset 3px 0 var(--accent)}
-.nav-btn,.mobile-nav button{touch-action:manipulation}
 .nav-label{letter-spacing:1.5px}
 .network-state{font-size:calc(12px * var(--font-scale,1));line-height:1.6;flex-wrap:wrap}
 .network-state.is-waiting{color:#e9c281}
@@ -703,4 +702,95 @@
 @media(prefers-reduced-motion:no-preference){
  .tablet-conversations button,.mobile-nav button .mobile-nav-icon{transition:transform 110ms ease-out}
  .tablet-conversations button:active,.mobile-nav button:active .mobile-nav-icon{transform:scale(.94)}
+}
+
+/* The UIKit page fills the entire controller, including the glass bar underlays. */
+:root[data-uikit]{
+ --safe-top:calc(var(--native-top,env(safe-area-inset-top,0px)) / var(--ui-scale,1));
+ --safe-bottom:calc(var(--native-bottom,env(safe-area-inset-bottom,0px)) / var(--ui-scale,1));
+ --safe-left:calc(var(--native-left,0px) / var(--ui-scale,1));
+ --safe-right:calc(var(--native-right,0px) / var(--ui-scale,1));
+ --page-gutter:clamp(14px,2.5vw,30px);
+ scroll-padding-block:calc(var(--safe-top) + 10px) calc(var(--safe-bottom) + 14px)
+}
+:root[data-uikit] .topbar{display:none}
+:root[data-uikit] .main{padding:0;background:var(--bg)}
+:root[data-uikit] .main .content:not(.chat-page){
+ padding:calc(var(--safe-top) + 12px) calc(var(--safe-right) + var(--page-gutter))
+         calc(var(--safe-bottom) + 22px) calc(var(--safe-left) + var(--page-gutter))
+}
+:root[data-uikit] .main .content.chat-page{padding:var(--safe-top) var(--safe-right) 0 var(--safe-left)}
+:root[data-uikit] .modal-backdrop{
+ padding:calc(var(--safe-top) + 8px) calc(var(--safe-right) + 12px)
+         calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 12px)
+}
+:root[data-uikit] .modal-backdrop .modal{
+ max-height:calc(100dvh / var(--ui-scale,1) - var(--safe-top) - var(--safe-bottom) - 16px);
+ overflow-y:auto;overscroll-behavior:contain
+}
+:root[data-uikit] body #toast{bottom:calc(var(--safe-bottom) + 14px)}
+.apple-page-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;margin-bottom:12px}
+:root[data-uikit] .settings-heading{justify-content:flex-end}
+:root[data-uikit] .intro-grid{gap:14px}
+:root[data-uikit] :is(.release-send-card,.nearby-card,.settings-group,.first-connection,.release-device-card,.task-card){
+ border-radius:22px;background:var(--panel);border:0;box-shadow:none
+}
+:root[data-uikit] .release-send-card{
+ padding:18px;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 10%,var(--panel)),var(--panel) 85%)
+}
+:root[data-uikit] .release-send-card .drop-area.picker-only{
+ background:transparent;border:0;padding:0;margin-top:16px;gap:10px
+}
+:root[data-uikit] .release-send-card .drop-area .btn{width:100%;min-height:48px;border-radius:16px}
+:root[data-uikit] .release-send-card .send-card-note{margin-top:8px}
+:root[data-uikit] :is(.send-card-heading,.nearby-card) h2{font-size:calc(18px * var(--font-scale,1));font-weight:650}
+:root[data-uikit] .nearby-card{padding:16px}
+:root[data-uikit] .nearby-empty{min-height:0;padding:15px 4px}
+:root[data-uikit] .first-connection{margin-top:14px}
+:root[data-uikit] .chat-composer{border-radius:18px;margin:0 10px;padding:10px}
+:root[data-uikit] .chat-thread{background:var(--bg)}
+:root[data-uikit] .chat-thread textarea{font-size:max(16px,calc(16px * var(--font-scale,1)))}
+:root[data-uikit] :is(.setting,.chat-conversation){min-height:52px}
+:root[data-uikit] .settings-group h2{font-size:calc(18px * var(--font-scale,1))}
+:root[data-uikit] .update-layout{align-items:start}
+@media(max-width:640px){
+ :root[data-uikit] .chat-compose-actions small{display:none}
+ :root[data-uikit] .chat-compose-actions{justify-content:flex-end}
+ :root[data-uikit] .preferences-grid{gap:14px}
+}
+@media(min-width:1000px){
+ :root[data-uikit] .intro-grid{gap:20px}
+ :root[data-uikit] .release-send-card{padding:24px}
+ :root[data-uikit] .nearby-card{padding:22px}
+}
+
+/* Shared accent tokens. Status, destructive actions and file types retain semantic colors. */
+:root[data-accent]{--on-accent:#fff;--accent-soft:color-mix(in srgb,var(--accent) 12%,var(--panel));--focus:color-mix(in srgb,var(--accent) 32%,transparent);accent-color:var(--accent)}
+:root[data-theme="dark"][data-accent]{--on-accent:#101820}
+:root[data-accent][data-theme] :is(.btn.primary,.brand-icon,.btn.primary:hover,.btn.primary:active){
+ background:var(--accent);border-color:var(--accent);color:var(--on-accent)
+}
+:root[data-accent][data-theme] .setting>.toggle.on::before{background:var(--accent);border-color:var(--accent)}
+:root[data-accent][data-theme] .setting>.toggle.on::after{background:var(--on-accent);border-color:var(--accent)}
+:root[data-accent][data-theme] :is(.nav-btn.active,.chat-message.outgoing .chat-message-body,.send-emblem,.guide-icon,.update-status-icon){background:var(--accent-soft)}
+:root[data-accent][data-theme] :is(.nav-btn.active,.mobile-nav button.active,.text-btn:not(.danger),.send-emblem,.update-status-icon,.drop-icon,.guide-icon){color:var(--accent)}
+:root[data-accent][data-theme] .progress-fill:not(.complete){background:var(--accent)}
+:root[data-accent][data-theme] .device-row.selected{border-color:var(--accent);background:var(--accent-soft)}
+.accent-picker{margin:12px 0 4px;min-width:0;border:0;padding:0}
+.accent-picker legend{font-weight:600;font-size:calc(14px * var(--font-scale,1));padding:0;margin-bottom:4px}
+.accent-picker>div{display:flex;flex-wrap:wrap;gap:4px}
+.accent-picker button{
+ --swatch:var(--swatch-light);
+ position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--on-accent);padding:0
+}
+:root[data-theme="dark"] .accent-picker button{--swatch:var(--swatch-dark)}
+.accent-picker button::before{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--swatch)}
+.accent-picker button[aria-pressed="true"]::before{outline:2px solid var(--swatch);outline-offset:3px}
+.accent-picker button svg{position:relative;width:17px;height:17px;stroke-width:3}
+.accent-picker button[aria-pressed="false"] svg{visibility:hidden}
+@media(hover:hover) and (pointer:fine){
+ :root[data-platform="Windows"][data-accent][data-theme] .btn.primary:enabled:hover{
+  background:color-mix(in srgb,var(--accent) 87%,var(--text))
+ }
 }
