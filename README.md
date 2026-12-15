@@ -2,7 +2,7 @@
 
 让分享回归设备之间。快速直连，尊重每一份隐私。
 
-局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.15**，Android versionCode **48**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
+局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.35**，Android versionCode **68**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
 
 ## 功能
 
@@ -15,8 +15,8 @@
 - 已配对设备之间可进行独立双向连接测速；测试数据加密、校验且不落盘。
 - 安卓 APK 与 Windows ZIP 分别发布。安卓通过系统安装界面升级，Windows 由用户手动升级。
 - 共享深浅主题、字号与界面缩放、快捷设备入口、短页面过渡。
-- iPhone 和 iPad 目标共享协议与界面资源，使用 UIKit 导航、系统文件选择器、Quick Look 与本机钥匙串。
-- 0.7.5 起四类设备使用同一 Bonjour 服务发现对方，配对需要匹配码和双方确认。发现受网络或系统授权限制时，可输入局域网 IP 连接。
+- iPhone 和 iPad 目标共享协议与界面资源，使用 UIKit 导航、系统文件选择器、Quick Look 与本机钥匙串。支持 [AltStore Classic 测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 和 [安装说明](src/Lantern.iOS/README.md)。
+- 0.7.5 起四类设备使用同一 Bonjour 服务发现对方。首页分别显示附近待配对和已配对设备。点附近设备可以带入地址，配对仍需匹配码和双方确认。也可以手动输入局域网 IP。
 
 ## 界面演示
 
@@ -66,7 +66,7 @@ ui/index.html 是离线演示，示例设备、地址、指纹和文件均为虚
 
 欢迎阅读 [贡献指南](CONTRIBUTING.md) 后提交问题和改进。测试安装包与更新日志见 [GitHub 发行页](https://github.com/altale0218/lantern-releases/releases) 和 [Gitee 发行页](https://gitee.com/altalatic/lantern-releases/releases)。
 
-更新中心用 HTTPS 访问公开发行页对应的服务器，不依赖局域网配对。Android 安装前同时校验 SHA-256、包名、版本和原应用签名。Windows 下载并校验 ZIP 后由用户手动更新。
+更新中心通过 HTTPS 直接访问发行服务器。接口受限时，从同一仓库读取公开备用清单。Android 安装前校验 SHA-256、包名、版本和原应用签名。Windows 校验更新后，可在应用内点击「安装更新」，经用户确认关闭程序后原路径升级。安装包公开可下载后，维护者可用 `tools/New-ServerCatalog.ps1` 生成 `lantern-update-catalog` 分支的稳定版或测试版清单。
 
 ## 安卓紧凑聊天预览
 

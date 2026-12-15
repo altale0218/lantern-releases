@@ -13,7 +13,13 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 
 上面的命令适用于 Apple 芯片 Mac。Intel Mac 将运行时目标改为 `iossimulator-x64`。安装过相应早期工作负载、并且使用 Xcode 26.0 的开发者，可以为模拟器或真机构建添加 `-p:LanternIosSdkVersion=26.0`。在切换版本时，先核对 [微软的 Xcode 与 .NET 工作负载对应关系](https://github.com/dotnet/macios/releases/tag/dotnet-10.0.1xx-xcode26.5-10318)。
 
-真机调试使用 `ios-arm64`，由 Mac 上的开发签名和描述文件签名。项目内的 `ApplicationId` 用于源码标识，开发者可在本机通过 `-p:ApplicationId=…` 配置其团队拥有的标识。Apple 端的更新随 App Store 或 TestFlight 分发。
+真机调试使用 `ios-arm64`，由 Mac 上的开发签名和描述文件签名。项目内的 `ApplicationId` 用于源码标识，开发者可在本机通过 `-p:ApplicationId=…` 配置其团队拥有的标识。本项目通过 AltStore Classic 分发测试版。
+
+## AltStore Classic 测试版
+
+在设备上安装 AltStore Classic，保持 AltServer 可连接。在来源页添加 [闪传测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)，或者在「我的应用」中选择发布页的 Lantern-iOS.ipa。后续更新请使用原 Apple 账户重签。应用内更新中心只读取固定测试源，系统安装由 AltStore 完成。订阅版与稳定版分开发布。
+
+在 GitHub Actions 中手动运行 Apple device IPA and simulator checks 可构建未使用个人证书签名的通用设备包。设备构建使用 Release 与 ios-arm64，模拟器构建独立验证 iPhone 和 iPad 的首启、前后台切换和钥匙串读取。
 
 ## 连接和文件
 
@@ -21,7 +27,34 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 - 发现记录只提供连接地址。未配对的条目显示平台和设备短编号，配对完成后显示已认证设备的名称。已记住的设备地址发生变化时，可使用「我的设备」中的手动连接，连接仍需通过已保存密钥验证。
 - 接收文件在完成解密和完整性校验后保存到「文件」App 中的「我的 iPhone/iPad / 闪传 Lantern / Received」。聊天记录与设置位于私有容器，身份与密钥保存在本机钥匙串。接收过程中请保持 App 在前台。
 - 使用系统文件选择器发送附件，接收、重试、多目标发送、设备聊天、记录管理和双向测速走共享逻辑。闪传内支持指定 Office 与文本格式预览，常用视频可生成系统缩略图，其它格式可尝试通过 Quick Look 打开。
-- Apple 设备使用「文件」App 查看收到的内容，使用 App Store 或 TestFlight 分发更新。Apple 项目当前无系统传输通知和后台常驻接收。
+- Apple 设备使用「文件」App 查看收到的内容，通过设置中的更新中心检查版本并交给 AltStore Classic 安装。Apple 项目当前无系统传输通知和后台常驻接收。
+
+## 模拟器启动检查
+
+在模拟器安装并打开应用，确认系统窗口显示传输界面，随后切到设置并返回。iPad 还要打开和收起侧栏，确认原生导航与界面同步。启动失败时查看 Xcode 或 Console 的进程日志；若在窗口显示前退出，可先检查场景清单和 `SceneDelegate.Window`。
+
+验证模拟器首启和密钥存储时，让 .NET iOS SDK 负责签名并嵌入权限。以下命令使用默认应用标识。若自行设置了 `ApplicationId`，两处标识都要对应调整。
+
+```sh
+entitlements="$(mktemp -d)/Lantern.Simulator.plist"
+cat > "$entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>application-identifier</key>
+  <string>com.lantern.transfer</string>
+  <key>keychain-access-groups</key>
+  <array><string>com.lantern.transfer</string></array>
+</dict>
+</plist>
+PLIST
+dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 \
+  -p:EnableCodeSigning=true -p:CodesignKey=- -p:CodesignRequireProvisioningProfile=false \
+  "-p:CodesignEntitlements=$entitlements"
+```
+
+出现 `errSecMissingEntitlement` 时，检查生成的 App 是否包含与其标识匹配的钥匙串权限。真机继续使用 Apple 开发签名和描述文件。[Apple 钥匙串访问文档](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps)
 
 ## 真机验证
 

@@ -1,4 +1,4 @@
-name: Apple simulator signing and WebView smoke
+name: Apple device IPA and simulator checks
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v0.7.32
+
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -127,7 +127,7 @@ jobs:
           test -f "$app/PrivacyInfo.xcprivacy"
           id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
           test "$id" = com.lantern.transfer
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.7.32
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$(python3 -c 'import xml.etree.ElementTree as E;print(E.parse("'"$GITHUB_WORKSPACE"'/src/Lantern.iOS/Lantern.iOS.csproj").findtext(".//ApplicationDisplayVersion"))')"
           codesign --verify --deep --strict "$app"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" "$app"
@@ -183,7 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v0.7.32
+
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -197,12 +197,32 @@ jobs:
           test "$(dotnet --version)" = 10.0.401
           test "$(xcrun --sdk iphoneos --show-sdk-version)" = 26.5
           dotnet workload install ios --version 10.0.401
-          dotnet build "$GITHUB_WORKSPACE/src/Lantern.iOS/Lantern.iOS.csproj" -c Release -r ios-arm64 -p:EnableCodeSigning=false
+          dotnet build "$GITHUB_WORKSPACE/src/Lantern.iOS/Lantern.iOS.csproj" -c Release -r ios-arm64 -p:EnableCodeSigning=false -p:NoSymbolStrip=false -p:DebugSymbols=false
           app="$(find "$GITHUB_WORKSPACE/src/Lantern.iOS/bin/Release" -type d -name '*.app' -print -quit)"
           test -f "$app/PrivacyInfo.xcprivacy"
           test -f "$app/ui/index.html"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.7.32
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$(python3 -c 'import xml.etree.ElementTree as E;print(E.parse("'"$GITHUB_WORKSPACE"'/src/Lantern.iOS/Lantern.iOS.csproj").findtext(".//ApplicationDisplayVersion"))')"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
           file "$app/$executable" | grep 'arm64'
           xcrun vtool -show-build "$app/$executable" | grep -E 'platform[[:space:]]+IOS[[:space:]]*$'
           echo "PASS released iOS device target built with the documented default toolchain"
+          mkdir -p Payload
+          cp -R "$app" Payload/
+          python3 - <<'PY'
+          import pathlib, plistlib
+          bundle, = pathlib.Path("Payload").glob("*.app")
+          info = plistlib.loads((bundle/"Info.plist").read_bytes())
+          assert info["CFBundleIdentifier"] == "com.lantern.transfer"
+          assert set(info["UIDeviceFamily"]) == {1, 2}
+          assert info["NSLocalNetworkUsageDescription"]
+          assert not list(bundle.rglob("*.pdb"))
+          assert not list(bundle.rglob("*.mobileprovision"))
+          PY
+          zip -qr Lantern-iOS.ipa Payload
+          shasum -a 256 Lantern-iOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lantern-iOS
+          path: ${{ runner.temp }}/Lantern-iOS.ipa
+          if-no-files-found: error
+          compression-level: 0

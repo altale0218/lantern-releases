@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Lantern.AppLogic;
@@ -55,20 +56,60 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
         if (dialog.ShowDialog(owner) != DialogResult.OK) return [];
         return await PrepareFilesAsync(dialog.FileNames);
     }
-    public async Task<IReadOnlyList<PickedFile>> PrepareFilesAsync(IEnumerable<string> paths)
+    public Task<IReadOnlyList<PickedFile>> PrepareFilesAsync(IEnumerable<string> paths)
     {
         var files=paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (files.Length > Transfers.MaxFiles) throw new IOException("一次最多选择 1000 个文件");
-        var result = new List<PickedFile>();
-        foreach (string file in files)
+        return Task.Run<IReadOnlyList<PickedFile>>(() =>
         {
-            if(!File.Exists(file)||Directory.Exists(file))throw new IOException("请拖入本机文件；文件夹暂不支持");
-            var info = new FileInfo(file); string mime = Mime(info.Extension);
-            result.Add(new(new(info.Name,info.Length,mime,()=>Task.FromResult<Stream>(new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read,1024*1024,FileOptions.Asynchronous|FileOptions.SequentialScan))),await ThumbnailAsync(file,mime),info.FullName));
-        }
-        return result;
+            if (files.Length > Transfers.MaxFiles) throw new IOException("一次最多选择 1000 个文件");
+            var result = files.Select(file =>
+            {
+                var info = new FileInfo(file);
+                if (!info.Exists) throw new IOException("请拖入本机文件；文件夹暂不支持");
+                string localPath = info.FullName;
+                var source = new SourceFile(info.Name, info.Length, Mime(info.Extension), () =>
+                    Task.FromResult<Stream>(new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+                        FileOptions.Asynchronous | FileOptions.SequentialScan)));
+                return new PickedFile(source, null, localPath);
+            }).ToArray();
+
+            var media = Enumerable.Range(0, result.Length).Where(index => HasThumbnail(result[index].Source.Mime));
+            Parallel.ForEach(media, new ParallelOptions { MaxDegreeOfParallelism = 4 }, index =>
+            {
+                var item = result[index];
+                result[index] = item with { Preview = ReadThumbnail(item.LocalPath!) };
+            });
+            return result;
+        });
     }
     public Task<IReadOnlyList<PickedFile>> RestoreSourcesAsync(IReadOnlyList<string> paths)=>PrepareFilesAsync(paths);
+    private Process? updateProcess;
+    public Task InstallWindowsUpdateAsync(string file, ServerRelease release)
+    {
+        if (updateProcess is { HasExited: false })
+            throw new IOException("Windows 更新窗口已经打开");
+        updateProcess?.Dispose();
+        updateProcess = null;
+
+        string installDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        string updater = Path.Combine(installDirectory, "Update-Windows.ps1");
+        if (!File.Exists(updater))
+            throw new IOException("找不到 Windows 更新程序，请重新安装完整的 Windows 发布包");
+
+        string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var start = new ProcessStartInfo(powershell)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = installDirectory
+        };
+        foreach (var argument in new[] { "-NoProfile", "-NoLogo", "-ExecutionPolicy", "Bypass", "-File", updater,
+            "-InstallDirectory", installDirectory, "-VerifiedPackage", file, "-ExpectedSha256", release.Sha256,
+            "-ExpectedVersion", release.Version })
+            start.ArgumentList.Add(argument);
+        updateProcess = Process.Start(start) ?? throw new IOException("无法打开 Windows 更新程序");
+        return Task.CompletedTask;
+    }
     public Task OpenFolderAsync(string folder)
     {
         folder=Storage.ValidateFolder(folder);
@@ -114,9 +155,14 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     {
         string full=ValidateReceivedFile(file);File.Delete(full);return Task.CompletedTask;
     }
-    public Task<string?> ThumbnailAsync(string file,string mime) => Task.Run<string?>(()=>
+    public Task<string?> ThumbnailAsync(string file,string mime) =>
+        HasThumbnail(mime) ? Task.Run(() => ReadThumbnail(file)) : Task.FromResult<string?>(null);
+
+    private static bool HasThumbnail(string mime) =>
+        mime.StartsWith("image/", StringComparison.Ordinal) || mime.StartsWith("video/", StringComparison.Ordinal);
+
+    private static string? ReadThumbnail(string file)
     {
-        if (!mime.StartsWith("image/") && !mime.StartsWith("video/")) return null;
         IntPtr handle = IntPtr.Zero; IShellItemImageFactory? factory = null;
         try
         {
@@ -129,7 +175,7 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
         }
         catch { return null; }
         finally { if (handle != IntPtr.Zero) DeleteObject(handle); if(factory is not null) Marshal.ReleaseComObject(factory); }
-    });
+    }
     private static string Mime(string ext) => ext.ToLowerInvariant() switch
     { ".jpg" or ".jpeg"=>"image/jpeg", ".png"=>"image/png", ".webp"=>"image/webp", ".gif"=>"image/gif", ".mp4"=>"video/mp4", ".mov"=>"video/quicktime", ".mkv"=>"video/x-matroska", ".docx"=>"application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".pptx"=>"application/vnd.openxmlformats-officedocument.presentationml.presentation", ".xlsx"=>"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".doc"=>"application/msword", ".ppt"=>"application/vnd.ms-powerpoint", ".xls"=>"application/vnd.ms-excel", ".csv"=>"text/csv", ".md"=>"text/markdown", ".pdf"=>"application/pdf", ".zip"=>"application/zip", _=>"application/octet-stream" };
     [StructLayout(LayoutKind.Sequential)] private struct SIZE(int cx,int cy) { public int Cx=cx; public int Cy=cy; }

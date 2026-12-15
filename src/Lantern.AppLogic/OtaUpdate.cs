@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.15";
-    public const int AndroidCode=48;
+    public const string Version="0.7.35";
+    public const int AndroidCode=68;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.15\n• 放大常用导航文字、传输状态和隐私链接，保持深浅主题和窄窗口的布局。\n• 更新源短时断连或暂不可用时安全重试一次，保留原有服务器、校验和签名规则。\n• 分段读取更新目录和摘要，减少正常检查时的临时内存分配。";
+    public const string Notes="0.7.35\n• iPhone 和 iPad 支持通过 AltStore Classic 订阅测试版和检查更新，接收文件可用快速查看预览并另存到“文件”。\n• iPad 宽屏聊天增加会话侧栏，窄窗口自动收起。改进跨端设备发现、文件打开和更新后接收记录的路径恢复。\n• 优化 Android 与 Windows 的发送卡片、聊天排版和切页动效，连接建立期间暂停 Windows 安装操作。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
@@ -27,13 +27,14 @@ public sealed partial class AppController
     private CancellationTokenSource? startupUpdateCancel;
     private Task startupUpdateJob=Task.CompletedTask;
     private bool SupportsServerUpdates=>host.Platform is "Android" or "Windows";
+    private bool IsApple=>host.Platform is "iOS" or "iPadOS";
     private string UpdateRoot=>Path.Combine(host.DataDirectory,"OtaCache");
     private string UpdateFile=>Path.Combine(UpdateRoot,host.Platform=="Android"?"Lantern-Android.apk":"Lantern-Windows.zip");
     private string UpdateReady=>Path.Combine(UpdateRoot,"server-ready.json");
 
     private void StartStartupUpdateCheck()
     {
-        if(!SupportsServerUpdates||ota.Phase=="ready")return;
+        if(!(SupportsServerUpdates||IsApple)||ota.Phase=="ready")return;
         var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         startupUpdateCancel=cancel;
         startupUpdateJob=Task.Run(async()=>
@@ -110,9 +111,7 @@ public sealed partial class AppController
         try
         {
             if(ota.Phase=="ready")throw new IOException("请先安装或删除已校验的安装包");
-            settings.UpdateChannel=channel;
-            settings.UpdateSource=source;
-            await SaveSettingsAsync();
+            await SaveSettingsAsync((channel,source));
             ota=new();
             return new{ok=true};
         }
@@ -121,7 +120,7 @@ public sealed partial class AppController
 
     private async Task<object> CheckUpdateAsync(bool automatic=false,CancellationToken token=default)
     {
-        if(!SupportsServerUpdates)throw new IOException("请通过本平台的应用商店查看更新");
+        if(!SupportsServerUpdates&&!IsApple)throw new IOException("请通过本平台的应用商店查看更新");
         if(!automatic)await StopStartupUpdateCheckAsync();
         if(!otaGate.Wait(0))return new{ok=false,message="更新操作正在进行"};
         var previous=ota;
@@ -130,6 +129,11 @@ public sealed partial class AppController
             if(ota.Phase=="ready")return new{ok=true,message="已有已校验安装包"};
             ota=new("checking","正在检查发布服务器");
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(life.Token,token);
+            if(IsApple)
+            {
+                ota=await serverUpdates.CheckAltStoreAsync(host.Platform,linked.Token);
+                return new{ok=ota.Phase!="failed"};
+            }
             int? installedCode=host.Platform=="Android"?host.ApplicationVersionCode:null;
             var check=await serverUpdates.CheckAsync(host.Platform,settings.UpdateChannel,settings.UpdateSource,Version.Parse(AppRelease.Version),installedCode,linked.Token);
             var statuses=check.Sources.Select(p=>new{id=p.Id,status=p.Status}).ToArray();
@@ -137,6 +141,8 @@ public sealed partial class AppController
                 ota=new("available","发现新版，请阅读更新日志后确认下载",release,Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="conflict"))
                 ota=new("failed","各来源的同版安装包校验信息不一致，已暂停下载",Sources:statuses);
+            else if(check.Sources.Any(p=>p.Status=="limited"))
+                ota=new("failed","近期发行记录中未找到该渠道的新版本，可切换来源重试",Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="current"))
                 ota=new("current","当前版本已是所选服务器提供的最新版",Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="empty"))
@@ -235,8 +241,10 @@ public sealed partial class AppController
             await ValidateUpdateAsync(UpdateFile,release,life.Token);
             if(host.Platform=="Windows")
             {
-                await host.OpenFolderAsync(UpdateRoot);
-                return new{ok=true,message="请解压已校验的 Windows ZIP 后手动更新"};
+                if(tasks.Values.Any(task=>task.State is "connecting" or "transferring" or "paused" or "saving" or "queued" or "waiting"))
+                    throw new IOException("请先结束进行中的传输，再安装更新");
+                await host.InstallWindowsUpdateAsync(UpdateFile,release);
+                return new{ok=true,message="请在 Windows 更新窗口中确认"};
             }
             await host.InstallUpdateAsync(UpdateFile);
             return new{ok=true,message="请在系统安装界面确认"};

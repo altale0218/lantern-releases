@@ -32,15 +32,23 @@ internal sealed record ServerCheck(ServerRelease? Release,ServerProbe[] Sources)
 
 public sealed class ServerUpdateClient : IDisposable
 {
-    private record Mirror(string Id,string Catalog,string Releases,string[] Hosts);
+    private const int CatalogPageSize=30,CatalogPageLimit=4;
+    private const string ChecksumAsset="SHA256SUMS.txt";
+    private record Mirror(string Id,Uri Catalog,Uri StaticCatalog,string Releases,string[] Hosts)
+    {
+        public Uri CatalogPage(int page) => new(Catalog,$"?per_page={CatalogPageSize}&page={page}"+(Id=="gitee"?"&direction=desc":""));
+    }
     private record RemoteAsset(string Name,[property:JsonPropertyName("browser_download_url")] string? BrowserUrl,long? Size,string? Digest);
     private record RemoteRelease([property:JsonPropertyName("tag_name")] string TagName,bool Draft,bool Prerelease,string? Body,RemoteAsset[]? Assets);
+    private readonly record struct CatalogResult((Version Version,RemoteRelease Release)? Candidate,bool Complete);
 
     private static readonly Mirror[] Mirrors =
     [
-        new("github","https://api.github.com/repos/altale0218/lantern-releases/releases?per_page=30",
+        new("github",new("https://api.github.com/repos/altale0218/lantern-releases/releases"),
+            new("https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/github/"),
             "https://github.com/altale0218/lantern-releases/releases/download/",["api.github.com","github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"]),
-        new("gitee","https://gitee.com/api/v5/repos/altalatic/lantern-releases/releases?per_page=30",
+        new("gitee",new("https://gitee.com/api/v5/repos/altalatic/lantern-releases/releases"),
+            new("https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/gitee/"),
             "https://gitee.com/altalatic/lantern-releases/releases/download/",["gitee.com","foruda.gitee.com"])
     ];
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=20};
@@ -72,6 +80,38 @@ public sealed class ServerUpdateClient : IDisposable
         return new(newest,probes);
     }
 
+    public const string AltStoreSource = "https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json";
+    public static string ApplePackage(string version) => Mirrors[0].Releases + "v" + version + "/Lantern-iOS.ipa";
+    private record AppleVersion(string Version, string DownloadURL, long Size, string LocalizedDescription, string Sha256);
+    private record AppleApp(string BundleIdentifier, AppleVersion[] Versions);
+    private record AppleSource(AppleApp[] Apps);
+
+    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            var url = new Uri(AltStoreSource);
+            var data = await ReadAsync(Mirrors[0] with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
+            var app = JsonSerializer.Deserialize<AppleSource>(data, Json)?.Apps?
+                .FirstOrDefault(item => item?.BundleIdentifier == AppRelease.PackageId);
+            var entry = app?.Versions?.FirstOrDefault();
+            if (entry is null || !TryVersion(entry.Version, out var version) ||
+                entry.DownloadURL != ApplePackage(entry.Version) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
+                entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
+                entry.LocalizedDescription is not { Length: <= 6000 })
+                return new("failed", "AltStore 更新源信息无效，请稍后重试");
+            if (version <= Version.Parse(AppRelease.Version)) return new("current", "已是最新测试版");
+            return new("available", "在 AltStore Classic 中确认更新",
+                new(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription));
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { return new("failed", "连接 AltStore 更新源超时，请重试"); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException)
+        { return new("failed", "暂时无法读取 AltStore 更新源，请检查网络后重试"); }
+    }
+
     private async Task<ServerProbe> ProbeAsync(Mirror mirror,string platform,string channel,Version installed,int? installedCode,CancellationToken token)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -79,29 +119,25 @@ public sealed class ServerUpdateClient : IDisposable
         var ct=deadline.Token;
         try
         {
-            var data=await ReadAsync(mirror,new Uri(mirror.Catalog),2*1024*1024,ct);
-            var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json)??throw new InvalidDataException("服务器发行列表无效");
-            var ranked=new List<(Version Version,RemoteRelease Release)>();
-            foreach(var item in releases)
-                if(!item.Draft&&item.Prerelease==(channel=="beta")&&item.TagName is {Length:>1} tag&&tag[0]=='v'&&TryVersion(tag[1..],out var version))
-                    ranked.Add((version,item));
-            if(ranked.Count==0)return new(mirror.Id,"empty");
-            var (latest,release)=ranked.OrderByDescending(item=>item.Version).First();
-            if(latest<=installed)return new(mirror.Id,"current");
+            string name=platform=="Android"?"Lantern-Android.apk":"Lantern-Windows.zip";
+            var (candidate,complete)=await ReadCatalogAsync(mirror,channel,name,installed,ct);
+            if(candidate is not { } match || match.Version<=installed)
+                return new(mirror.Id,!complete?"limited":candidate is null?"empty":"current");
+            var (latest,release)=match;
 
             string notes=release.Body??"";
             int? versionCode=platform=="Android"?ParseAndroidVersionCode(notes):null;
             if(platform=="Android"&&(installedCode is not >0||versionCode<=installedCode))
                 throw new InvalidDataException("服务器 Android 版本号不递增");
 
-            string name=platform=="Android"?"Lantern-Android.apk":"Lantern-Windows.zip";
             var package=FindAsset(mirror,release,name);
-            var checksum=FindAsset(mirror,release,"SHA256SUMS.txt");
+            var checksum=FindAsset(mirror,release,ChecksumAsset);
             var sum=ReadAsync(mirror,checksum,16*1024,ct);
-            var length=PackageLengthAsync(mirror,package,release.Assets!.Single(a=>a.Name==name).Size,ct);
+            var asset=release.Assets!.Single(a=>a?.Name==name);
+            var length=PackageLengthAsync(mirror,package,asset.Size,ct);
             await Task.WhenAll(sum,length);
             string digest=ParseChecksum(await sum,name);
-            string? reported=release.Assets!.Single(a=>a.Name==name).Digest;
+            string? reported=asset.Digest;
             if(reported is not null&&!reported.Equals("sha256:"+digest,StringComparison.OrdinalIgnoreCase))throw new CryptographicException("发行附件摘要不一致");
             var selected=new ServerRelease(latest.ToString(),platform,channel,mirror.Id,await length,digest,notes[..Math.Min(6000,notes.Length)],versionCode);
             if(!selected.IsValid())throw new InvalidDataException("版本或安装包信息无效");
@@ -110,6 +146,72 @@ public sealed class ServerUpdateClient : IDisposable
         catch(OperationCanceledException) when(!token.IsCancellationRequested){return new(mirror.Id,"timeout");}
         catch(HttpRequestException){return new(mirror.Id,"unavailable");}
         catch(Exception ex) when(ex is IOException or InvalidDataException or JsonException or CryptographicException){return new(mirror.Id,"invalid");}
+    }
+
+    private async Task<CatalogResult> ReadCatalogAsync(Mirror mirror,string channel,string packageName,Version installed,CancellationToken token)
+    {
+        CatalogResult primary;
+        try { primary=await FindCandidateAsync(mirror,channel,packageName,installed,token); }
+        catch(HttpRequestException ex) when(ex.StatusCode is null or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests or
+            HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+        {
+            if(await ReadStaticCatalogAsync(mirror,channel,packageName,token) is { } fallback)return fallback;
+            throw;
+        }
+        if(primary.Candidate is { } match&&match.Version>installed)return primary;
+        try
+        {
+            if(await ReadStaticCatalogAsync(mirror,channel,packageName,token) is not { } fallback)return primary;
+            var candidate=primary.Candidate;
+            if(fallback.Candidate is { } newer&&(candidate is null||newer.Version>candidate.Value.Version))
+                candidate=newer;
+            return new(candidate,primary.Complete||fallback.Complete);
+        }
+        catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or JsonException)
+        {
+            return primary;
+        }
+    }
+
+    private async Task<CatalogResult?> ReadStaticCatalogAsync(Mirror mirror,string channel,string packageName,CancellationToken token)
+    {
+        var url=new Uri(mirror.StaticCatalog,channel+".json");
+        byte[] data;
+        try { data=await ReadAsync(mirror with{Hosts=[url.IdnHost]},url,64*1024,token,noRedirect:true); }
+        catch(HttpRequestException ex) when(ex.StatusCode==HttpStatusCode.NotFound){return null;}
+        var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json);
+        if(releases is null or {Length:>1})throw new InvalidDataException("备用更新清单无效");
+        var candidate=RankReleases(releases,channel=="beta",packageName);
+        if(releases.Length==1&&candidate is null)throw new InvalidDataException("备用更新清单的频道或版本无效");
+        return new(candidate,true);
+    }
+
+    private async Task<CatalogResult> FindCandidateAsync(
+        Mirror mirror,string channel,string packageName,Version installed,CancellationToken token)
+    {
+        (Version Version,RemoteRelease Release)? best=null;
+        bool prerelease=channel=="beta";
+        for(int page=1;page<=CatalogPageLimit;page++)
+        {
+            var data=await ReadAsync(mirror,mirror.CatalogPage(page),2*1024*1024,token);
+            var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json)??throw new InvalidDataException("服务器发行列表无效");
+            if(RankReleases(releases,prerelease,packageName) is { } ranked&&(best is null||ranked.Version>best.Value.Version))best=ranked;
+            if(releases.Length<CatalogPageSize)return new(best,true);
+            if(best is { } match&&match.Version>installed)return new(best,false);
+        }
+        return new(best,false);
+    }
+
+    private static (Version Version,RemoteRelease Release)? RankReleases(RemoteRelease[] releases,bool prerelease,string packageName)
+    {
+        (Version Version,RemoteRelease Release)? best=null;
+        foreach(var item in releases)
+        {
+            if(item is null||item.Draft||item.Prerelease!=prerelease||item.TagName is not {Length:>1} tag||tag[0]!='v'||!TryVersion(tag[1..],out var version))continue;
+            if(item.Assets is not { } assets||!assets.Any(asset=>asset?.Name==packageName)||!assets.Any(asset=>asset?.Name==ChecksumAsset))continue;
+            if(best is null||version>best.Value.Version)best=(version,item);
+        }
+        return best;
     }
 
     private static int ParseAndroidVersionCode(string notes)
@@ -122,7 +224,7 @@ public sealed class ServerUpdateClient : IDisposable
 
     private static Uri FindAsset(Mirror mirror,RemoteRelease release,string name)
     {
-        var assets=release.Assets?.Where(a=>a.Name==name).ToArray();
+        var assets=release.Assets?.Where(a=>a?.Name==name).ToArray();
         string exact=mirror.Releases+release.TagName+"/"+name;
         if(assets is not {Length:1}||assets[0].BrowserUrl!=exact)throw new InvalidDataException("发行附件缺失或链接无效");
         return new Uri(exact);
@@ -143,9 +245,9 @@ public sealed class ServerUpdateClient : IDisposable
         return response.Content.Headers.ContentLength??throw new InvalidDataException("服务器未返回安装包大小");
     }
 
-    private async Task<byte[]> ReadAsync(Mirror mirror,Uri url,int max,CancellationToken token)
+    private async Task<byte[]> ReadAsync(Mirror mirror,Uri url,int max,CancellationToken token,bool noRedirect=false)
     {
-        using var response=await RequestAsync(mirror,url,HttpMethod.Get,token);
+        using var response=await RequestAsync(mirror,url,HttpMethod.Get,token,noRedirect);
         long? length=response.Content.Headers.ContentLength;
         if(length>max)throw new InvalidDataException("更新服务器响应过大");
         await using var stream=await response.Content.ReadAsStreamAsync(token);
@@ -198,7 +300,7 @@ public sealed class ServerUpdateClient : IDisposable
             throw new CryptographicException("下载文件的 SHA-256 校验失败");
     }
 
-    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token)
+    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false)
     {
         for(int hop=0;hop<=5;hop++)
         {
@@ -210,6 +312,7 @@ public sealed class ServerUpdateClient : IDisposable
             var location=response.Headers.Location;
             response.Dispose();
             if((int)status is not (301 or 302 or 303 or 307 or 308))throw new HttpRequestException("更新服务器不可用",null,status);
+            if(noRedirect)throw new InvalidDataException("备用更新清单地址不能重定向");
             if(location is null||hop==5)throw new InvalidDataException("更新服务器重定向过多或缺少地址");
             url=new Uri(url,location);
         }
@@ -223,7 +326,8 @@ public sealed class ServerUpdateClient : IDisposable
             try
             {
                 using var request=new HttpRequestMessage(method,url);
-                if(url.AbsoluteUri==mirror.Catalog)request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                if(url.Host==mirror.Catalog.Host&&url.AbsolutePath==mirror.Catalog.AbsolutePath)
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
                 bool retry=attempt==0&&response.Headers.RetryAfter is null&&response.StatusCode is
                     HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;

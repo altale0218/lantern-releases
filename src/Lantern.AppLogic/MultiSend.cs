@@ -5,6 +5,7 @@ namespace Lantern.AppLogic;
 
 public sealed partial class AppController
 {
+    private const int MaxSendTargets = 16;
     private readonly object selectionGate=new();
     private readonly SemaphoreSlim batchGate=new(1);
     private string selectionId=Guid.NewGuid().ToString("N");
@@ -25,7 +26,8 @@ public sealed partial class AppController
             var ids=command.TryGetProperty("peerIds",out var list)
                 ?list.EnumerateArray().Select(v=>v.GetString()??"").Distinct(StringComparer.Ordinal).ToArray()
                 :new[]{command.GetProperty("peerId").GetString()??""};
-            if(ids.Length is <1 or >16||ids.Any(id=>!Guid.TryParseExact(id,"N",out _)))throw new IOException("请选择 1–16 台已配对设备");
+            if(ids.Length is < 1 or > MaxSendTargets||ids.Any(id=>!Guid.TryParseExact(id,"N",out _)))
+                throw new IOException($"请选择 1–{MaxSendTargets} 台已配对设备");
             if(outgoing.Count+ids.Length>64)throw new IOException("待发送任务较多，请等待部分任务完成后再发送；文件选择已保留");
             var targets=new List<(TrustedDevice Trust,NearbyDevice Found)>();
             foreach(var id in ids)
@@ -45,7 +47,7 @@ public sealed partial class AppController
             foreach(var (peer,found) in targets)
             {
                 var item=new UiTask{Id=Guid.NewGuid().ToString("N"),BatchId=batchId,PeerId=peer.Identity.Id,Peer=peer.Identity.Name,ConversationKey=ConversationKey(peer),Direction="send",Name=files.Count==1?files[0].Source.Name:$"文件分享 · {files.Count} 个文件",State="queued",Total=files.Sum(f=>f.Source.Size),Created=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"),Files=files.Select((f,i)=>new UiFile{Id=i.ToString(),Name=f.Source.Name,Mime=f.Source.Mime,Size=f.Source.Size,LocalPath=f.LocalPath,Preview=f.Preview}).ToList()};
-                tasks[item.Id]=item;retrySources[item.Id]=files;sessionTasks[item.Id]=0;created.Add(item.Id);
+                StoreTask(item);retrySources[item.Id]=files;sessionTasks[item.Id]=0;created.Add(item.Id);
                 var operation=Task.Run(()=>SendAsync(item,found,files));outgoing[item.Id]=operation;
                 _=operation.ContinueWith(_=>outgoing.TryRemove(item.Id,out var ignored),TaskScheduler.Default);
             }

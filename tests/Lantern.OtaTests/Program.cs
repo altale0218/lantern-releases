@@ -31,10 +31,39 @@ var download=new{type="ota-download"};
 var install=new{type="ota-install"};
 var clear=new{type="ota-clear"};
 
+foreach(string platform in new[]{"iOS","iPadOS"})
+{
+    var appleFeed=new FakeServers();
+    var appleHost=new Host(platform,Path.Combine(root,platform));
+    await using var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed));
+    await apple.InitializeAsync(0);
+    Assert(Ok(await Cmd(apple,check)),"AltStore source is readable");
+    await WaitPhase(apple,"available");
+    Assert(Ok(await Cmd(apple,new{type="altstore-install"}))&&appleHost.AltStoreVersion!=null,"Manual AltStore handoff");
+    Assert(!Ok(await Cmd(apple,download)),"Apple package is handled exclusively by AltStore");
+    appleFeed.ExternalRedirect=true;
+    Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-install"})),"Untrusted IPA links block installation");
+}
+
 Assert(Ok(await Cmd(phone,check)),"Stable channel reports only stable releases");
 await WaitPhase(phone,"current");
 Assert(!feed.Requests.Any(r=>r.Contains("/download/")),"Current channel never downloads an installer");
 Assert(Ok(await Cmd(phone,new{type="ota-options",channel="beta",source="auto"})),"Choose beta and automatic source");
+string settingsPath=Path.Combine(android.DataDirectory,"settings.json");
+string savedOptions=await File.ReadAllTextAsync(settingsPath);
+string blockedWrite=settingsPath+".tmp";
+Directory.CreateDirectory(blockedWrite);
+try
+{
+    var failedSave=await Cmd(phone,new{type="ota-options",channel="stable",source="github"});
+    Assert(!Ok(failedSave),"A blocked settings write must return a failure");
+    var options=Element(await phone.GetStateAsync()).GetProperty("settings");
+    Assert(options.GetProperty("updateChannel").GetString()=="beta"&&
+        options.GetProperty("updateSource").GetString()=="auto",
+        "A failed OTA preference write leaves the active channel and source unchanged");
+    Assert(await File.ReadAllTextAsync(settingsPath)==savedOptions,"A failed save leaves the previous preferences on disk");
+}
+finally{Directory.Delete(blockedWrite);}
 feed.FailGitHub=true;
 Assert(Ok(await Cmd(phone,check)),"Gitee works even when GitHub is rate-limited");
 var available=await Update(phone);
@@ -109,9 +138,78 @@ feed.OversizedCatalog=true;
 Assert(!Ok(await Cmd(desktop,check)),"the actual catalog length is bounded even with a short length header");
 feed.OversizedCatalog=false;
 Assert(Ok(await Cmd(desktop,check)),"Windows checks public servers with no mobile device");
+Assert(!Ok(await Cmd(desktop,install))&&windows.Installs==0,"Windows cannot open an unverified download");
 await Cmd(desktop,download);
 await WaitPhase(desktop,"ready");
-Assert(Ok(await Cmd(desktop,install))&&windows.OpenedFolders==1&&windows.Installs==0,"Windows just opens the verified ZIP's folder");
+Assert(windows.Installs==0,"Downloading a Windows update never installs it");
+string windowsZip=Path.Combine(windows.DataDirectory,"OtaCache","Lantern-Windows.zip");
+byte[] validZip=await File.ReadAllBytesAsync(windowsZip);
+await File.AppendAllTextAsync(windowsZip,"tampered");
+Assert(!Ok(await Cmd(desktop,install))&&windows.Installs==0,"Windows rechecks a cached download before opening the installer");
+await File.WriteAllBytesAsync(windowsZip,validZip);
+Assert(Ok(await Cmd(desktop,install))&&windows.Installs==1,"Windows opens the updater only after a manual request");
+var pagedFeed=new FakeServers{LeadingBetaPages=4};
+var pagedHost=new Host("Windows",Path.Combine(root,"Paged"));
+await using(var paged=new AppController(pagedHost,new ServerUpdateClient(pagedFeed)))
+{
+    await paged.InitializeAsync(0);
+    foreach(string source in new[]{"gitee","github"})
+    {
+        Assert(Ok(await Cmd(paged,new{type="ota-options",channel="stable",source})),"Choose a single source for stable update coverage");
+        pagedFeed.LeadingBetaPages=4;
+        pagedFeed.Requests.Clear();
+        Assert(!Ok(await Cmd(paged,check)),"Exhausting the bounded catalog is reported as an incomplete check");
+        Assert((await Update(paged)).GetProperty("sources")[0].GetProperty("status").GetString()=="limited","No false claim of current or empty after four full pages");
+        Assert(pagedFeed.Requests.Count(uri=>uri.Contains("/releases?per_page=30&page="))==4&&pagedFeed.Requests.All(uri=>!uri.Contains("/download/")),"A check reads at most four catalog pages and no package");
+        pagedFeed.LeadingBetaPages=1;
+        pagedFeed.Requests.Clear();
+        Assert(Ok(await Cmd(paged,check)),"Stable release is found on page two behind a full page of betas");
+        var stable=(await Update(paged)).GetProperty("release");
+        Assert(stable.GetProperty("channel").GetString()=="stable"&&stable.GetProperty("source").GetString()==source,"The correct stable channel and source are retained");
+        var catalogRequests=pagedFeed.Requests.Where(uri=>uri.Contains("/releases?",StringComparison.Ordinal)).ToArray();
+        Assert(catalogRequests.Length==2&&catalogRequests[1].Contains("&page=2",StringComparison.Ordinal),"Pagination ends when a newer release is found");
+        if(source=="gitee")Assert(catalogRequests.All(uri=>uri.EndsWith("&direction=desc",StringComparison.Ordinal)),"Gitee requests newest releases first explicitly");
+    }
+    Assert(Ok(await Cmd(paged,new{type="ota-options",channel="beta",source="gitee"})),"Beta remains independently selectable");
+    pagedFeed.Requests.Clear();
+    Assert(Ok(await Cmd(paged,check))&&pagedFeed.Requests.Count(uri=>uri.Contains("/releases?",StringComparison.Ordinal))==1,"A newer beta needs only the first page");
+    pagedFeed.BlockReleaseApi=true;
+    pagedFeed.PublishStaticCatalog=true;
+    pagedFeed.Requests.Clear();
+    Assert(Ok(await Cmd(paged,check))&&(await Update(paged)).GetProperty("phase").GetString()=="available","Gitee reads the published catalog when the API is rate limited");
+    Assert(pagedFeed.Requests.Contains("https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/gitee/beta.json"),"Fallback uses the fixed Gitee CDN and channel path without a redirect");
+    Assert(Ok(await Cmd(paged,new{type="ota-options",channel="beta",source="github"})),"Select GitHub fallback");
+    Assert(Ok(await Cmd(paged,check))&&(await Update(paged)).GetProperty("release").GetProperty("source").GetString()=="github","GitHub fallback retains the chosen source and checks the package checksum");
+    pagedFeed.StaticCatalogRedirect=true;
+    pagedFeed.Requests.Clear();
+    Assert(!Ok(await Cmd(paged,check))&&pagedFeed.Requests.All(uri=>!uri.Contains("different-project",StringComparison.Ordinal)),"A static catalog never follows a redirect");
+    pagedFeed.StaticCatalogRedirect=false;
+    Assert(Ok(await Cmd(paged,new{type="ota-options",channel="stable",source="github"})),"Select independently published stable catalog");
+    Assert(Ok(await Cmd(paged,check))&&(await Update(paged)).GetProperty("phase").GetString()=="idle","An empty stable catalog never exposes a beta release");
+    Assert(Ok(await Cmd(paged,new{type="ota-options",channel="beta",source="github"})),"Choose beta for the stale listing case");
+    pagedFeed.BlockReleaseApi=false;
+    pagedFeed.StaleReleaseApi=true;
+    pagedFeed.Requests.Clear();
+    var staleCheck=await Cmd(paged,check);
+    var afterStale=await Update(paged);
+    Assert(Ok(staleCheck)&&afterStale.GetProperty("phase").GetString()=="available"&&
+        Version.Parse(afterStale.GetProperty("release").GetProperty("version").GetString()!)>Version.Parse(AppRelease.Version),
+        "A successful but stale release API cannot hide the newer static beta");
+    Assert(pagedFeed.Requests.Any(uri=>uri.Contains("/lantern-update-catalog/github/beta.json",StringComparison.Ordinal)),
+        "Cross-check the selected channel at the fixed official endpoint");
+    pagedFeed.PublishStaticCatalog=false;
+    Assert(Ok(await Cmd(paged,check))&&(await Update(paged)).GetProperty("phase").GetString()=="current",
+        "A missing static catalog leaves a complete and current primary listing usable");
+    pagedFeed.StaleReleaseApi=false;
+    pagedFeed.OnlySourceReleaseFirst=true;
+    pagedFeed.Requests.Clear();
+    Assert(Ok(await Cmd(paged,check))&&(await Update(paged)).GetProperty("phase").GetString()=="available",
+        "A release with only a source archive does not hide an installable release in the same channel");
+    var installed=Version.Parse(AppRelease.Version);
+    string sourceOnlyTag="v"+new Version(installed.Major,installed.Minor,installed.Build+2);
+    Assert(pagedFeed.Requests.All(uri=>!uri.Contains("/download/"+sourceOnlyTag+"/",StringComparison.Ordinal)),
+        "Source-only entries never trigger installation package requests");
+}
 var reducer=new TaskbarProgressReducer();TransferNotificationSnapshot Snapshot(params TransferNotificationTask[] t)=>new(false,false,false,t);
 var active=new TransferNotificationTask("one","transferring","send",100,25,0);var second=active with{Id="two",Total=300,Completed=75};
 Assert(reducer.Update(Snapshot(active,second),true,0)==new TaskbarFrame(TaskbarState.Normal,2500,10000),"Weighted multiple tasks, independent of notifications switch");
@@ -121,7 +219,7 @@ Assert(reducer.Update(Snapshot(active with{State="failed"}),true,3).State==Taskb
 Assert(reducer.Update(Snapshot(active with{State="failed"}),true,5004).State==TaskbarState.None,"Error clears after timeout");
 Assert(reducer.Update(Snapshot(active),false,5005).State==TaskbarState.None,"Opt out clears");
 Assert(reducer.Update(Snapshot(active with{State="completed"}),true,5006).State==TaskbarState.None,"Completion clears");
-Console.WriteLine("PASS server OTA: channels, automatic fallback, manual provider, HTTPS origin, checksum conflict, bad bytes, signature rejection, Android rollback and permission, restart/cache, and manual Windows ZIP installation.");
+Console.WriteLine("PASS server OTA: channels, failed preference writes, bounded catalog paging, newest-first Gitee, static catalog during API limits, automatic fallback, manual provider, HTTPS origin, checksum conflict, bad bytes, signature rejection, Android rollback and permission, restart/cache, and manual Windows ZIP installation.");
 
 sealed class Host(string platform,string directory):IPlatformHost
 {
@@ -131,7 +229,9 @@ sealed class Host(string platform,string directory):IPlatformHost
     public ISecretStore Secrets {get;}=new Secrets();
     public bool CanInstallUpdates {get;set;}=true;
     public bool RejectSignature {get;set;}
-    public int Validations,Installs,PermissionRequests,OpenedFolders;
+    public string? AltStoreVersion;
+    public Task OpenAltStoreAsync(string? version){AltStoreVersion=version;return Task.CompletedTask;}
+    public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}
     public Task ValidateUpdateAsync(string file,ServerRelease manifest)
     {
@@ -141,8 +241,14 @@ sealed class Host(string platform,string directory):IPlatformHost
         return Task.CompletedTask;
     }
     public Task InstallUpdateAsync(string file){Installs++;return Task.CompletedTask;}
+    public Task InstallWindowsUpdateAsync(string file,ServerRelease manifest)
+    {
+        if(manifest.Platform!="Windows"||Path.GetFileName(file)!="Lantern-Windows.zip")throw new InvalidDataException("Wrong Windows package");
+        Installs++;
+        return Task.CompletedTask;
+    }
     public Task<IReadOnlyList<PickedFile>> PickAsync()=>Task.FromResult<IReadOnlyList<PickedFile>>([]);
-    public Task OpenFolderAsync(string folder){OpenedFolders++;return Task.CompletedTask;}
+    public Task OpenFolderAsync(string folder)=>Task.CompletedTask;
     public Task<string?> ThumbnailAsync(string f,string m)=>Task.FromResult<string?>(null);
 }
 
@@ -162,7 +268,8 @@ sealed class FakeServers : HttpMessageHandler
     private static readonly byte[] Payload=[1,3,3,7];
     private static readonly string Checksum=Convert.ToHexString(SHA256.HashData(Payload)).ToLowerInvariant();
     public bool FailGitHub,FailGitee,BadPayload,ConflictingHashes,LowAndroidCode,ExternalRedirect,OversizedCatalog;
-    public int GitHubServiceFailures,GitHubTransportFailures;
+    public bool BlockReleaseApi,PublishStaticCatalog,StaticCatalogRedirect,StaleReleaseApi,OnlySourceReleaseFirst;
+    public int GitHubServiceFailures,GitHubTransportFailures,LeadingBetaPages;
     public System.Collections.Concurrent.ConcurrentQueue<string> Requests {get;}=new();
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
@@ -170,10 +277,43 @@ sealed class FakeServers : HttpMessageHandler
         var url=request.RequestUri!;
         string route=url.AbsolutePath;
         Requests.Enqueue(url.AbsoluteUri);
-        bool github=url.Host.EndsWith("github.com",StringComparison.Ordinal);
+        if(url.AbsoluteUri==ServerUpdateClient.AltStoreSource)
+        {
+            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=Checksum,localizedDescription="测试更新",
+                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString())};
+            var catalog=new{apps=new[]{new{bundleIdentifier=AppRelease.PackageId,versions=new[]{version}}}};
+            return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(catalog)));
+        }
+        bool github=url.Host is "api.github.com" or "github.com" or "raw.githubusercontent.com";
+        string releases=github?"https://github.com/altale0218/lantern-releases/releases/download/":"https://gitee.com/altalatic/lantern-releases/releases/download/";
+        object Entry(string tag,bool prerelease,bool withPackages=true)=>new
+        {
+            tag_name=tag,prerelease,draft=false,body="Fixture versionCode "+(LowAndroidCode?1:NextAndroidCode),
+            assets=(withPackages?new[]{"Lantern-Android.apk","Lantern-Windows.zip","SHA256SUMS.txt"}:new[]{"Source.zip"})
+                .Select(asset=>new{name=asset,browser_download_url=releases+tag+"/"+asset,size=github?Payload.Length:(int?)null})
+        };
+        if(route.Contains("/lantern-update-catalog/",StringComparison.Ordinal))
+        {
+            if(!PublishStaticCatalog)return Reply(HttpStatusCode.NotFound);
+            if(StaticCatalogRedirect)
+            {
+                var redirect=new HttpResponseMessage(HttpStatusCode.Redirect);
+                redirect.Headers.Location=new Uri(url,"/different-project/beta.json");
+                return Task.FromResult(redirect);
+            }
+            return Reply(HttpStatusCode.OK,new StringContent(route.EndsWith("/stable.json",StringComparison.Ordinal)?"[]":
+                JsonSerializer.Serialize(new[]{Entry("v"+NextVersion,true)})));
+        }
         if(github?FailGitHub:FailGitee)return Reply(HttpStatusCode.Forbidden);
         if(route.EndsWith("/releases",StringComparison.Ordinal))
         {
+            if(BlockReleaseApi)return Reply(HttpStatusCode.Forbidden);
+            if(StaleReleaseApi)return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(new[]{Entry("v"+CurrentVersion,true)})));
+            if(OnlySourceReleaseFirst)
+            {
+                var metadataVersion=new Version(NextVersion.Major,NextVersion.Minor,NextVersion.Build+1);
+                return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(new[]{Entry("v"+metadataVersion,true,false),Entry("v"+NextVersion,true)})));
+            }
             if(OversizedCatalog)
             {
                 var invalid=new ByteArrayContent(new byte[2*1024*1024+1]);
@@ -190,13 +330,17 @@ sealed class FakeServers : HttpMessageHandler
                 GitHubServiceFailures--;
                 return Reply(HttpStatusCode.ServiceUnavailable);
             }
-            string releases=github?"https://github.com/altale0218/lantern-releases/releases/download/":"https://gitee.com/altalatic/lantern-releases/releases/download/";
-            object Entry(string tag,bool prerelease)=>new
+            if(LeadingBetaPages>0)
             {
-                tag_name=tag,prerelease,draft=false,body="Fixture versionCode "+(LowAndroidCode?1:NextAndroidCode),
-                assets=new[]{"Lantern-Android.apk","Lantern-Windows.zip","SHA256SUMS.txt"}
-                    .Select(asset=>new{name=asset,browser_download_url=releases+tag+"/"+asset,size=github?Payload.Length:(int?)null})
-            };
+                var query=url.Query.TrimStart('?').Split('&');
+                string? pageValue=query.FirstOrDefault(part=>part.StartsWith("page=",StringComparison.Ordinal));
+                if(pageValue is null||!int.TryParse(pageValue[5..],out int page)||!query.Contains("per_page=30")||(!github&&!query.Contains("direction=desc")))
+                    return Reply(HttpStatusCode.BadRequest);
+                string Tag(int increment)=>"v"+new Version(CurrentVersion.Major,CurrentVersion.Minor,CurrentVersion.Build+increment);
+                var rows=page<=LeadingBetaPages?Enumerable.Range(2+30*(LeadingBetaPages-page),30).Reverse().Select(increment=>Entry(Tag(increment),true)):
+                    new[]{Entry(Tag(1),false)};
+                return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(rows)));
+            }
             return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(new[]{Entry("v"+CurrentVersion,false),Entry("v"+NextVersion,true)})));
         }
         if(ExternalRedirect)

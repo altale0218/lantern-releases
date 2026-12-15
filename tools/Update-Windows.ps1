@@ -1,7 +1,11 @@
-param([string]$InstallDirectory,[switch]$NoLaunch,[switch]$NonInteractive,[switch]$ForceClose)
+﻿param(
+    [string]$InstallDirectory,[switch]$NoLaunch,[switch]$NonInteractive,[switch]$ForceClose,
+    [string]$VerifiedPackage,[string]$ExpectedSha256,[string]$ExpectedVersion
+)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $payloadRoot=[IO.Path]::GetFullPath($PSScriptRoot)
+$stagingRoot=$null
 function Below([string]$root,[string]$relative) {
     if([IO.Path]::IsPathRooted($relative)){throw '更新清单包含绝对路径'}
     $full=[IO.Path]::GetFullPath((Join-Path $root $relative))
@@ -16,9 +20,31 @@ function Assert-NoLink([string]$file,[string]$root) {
     }
 }
 try {
+    if($VerifiedPackage) {
+        if(!$InstallDirectory -or $ExpectedSha256 -notmatch '\A[0-9a-fA-F]{64}\z' -or $ExpectedVersion -notmatch '\A\d+\.\d+\.\d+\z'){
+            throw 'Windows 更新参数不完整'
+        }
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $package=[IO.File]::Open($VerifiedPackage,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        try {
+            if((Get-FileHash -InputStream $package -Algorithm SHA256).Hash -ne $ExpectedSha256){throw 'Windows 安装包 SHA-256 校验失败'}
+            $package.Position=0
+            $tempRoot=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+            $stagePath=Below $tempRoot ('LanternUpdate-'+[Guid]::NewGuid().ToString('N'))
+            if(Test-Path -LiteralPath $stagePath){throw 'Windows 更新临时目录已存在'}
+            $null=[IO.Directory]::CreateDirectory($stagePath)
+            $stagingRoot=$stagePath
+            $payloadRoot=Join-Path $stagingRoot 'Lantern-Windows'
+            $archive=New-Object IO.Compression.ZipArchive($package,[IO.Compression.ZipArchiveMode]::Read,$true)
+            try{[IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$stagingRoot)}
+            finally{$archive.Dispose()}
+        } finally{$package.Dispose()}
+    }
     $manifest=Get-Content -LiteralPath (Join-Path $payloadRoot 'release-files.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     $binaryVersion=([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $payloadRoot 'Lantern.dll')).ProductVersion -split '\+')[0]
     if(-not $manifest.files -or $manifest.version -ne $binaryVersion){throw '更新包清单与主程序版本不匹配'}
+    if($VerifiedPackage -and $manifest.version -ne $ExpectedVersion){throw '更新包与服务器版本不匹配'}
     $entries=@($manifest.files)
     if(-not ($entries.path -contains 'Lantern.exe')){throw '更新包缺少主程序'}
     foreach($entry in $entries) {
@@ -53,6 +79,14 @@ try {
     Assert-NoLink $targetRoot $targetRoot
     if($targetRoot -eq $payloadRoot){throw '请先把新更新包解压到临时文件夹，再运行更新脚本；不要直接覆盖运行中的程序'}
     foreach($entry in $entries){Assert-NoLink (Below $targetRoot $entry.path) $targetRoot}
+    if($VerifiedPackage){
+        $localVersionText=([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $targetRoot 'Lantern.dll')).ProductVersion -split '\+')[0]
+        if([version]$manifest.version -le [version]$localVersionText){throw '此更新版本没有高于已安装版本'}
+        if(-not $NonInteractive){
+            $choice=[System.Windows.Forms.MessageBox]::Show("已校验 Lantern $($manifest.version)。确认更新后，请关闭闪传以原路径安装。设备密钥、设置和记录会保留。",'安装闪传更新','OKCancel','Information')
+            if($choice -ne 'OK'){return}
+        }
+    }
     while(@(Get-Process -Name Lantern -ErrorAction SilentlyContinue | Where-Object {$_.Path -and [IO.Path]::GetFullPath($_.Path) -eq (Join-Path $targetRoot 'Lantern.exe')}).Count -gt 0) {
         if($ForceClose) {
             foreach($process in Get-Process -Name Lantern -ErrorAction SilentlyContinue | Where-Object {$_.Path -and [IO.Path]::GetFullPath($_.Path) -eq (Join-Path $targetRoot 'Lantern.exe')}) {
@@ -91,4 +125,9 @@ try {
 } catch {
     if(-not $NonInteractive){$null=[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'更新未完成','OK','Error')}
     throw
+} finally {
+    if($stagingRoot -and (Test-Path -LiteralPath $stagingRoot)) {
+        Assert-NoLink $stagingRoot $stagingRoot
+        Remove-Item -LiteralPath $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
