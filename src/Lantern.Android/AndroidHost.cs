@@ -99,7 +99,17 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
         return result.Distinct().ToArray();
     }
     public string SystemTheme=>(activity.Resources?.Configuration?.UiMode & Android.Content.Res.UiMode.NightMask)==Android.Content.Res.UiMode.NightYes?"dark":"light";
-    public string DeviceName=>Android.OS.Build.Model??"我的 Android";
+    public string DeviceName=>DeviceModel;
+    public string DeviceModel
+    {
+        get
+        {
+            string model=Android.OS.Build.Model?.Trim()??"Android";
+            string brand=Android.OS.Build.Manufacturer?.Trim()??"";
+            if(model=="2509FPN0BC")return "Xiaomi 17 Pro Max";
+            return brand.Length==0||model.StartsWith(brand,StringComparison.OrdinalIgnoreCase)?model:brand+" "+model;
+        }
+    }
     public string DataDirectory=>activity.FilesDir!.AbsolutePath;
     public ISecretStore Secrets {get;}=new KeystoreSecrets(activity);
     public async Task<IReadOnlyList<PickedFile>> PickAsync()

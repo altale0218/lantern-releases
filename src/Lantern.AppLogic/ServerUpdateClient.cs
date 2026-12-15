@@ -11,12 +11,25 @@ namespace Lantern.AppLogic;
 public sealed record ServerRelease(string Version,string Platform,string Channel,string Source,long Size,string Sha256,string Notes,int? VersionCode=null)
 {
     internal const long MaxBytes=256L*1024*1024;
-    internal string FileName => Platform=="Android" ? "Lantern-Android.apk" : "Lantern-Windows.zip";
+    internal string FileName => Platform switch
+    {
+        "Android" => "Lantern-Android.apk",
+        "iOS" or "iPadOS" => "Lantern-iOS.ipa",
+        _ => "Lantern-Windows.zip"
+    };
 
-    internal bool IsValid() => Platform is "Android" or "Windows" && Channel is "stable" or "beta" &&
-        (Platform=="Android"?VersionCode is >0:VersionCode is null) &&
-        Source is "github" or "gitee" && ServerUpdateClient.TryVersion(Version,out _) && Size is >0 and <=MaxBytes &&
-        Sha256 is {Length:64} && Sha256.All(Uri.IsHexDigit) && Notes is {Length:<=6000};
+    internal bool IsValid()
+    {
+        bool origin = Platform switch
+        {
+            "iOS" or "iPadOS" => Source=="altstore" && Channel=="beta" && VersionCode is null,
+            "Android" or "Windows" => Source is "github" or "gitee" && Channel is "stable" or "beta" &&
+                (Platform=="Android" ? VersionCode is >0 : VersionCode is null),
+            _ => false
+        };
+        return origin && ServerUpdateClient.TryVersion(Version,out _) && Size is >0 and <=MaxBytes &&
+            Sha256 is {Length:64} && Sha256.All(Uri.IsHexDigit) && Notes is {Length:<=6000};
+    }
 
     internal async Task VerifyFileAsync(string path,CancellationToken token)
     {
@@ -102,9 +115,11 @@ public sealed class ServerUpdateClient : IDisposable
                 entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
                 entry.LocalizedDescription is not { Length: <= 6000 })
                 return new("failed", "AltStore 更新源信息无效，请稍后重试");
-            if (version <= Version.Parse(AppRelease.Version)) return new("current", "已是最新测试版");
-            return new("available", "在 AltStore Classic 中确认更新",
-                new(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription));
+            var installed = Version.Parse(AppRelease.Version);
+            var release = new ServerRelease(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
+            if (version < installed) return new("current", "当前版本高于更新源版本");
+            return version == installed ? new("current", "已是最新测试版", release)
+                : new("available", "在 AltStore Classic 中确认更新", release);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { return new("failed", "连接 AltStore 更新源超时，请重试"); }
@@ -271,7 +286,7 @@ public sealed class ServerUpdateClient : IDisposable
     internal async Task DownloadAsync(ServerRelease release,string path,Action<long> progress,CancellationToken token)
     {
         if(!release.IsValid())throw new InvalidDataException("更新包清单无效");
-        var mirror=Mirrors.Single(m=>m.Id==release.Source);
+        var mirror=Mirrors.Single(m=>m.Id==(release.Source=="altstore"?"github":release.Source));
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
         var ct=deadline.Token;

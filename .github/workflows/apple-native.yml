@@ -62,11 +62,19 @@ jobs:
           before("lastState = state;", """
                       if (!uiProbeRendered)
                       {
-                          var visible = await web.EvaluateJavaScriptAsync("Boolean(document.querySelector('.release-send-card')?.getClientRects().length)");
+                          var visible = await web.EvaluateJavaScriptAsync("Boolean(document.querySelector('.release-send-card')?.getClientRects().length && !document.querySelector('.topbar')?.getClientRects().length && !document.querySelector('.page-heading h1'))");
                           if (visible is NSNumber result && result.BoolValue)
                           {
                               uiProbeRendered = true;
                               ObserveSmoke("WebView send page rendered");
+                              await Task.Delay(1600);
+                              await web.EvaluateJavaScriptAsync("document.querySelector('.guide-modal [data-action=close-modal]')?.click();document.querySelector('[data-action=release-done]')?.click();true");
+                              await Task.Delay(500);
+                              await web.EvaluateJavaScriptAsync("document.querySelector('[data-action=release-done]')?.click();true");
+                              if (webParent is not null && webParent.SafeAreaInsets.Top > 0 &&
+                                  web.Frame.Height == webParent.Bounds.Height &&
+                                  pages[0].NavigationItem.Title == "传输中心")
+                                  ObserveSmoke("Full height and native title verified");
                           }
                       }""")
           before("suspended = false;", 'if (ready) ObserveSmoke("Native scene active again");')
@@ -150,6 +158,9 @@ jobs:
             return 1
           }
           wait_for_phase 'WebView send page rendered'
+          wait_for_phase 'Full height and native title verified'
+          sleep 1
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY.png"
           grep -Fx 'Bridge accepted ready' "$phase"
           grep -Fx 'Native controller ready' "$phase"
           test -f "$data/Library/Application Support/Lantern/settings.json"
@@ -172,6 +183,11 @@ jobs:
           wait_for_phase 'WebView send page rendered'
           grep -Fxq 'existing identity read' "$identity_phase"
           echo "PASS $DEVICE_FAMILY reused its Keychain identity on cold restart"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-${{ matrix.family }}
+          path: ${{ runner.temp }}/${{ matrix.family }}.png
+          retention-days: 2
 
   device-build:
     runs-on: macos-26

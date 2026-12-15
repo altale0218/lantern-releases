@@ -24,6 +24,13 @@ await Wait(async () =>
 }, "Both Windows wire services must advertise PTR, SRV, TXT and A and resolve to private IPv4");
 
 var candidate = await Peer(windows, tablet);
+await Wait(async () =>
+{
+    windowsDiscovery.Refresh();
+    tabletDiscovery.Refresh();
+    return (await Peer(windows, tablet)).GetProperty("name").GetString() ==
+        "iPad Pro 11 (M4) · " + tablet.LocalIdentity.Id[^4..].ToUpperInvariant();
+}, "DNS-SD carries model and short ID without using the host name");
 Check(!candidate.GetProperty("trusted").GetBoolean() && candidate.GetProperty("platform").GetString() == "iPadOS" &&
     candidate.GetProperty("port").GetInt32() == tablet.ListeningPort, "DNS-SD advertises a route for an untrusted candidate");
 
@@ -72,6 +79,7 @@ sealed class Host(string root, string platform) : IPlatformHost
     public string Platform => platform;
     public string DataDirectory => root;
     public string DeviceName => "Synthetic " + platform;
+    public string DeviceModel => platform=="iPadOS" ? "iPad Pro 11 (M4)" : "Example PC";
     public bool UseUdpDiscovery => false;
     public ISecretStore Secrets { get; } = new MemorySecrets();
     public Task<IReadOnlyList<PickedFile>> PickAsync() => Task.FromResult<IReadOnlyList<PickedFile>>([]);

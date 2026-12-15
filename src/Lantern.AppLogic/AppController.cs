@@ -12,6 +12,7 @@ public interface IPlatformHost
     string Platform { get; }
     string DataDirectory { get; }
     string DeviceName { get; }
+    string? DeviceModel => null;
     string SystemTheme => "dark";
     double SystemFontScale => 1;
     Func<IReadOnlyList<LanInterface>>? NetworkInterfaces => null;
@@ -20,6 +21,7 @@ public interface IPlatformHost
     LanConnectionStatus ConnectionStatus => LanConnectionStatus.Unknown;
     Task OpenNetworkSettingsAsync()=>Task.CompletedTask;
     Task OpenAltStoreAsync(string? version)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
+    string SaveApplePackage(string verifiedFile, string version)=>throw new IOException("无法保存 IPA");
     string RestoreReceivedFolder(string folder)=>folder;
     Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException("此设备不支持系统文件导出"));
     string TransferInbox => Path.Combine(DataDirectory,"Inbox");
@@ -82,6 +84,7 @@ public sealed class AppSettings
     public string UpdateSource { get; set; } = "auto";
     public string UpdateChannel { get; set; } = "stable";
     public string Theme { get; set; } = "system";
+    public string Accent { get; set; } = "jade";
     public int UiScale { get; set; } = 100;
     public int FontScale { get; set; } = 100;
     public bool ShowDeviceSecurityHint { get; set; }
@@ -181,7 +184,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             catch (Exception ex) when (ex is IOException or JsonException) { }
         }
         await InitializeChatHistoryAsync();
-        service = new LanService(me, trust, host.NetworkInterfaces) { UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
+        DiscoveryModel = LocalServiceIdentity.CleanModel(host.DeviceModel);
+        service = new LanService(me, trust, host.NetworkInterfaces) { DiscoveryLabel=LocalServiceIdentity.WithModel(me,DiscoveryModel).Name,
+            UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
         service.Paired += _=>{pairCode=null;notice="双方已确认配对，设备密钥已安全保存";};
         service.Error += message => notice = message;
         service.PeerUnavailable += id=>
@@ -194,6 +199,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         StartStartupUpdateCheck();
     }
     public DeviceIdentity LocalIdentity => me;
+    public string? DiscoveryModel { get; private set; }
     public int ListeningPort => service.Port;
     public bool IsDiscoverable => settings.Discoverable;
     public void ObserveLocalService(DeviceIdentity identity,string address,int port) => service.Observe(new(identity,address,port,DateTimeOffset.UtcNow));
@@ -336,6 +342,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     await host.OpenAltStoreAsync(appleRelease.Version);
                     break;
                 case "ota-download": return StartUpdateDownload();
+                case "apple-save-ipa":
+                    if(!IsApple || !command.TryGetProperty("confirmed",out var save) || save.ValueKind!=JsonValueKind.True)
+                        throw new IOException("请手动选择下载 IPA");
+                    return StartUpdateDownload(Text("version"));
                 case "ota-install": return await InstallUpdateAsync();
                 case "ota-install-permission":
                     await host.OpenUpdatePermissionAsync();
@@ -544,6 +554,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         switch (key)
         {
             case "theme": settings.Theme = value.GetString() is "light" or "dark" or "system" ? value.GetString()! : throw new InvalidDataException("Invalid theme"); break;
+            case "accent":
+                settings.Accent = value.GetString() is "jade" or "ocean" or "iris" or "berry" or "amber" or "lime"
+                    ? value.GetString()! : throw new InvalidDataException("请选择可用的主题色");
+                break;
             case "uiScale": settings.UiScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
             case "fontScale": settings.FontScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
             case "discoverable": settings.Discoverable = value.GetBoolean(); break;

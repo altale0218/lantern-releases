@@ -36,6 +36,21 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
         catch{return "dark";}
     }
     public string DeviceName => Environment.MachineName;
+    public string? DeviceModel
+    {
+        get
+        {
+            try
+            {
+                using var bios = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+                string? model = (bios?.GetValue("SystemProductName") as string)?.Trim();
+                return model?.ToLowerInvariant() is null or "system product name" or "default string" or "to be filled by o.e.m."
+                    ? null : model;
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            { return null; }
+        }
+    }
     public string DataDirectory => Environment.GetEnvironmentVariable("LANTERN_DATA_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Lantern");
     private WindowsReceiveStorage? receivedStorage;
     private WindowsReceiveStorage Storage=>receivedStorage??=new(DataDirectory);

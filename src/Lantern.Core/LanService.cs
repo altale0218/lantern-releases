@@ -43,6 +43,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
     private Task? acceptLoop,discoveryLoop,presenceLoop;
     public bool Discoverable {get;set;}=true;
     public bool UseUdpDiscovery {get;init;}=true;
+    public string? DiscoveryLabel {get;init;}
     public bool DiscoveryAvailable=>discovery?.Available==true;
     public int Port {get;private set;}
     public void Start(int port=DefaultPort)
@@ -50,7 +51,8 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         listener=new TcpListener(IPAddress.Any,port);listener.Start(32);Port=((IPEndPoint)listener.LocalEndpoint).Port;
         if(UseUdpDiscovery)
         {
-            discovery=new LanDiscovery(me,()=>Port,()=>Discoverable,Observe,interfaces);
+            var advertised = DiscoveryLabel is null ? me : me with { Name=DiscoveryLabel };
+            discovery=new LanDiscovery(advertised,()=>Port,()=>Discoverable,Observe,interfaces);
             discoveryLoop=Task.Run(()=>discovery.RunAsync(stop.Token));
         }
         acceptLoop=Task.Run(()=>AcceptLoopAsync(stop.Token));presenceLoop=Task.Run(()=>PresenceAsync(stop.Token));
