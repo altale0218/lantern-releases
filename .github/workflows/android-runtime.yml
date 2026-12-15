@@ -36,6 +36,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep -F 'system-images;android-37.0;google_apis;x86_64' > "$RUNNER_TEMP/available-images"; then
+            IMAGE='system-images;android-37.0;google_apis;x86_64'
+          fi
+          echo "Image $IMAGE with SwiftShader"
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -48,7 +52,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           printf 'no\n' | "$avdmanager" create avd --name Lantern_API35 --package "$IMAGE" --device pixel_6 --force
           "$ANDROID_HOME/emulator/emulator" -avd Lantern_API35 -port 5554 -no-window -no-audio \
-            -no-snapshot -no-boot-anim -gpu software -memory 6144 -partition-size 8192 \
+            -no-snapshot -no-boot-anim -gpu swiftshader -feature -Vulkan -memory 6144 -partition-size 8192 \
             -camera-back none -camera-front none > "$RUNNER_TEMP/lantern-emulator.log" 2>&1 &
           emu=$!
           trap 'kill "$emu" 2>/dev/null || true' EXIT
@@ -167,7 +171,8 @@ jobs:
           sleep 6
           await_screen
           echo "PASS API 37 resizing and font scale"
-          device shell wm size 1700x900
+          device shell settings put system accelerometer_rotation 0
+          device shell settings put system user_rotation 1
           sleep 6
           await_screen
           python3 - "$RUNNER_TEMP/lantern-check.xml" <<'PY'
