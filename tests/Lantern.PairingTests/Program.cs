@@ -120,6 +120,27 @@ foreach (string platform in new[] {"Windows","Android","iOS","iPadOS"})
 Assert(LocalServiceIdentity.Parse("iphone-"+aid+" ") is null && LocalServiceIdentity.Parse("unknown-"+aid) is null &&
     LocalServiceIdentity.Parse("ipad-00000000000000000000000000000000") is null,"invalid Bonjour labels are ignored");
 var tabletModel = "iPad Pro 13 (M4)";
+var uncategorized = LocalServiceIdentity.Parse("android-"+aid)!;
+var unknownLabel = LocalServiceIdentity.NearbyLabel(uncategorized.Name,"Android",aid);
+Assert(unknownLabel.Title=="Android 设备" && unknownLabel.Detail.Contains("未收到型号") &&
+    unknownLabel.Detail.EndsWith(aid[^4..].ToUpperInvariant()), "Legacy discovery separates the short number from the model");
+var laterRecord = LocalServiceIdentity.ModelRecord("2509FPN0BC");
+laterRecord[1]=(byte)'M';
+var withModel = LocalServiceIdentity.WithModel(uncategorized,LocalServiceIdentity.ReadModel(laterRecord));
+Assert(LocalServiceIdentity.NearbyLabel(withModel.Name,"Android",aid).Title=="Xiaomi 17 Pro Max" &&
+    withModel.Id==aid, "A later mixed-case TXT model updates display without changing identity");
+JsonElement SampleTransfer(string direction,string state,int completed,int speed)=>Element(new
+{
+    kind="files",direction,state,total=100,completed,speed,files=Array.Empty<string>(),message="Unable to read beyond the end of the stream."
+});
+var exampleJobs=new[]{SampleTransfer("receive","completed",150,70),SampleTransfer("send","failed",-50,60),
+    SampleTransfer("send","transferring",40,10),SampleTransfer("send","paused",15,30), Element(new {kind="text"})};
+var sendJobs=ProgressSummary.Filtered(exampleJobs,"send");
+Assert(ProgressSummary.From(sendJobs,"send")==new ProgressSummary(3,300,55,10,2,"send") &&
+    ProgressSummary.From(ProgressSummary.Filtered(exampleJobs,""),"").Completed==155 &&
+    ProgressSummary.From([],"receive").Metrics(n=>n.ToString()).Length==4,"Scoped file metrics clamp progress, exclude chat and count only active throughput");
+Assert(ProgressItem.From(sendJobs[0],n=>n.ToString()).Note.Contains("6 秒") &&
+    ProgressItem.From(sendJobs[^1],n=>n.ToString()).Note.Contains("连接提前中断"),"Active tasks first, ETA and interrupted connection copy");
 var tabletRecord = LocalServiceIdentity.ModelRecord(tabletModel);
 Assert(LocalServiceIdentity.ReadModel(tabletRecord)==tabletModel && LocalServiceIdentity.ReadModel([0]) is null &&
     LocalServiceIdentity.ReadModel(tabletRecord.AsSpan(0,tabletRecord.Length-1)) is null &&

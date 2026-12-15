@@ -15,7 +15,8 @@ namespace Lantern.AndroidApp;
 internal sealed partial class NativeShell
 {
     private sealed record Row(string Icon,string Title,string Detail="",Action? Tap=null,string Kind="card",
-        bool Marked=false,string? Toggle=null,double? Ratio=null,string? Preview=null,string? File=null,string? TaskId=null);
+        bool Marked=false,string? Toggle=null,double? Ratio=null,string? Preview=null,string? File=null,string? TaskId=null,
+        ProgressSummary? Summary=null,ProgressItem? Transfer=null,bool Nested=false,bool Last=false);
     private sealed class Holder(Context c):FrameLayout(c)
     {
         internal Row? Item;
@@ -48,7 +49,9 @@ internal sealed partial class NativeShell
             bool dense=item.Kind is "message" or "outgoing" or "compact";
             var width=screen.owner.Resources!.Configuration!.ScreenWidthDp;
             int gutter=screen.Dp(Math.Max(width<355?12:16,(width-730)/2));
-            box.SetPadding(gutter,item.Kind=="section"?screen.Gap(14):screen.Gap(dense?3:5),gutter,screen.Gap(dense?3:5));
+            int space=screen.Gap(dense?3:5);
+            box.SetPadding(gutter,item.Nested?0:item.Kind=="section"?screen.Gap(14):space,gutter,
+                item.Nested&&!item.Last||item.Transfer!=null&&item.Detail=="open"?0:space);
             var content=screen.Content(item,box);
             box.AddView(content,new FrameLayout.LayoutParams(-1,-2));
             return box;
@@ -106,7 +109,7 @@ internal sealed partial class NativeShell
         header.AddView(title,new LP(0,-2,1));
         if(page=="transfer")header.AddView(Icon("info","本机连接信息",()=>info.ShowInfo(host,controller,dark,Tint)));
         if(page is "history" or "chat")header.AddView(Icon("search","搜索",Search));
-        if(page is "chat" or "progress")header.AddView(Icon(editing?"check":"more",editing?"结束多选":"管理记录",Edit));
+        if(page=="chat")header.AddView(Icon(editing?"check":"more",editing?"结束多选":"管理记录",Edit));
         if(page=="send")header.AddView(Icon("refresh","刷新设备",RefreshPeers));
         if(page=="diagnostics")header.AddView(Icon("refresh","刷新诊断",()=>_=LoadDiagnostics()));
         if(Primary)
@@ -124,19 +127,21 @@ internal sealed partial class NativeShell
         footer.Visibility=Primary&&!keyboard?ViewStates.Visible:ViewStates.Gone;
         if(!Primary)return;
         footer.SetBackgroundColor(surface);
-        footer.SetPadding(Dp(6),Dp(6),Dp(6),Dp(7));
         bool shortScreen=owner.Resources!.Configuration!.ScreenHeightDp<440;
         foreach(var (route,glyph,title) in new[]{("transfer","transfer","传输"),("progress","progress","进度"),("history","chat","聊天"),("settings","settings","设置")})
         {
             bool current=route==page;
             var item=shortScreen?Line():Column();item.SetGravity(GravityFlags.Center);
+            item.SetMinimumHeight(Dp(shortScreen?44:52));
             item.Selected=current;
             var pill=new FrameLayout(owner);
             if(current)pill.Background=Shape(soft,18);
             pill.AddView(new Glyph(owner,glyph,current?accent:muted),new FrameLayout.LayoutParams(Dp(23),Dp(23),GravityFlags.Center));
             if(route=="progress"&&active>0)pill.AddView(new View(owner){Background=Shape(accent)},new FrameLayout.LayoutParams(Dp(7),Dp(7),GravityFlags.Top|GravityFlags.Right){TopMargin=Dp(3),RightMargin=Dp(6)});
             item.AddView(pill,new LP(Dp(shortScreen?40:60),Dp(32)));
-            var caption=Text(title,12,current?accent:muted,current);caption.SetPadding(0,Dp(2),0,0);
+            var caption=Text(title,12,current?accent:muted,current);caption.SetPadding(0,Dp(3),0,0);
+            caption.Gravity=GravityFlags.Center;caption.SetSingleLine(true);
+            caption.SetAutoSizeTextTypeUniformWithConfiguration(10,Math.Clamp((int)(12*font),11,15),1,(int)Android.Util.ComplexUnitType.Sp);
             item.AddView(caption,new LP(-2,-2));
             Tappable(item,()=>{if(page==route)list.SmoothScrollToPosition(0);else Tab(route);},title,false);
             footer.AddView(item,new LP(0,-2,1));
@@ -177,7 +182,9 @@ internal sealed partial class NativeShell
     private View Content(Row r,Holder holder)
     {
         if(r.Kind=="hero")return Hero();
-        if(r.Kind=="stats")return Stats();
+        if(r.Summary!=null)return Stats(r.Summary);
+        if(r.Kind=="filters")return TaskTools(r);
+        if(r.Transfer!=null)return TaskCard(r);
         if(r.Kind=="section")
         {
             var band=Line();
@@ -192,6 +199,7 @@ internal sealed partial class NativeShell
         Color tone=destructive?danger:r.Marked?accent:ink;
         var card=Line();
         card.Background=Shape(primary?accent:r.Marked||sent?soft:surface,bubble?19:21,!bubble&&!primary);
+        if(r.Nested)card.Background=TaskSurface(false,r.Last);
         int y=Gap(bubble?10:compact?11:15);
         card.SetPadding(Gap(14),y,Gap(14),y);
         card.SetMinimumHeight(Dp(50));
@@ -235,7 +243,7 @@ internal sealed partial class NativeShell
             sw.SetMinHeight(Dp(44));sw.CheckedChange+=(_,e)=>{if(!disposed&&e.IsChecked!=settings.B(toggle))ChangeToggle(sw,toggle,e.IsChecked);};
             card.AddView(sw,new LP(-2,-2){LeftMargin=Gap(8)});
         }
-        else if(r.Tap!=null&&!bubble&&!primary)
+        else if(r.Tap!=null&&!bubble&&!primary&&!r.Nested&&(page is "settings" or "history" or "send" || page=="transfer"&&r.Icon is "phone" or "desktop" or "tablet"))
             card.AddView(new Glyph(owner,r.Marked?"check":"chevron",r.Marked?accent:muted),new LP(Dp(17),Dp(17)){LeftMargin=Gap(7)});
         if(!bubble)return card;
         var wrap=Line();

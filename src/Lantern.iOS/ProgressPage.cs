@@ -1,4 +1,5 @@
 using Foundation;
+using Lantern.AppLogic;
 using System.Text.Json;
 using UIKit;
 using static Lantern.iOS.Values;
@@ -14,7 +15,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
     protected override bool UpdateButton=>true;
     protected override void Buttons()
     {
-        NavigationItem.LeftBarButtonItem=new UIBarButtonItem(editing?"取消":"选择",UIBarButtonItemStyle.Plain,(_,_)=>{
+        NavigationItem.LeftBarButtonItem=new UIBarButtonItem(editing?"取消":"批量管理",UIBarButtonItemStyle.Plain,(_,_)=>{
             editing=!editing;chosen.Clear();Buttons();Render();
         });
         NavigationItem.RightBarButtonItem=editing?Button("trash","删除选中记录",()=>Delete(App,chosen.ToArray(),()=>{chosen.Clear();editing=false;Buttons();Render();})):Updates();
@@ -41,62 +42,101 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             _=>"doc.text"
         };
     }
+    private int limit=ProgressSummary.PageSize;
+    private bool wide;
+    private JsonElement[] visible=[];
+    private ProgressSummary? summary;
+    internal void Explain()=>App.Message("统计说明",ProgressSummary.Explanation);
+    internal void FilterBy(int index)
+    {
+        filter=index switch{1=>"send",2=>"receive",_=>""};chosen.Clear();limit=ProgressSummary.PageSize;Render();
+    }
+    internal void ExpandAll()
+    {
+        var collapse=visible.Any(t=>expanded.Contains(t.S("id")));
+        foreach(var t in visible)
+        {
+            if(collapse)expanded.Remove(t.S("id"));else expanded.Add(t.S("id"));
+        }
+        Render();
+    }
+    public override void ViewDidLayoutSubviews()
+    {
+        base.ViewDidLayoutSubviews();
+        bool next=TableView.Bounds.Width>=840;
+        if(next!=wide){wide=next;Render();}
+    }
+    protected override bool ShowDisclosure=>false;
+    public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
+    {
+        var row=RowAt(indexPath);
+        if(row.Summary!=null)
+        {
+            var cells=tableView.DequeueReusableCell("metrics") as ProgressOverviewCell??new ProgressOverviewCell(this);
+            cells.Bind(App,row.Summary,row.Selected,wide,!editing&&visible.Length>0);
+            return cells;
+        }
+        if(row.Transfer!=null)
+        {
+            var task=tableView.DequeueReusableCell("transfer") as TransferCell??new TransferCell();
+            task.Bind(App,row.Transfer,row.Detail=="open",editing,row.Selected);
+            return task;
+        }
+        return base.GetCell(tableView,indexPath);
+    }
     protected override IEnumerable<Group> Build()
     {
-        var files=App.Tasks.Where(t=>t.S("kind")!="text").ToArray();
-        var jobs=files.Where(t=>filter==""||t.S("direction")==filter).ToArray();
-        var active=files.Where(t=>!t.Done()).ToArray();
-        double total=files.Sum(t=>t.N("total")),done=files.Sum(t=>t.N("completed"));
+        var jobs=ProgressSummary.Filtered(App.Tasks,filter);
+        visible=jobs.Take(limit).ToArray();
+        summary=ProgressSummary.From(jobs,filter);
+        var eligible=visible.Where(t=>t.Done()).Select(t=>t.S("id")).ToHashSet();
+        chosen.IntersectWith(eligible);
+        bool collapse=visible.Any(t=>expanded.Contains(t.S("id")));
+        yield return new("",[new("",wide?"wide":"compact",limit.ToString(),Selected:collapse,Summary:summary)]);
         if(editing)
         {
             NavigationItem.RightBarButtonItem!.Enabled=chosen.Count>0;
-            yield return new("",[new("checkmark.circle",$"已选 {chosen.Count} 条","选择前 500 条已结束的任务",()=>
+            yield return new("",[new("",$"已选 {chosen.Count} 条",chosen.Count>0?"取消全选":"选择已显示的结束任务（最多 500 条）",()=>
             {
-                chosen.Clear();foreach(var t in jobs.Where(t=>t.Done()).Take(500))chosen.Add(t.S("id"));Render();
+                if(chosen.Count>0)chosen.Clear();else foreach(var id in eligible.Take(500))chosen.Add(id);
+                Render();
             })]);
         }
-        else
+        if(jobs.Length==0)
         {
-            yield return new("",[new("chart.bar.fill",active.Length==0?"暂无进行中的传输":$"{active.Length} 项进行中  ·  {Bytes(active.Sum(t=>t.N("speed")))}/s",
-                $"已传 {Bytes(done)}   /   共 {Bytes(total)}  ·  {files.Length} 项",Hero:true)]);
+            yield return new("",[new("tray","暂无传输任务",filter==""?"去选择文件":"查看全部任务",()=>{if(filter=="")App.Select(0);else FilterBy(0);})]);
         }
-        yield return new("",[new("line.3.horizontal.decrease.circle","筛选任务",filter=="send"?"仅发送":filter=="receive"?"仅接收":"全部",Filters)]);
-        if(jobs.Length==0)yield return new("",[new("tray","这里还没有任务","选择文件后，可在这里查看传输进度。")]);
-        foreach(var job in jobs)
+        foreach(var job in visible)
         {
             string id=job.S("id");
-            bool sent=job.S("direction")=="send";
-            string detail=$"{(sent?"发给":"来自")} {job.S("peer")}   ·   {job.When()}\n{job.Status()}   {Bytes(job.N("completed"))} / {Bytes(job.N("total"))}";
-            if(job.N("speed")>0)detail+="  ·  "+Bytes(job.N("speed"))+"/s";
+            bool open=!editing&&expanded.Contains(id);
+            var item=ProgressItem.From(job,Bytes);
             var rows=new List<Row>
             {
-                new(sent?"arrow.up.circle":"arrow.down.circle",job.S("name"),detail,()=>
+                new("",editing?"select":"task",open?"open":"closed",()=>
                 {
                     var set=editing?chosen:expanded;
                     if(editing&&!job.Done())return;
                     if(!set.Remove(id)&&(!editing||set.Count<500))set.Add(id);Render();
-                },Selected:editing&&chosen.Contains(id),Progress:editing||job.Done()?null:job.N("completed")/Math.Max(1,job.N("total")))
+                },Selected:editing&&chosen.Contains(id),Transfer:item)
             };
             if(!editing)
             {
-                if(!job.Done()||job.S("state")=="failed")rows.AddRange(Operations(App,job));
-                if(expanded.Contains(id))
+                if(!job.Done()||job.S("state")=="failed")rows.AddRange(Operations(App,job,false));
+                if(open)
                 {
+                    if(job.S("direction")=="receive"&&job.S("folder")!=""&&job.S("state")=="completed")
+                        rows.Add(new("folder","查看接收文件","",()=>_=App.Call(new{type="open-folder",id})));
                     rows.AddRange(Files(App,job));
                     rows.AddRange(Deletion(App,job,()=>{expanded.Remove(id);Render();}));
                 }
             }
             yield return new("",rows.ToArray());
         }
+        if(jobs.Length>visible.Length)yield return new("",[new("","加载更多任务",$"剩余 {jobs.Length-visible.Length} 项",()=>{limit+=ProgressSummary.PageSize;Render();})]);
     }
-    private void Filters()
-    {
-        var menu=UIAlertController.Create("筛选任务",null,UIAlertControllerStyle.Alert);
-        foreach(var (key,name) in new[]{("","全部"),("send","发送"),("receive","接收")})
-            menu.AddAction(UIAlertAction.Create(name,UIAlertActionStyle.Default,_=>{filter=key;chosen.Clear();Render();}));
-        menu.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));PresentViewController(menu,true,null);
-    }
-    internal static IEnumerable<Row> Operations(LanternTabs app,JsonElement job)
+
+    internal static IEnumerable<Row> Operations(LanternTabs app,JsonElement job,bool includeError=true)
     {
         string id=job.S("id");
         if(job.S("state") is "paused" or "transferring")
@@ -105,7 +145,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             yield return new("xmark.circle","取消传输","",()=>app.Message("取消传输？",job.S("name"),()=>_=app.Call(new{type="cancel",id}),"停止传输",true),Danger:true);
         if(job.S("state")=="failed")
         {
-            yield return new("exclamationmark.triangle","未能传输",job.S("message"));
+            if(includeError)yield return new("exclamationmark.triangle","未能传输",job.S("message"));
             if(job.S("direction")=="send")
                 yield return new("arrow.clockwise","重试发送","",()=>
                 {
@@ -122,7 +162,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             string fileId=file.S("id");
             bool received=job.S("direction")=="receive";
             bool open=file.B("canOpen")&&job.Done()&&(!received||job.S("state")=="completed");
-            yield return new(FileIcon(file),file.S("name"),file.B("deleted")?"已删除":Bytes(file.N("size")),
+            yield return new(FileIcon(file),file.S("name"),file.B("deleted")?"已删除":job.Done()?Bytes(file.N("size")):Bytes(file.N("completed"))+" / "+Bytes(file.N("size")),
                 open?()=>_=app.Call(new{type="open-file",id,fileId}):null,
                 ThumbnailTask:id,FileId:file.B("hasPreview")?fileId:null);
             if(open&&received)yield return new("square.and.arrow.up","另存到“文件”","",()=>_=app.Call(new{type="export-apple-file",id,fileId}));

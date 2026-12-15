@@ -84,7 +84,7 @@ internal sealed partial class NativeShell:IDisposable
             Divider=null,DividerHeight=0,VerticalScrollBarEnabled=false,Adapter=adapter,
             CacheColorHint=Color.Transparent,ChoiceMode=ChoiceMode.None,Selector=new ColorDrawable(Color.Transparent)
         };
-        list.SetClipToPadding(false);
+        list.SetClipToPadding(true);
         list.ItemClick+=(_,e)=>{if(e.Position>=0&&e.Position<adapter.Count)Act(adapter[e.Position].Tap);};
         Root.AddView(header,new LP(-1,-2));
         Root.AddView(list,new LP(-1,0,1));
@@ -94,9 +94,18 @@ internal sealed partial class NativeShell:IDisposable
     internal void Insets(int l,int t,int r,int b,bool ime)
     {
         left=l;top=t;right=r;bottom=b;keyboard=ime;
-        Root.SetPadding(left,top,right,bottom);
+        LayoutBars();
         if(page=="chat"&&keyboard)ScrollEnd();
-        if(Primary)footer.Visibility=ime?ViewStates.Gone:ViewStates.Visible;
+    }
+    private void LayoutBars()
+    {
+        bool visible=Primary&&!keyboard&&!editing;
+        footer.Visibility=visible?ViewStates.Visible:ViewStates.Gone;
+        int safe=keyboard?bottom:Math.Max(bottom,Dp(12));
+        // The navigation surface continues behind the home indicator. Only its
+        // interactive contents move, so neither the bar nor the IME is counted twice.
+        Root.SetPadding(left,top,right,visible?0:safe);
+        footer.SetPadding(Dp(6),Dp(7),Dp(6),safe+Dp(9));
     }
     internal void Resize()
     {
@@ -225,7 +234,7 @@ internal sealed partial class NativeShell:IDisposable
         if(disposed)return;
         var active=tasks.Count(t=>!t.Done()&&t.S("kind")!="text");
         string next=$"{page}/{key}/{NavTitle}/{editing}/{active}/{state.Get("ota").S("phase") is "available" or "ready"}";
-        if(chrome!=next){chrome=next;Header();Navigation(active);Dock();}
+        if(chrome!=next){chrome=next;Header();Navigation(active);Dock();LayoutBars();}
         var rows=page switch
         {
             "transfer"=>Home(),"progress"=>Progress(),"history"=>Conversations(),"chat"=>Messages(),

@@ -1,5 +1,6 @@
 using CoreGraphics;
 using Foundation;
+using Lantern.AppLogic;
 using System.Text.Json;
 using UIKit;
 
@@ -7,7 +8,7 @@ namespace Lantern.iOS;
 
 internal sealed record Row(string Symbol,string Title,string Detail="",Action? Tap=null,
     bool Selected=false,bool Danger=false,bool Hero=false,string? Toggle=null,double? Progress=null,
-    string? Thumbnail=null,string? ThumbnailTask=null,string? FileId=null,bool? Sent=null,UIColor? Color=null);
+    string? Thumbnail=null,string? ThumbnailTask=null,string? FileId=null,bool? Sent=null,UIColor? Color=null,ProgressSummary? Summary=null,ProgressItem? Transfer=null);
 internal sealed record Group(string Header,Row[] Rows,string Footer="");
 
 internal abstract class NativeList : UITableViewController
@@ -16,6 +17,7 @@ internal abstract class NativeList : UITableViewController
     protected JsonElement State=>App.State;
     protected JsonElement Settings=>App.Settings;
     private Group[] groups=[];
+    protected Row RowAt(NSIndexPath path)=>groups[path.Section].Rows[path.Row];
     private readonly Dictionary<string,UISwitch> switches=new();
     private readonly HashSet<string> changing=[];
     private string appearance="";
@@ -23,6 +25,7 @@ internal abstract class NativeList : UITableViewController
     protected virtual bool UpdateButton=>false;
     protected virtual bool Refreshable=>false;
     protected virtual bool ShowClose=>false;
+    protected virtual bool ShowDisclosure=>true;
     internal NativeList(LanternTabs app,string title):base(UITableViewStyle.InsetGrouped)
     {
         App=app;Title=title;App.Track(this);
@@ -126,7 +129,7 @@ internal abstract class NativeList : UITableViewController
         Row row=groups[indexPath.Section].Rows[indexPath.Row];
         var cell=tableView.DequeueReusableCell("row")??new UITableViewCell(UITableViewCellStyle.Subtitle,"row");
         cell.AccessoryView=null;
-        cell.Accessory=row.Selected?UITableViewCellAccessory.Checkmark:row.Tap!=null&&!row.Hero&&!row.Danger&&row.Sent==null
+        cell.Accessory=row.Selected?UITableViewCellAccessory.Checkmark:ShowDisclosure&&row.Tap!=null&&!row.Hero&&!row.Danger&&row.Sent==null
             ? UITableViewCellAccessory.DisclosureIndicator : UITableViewCellAccessory.None;
         cell.SelectionStyle=row.Tap==null?UITableViewCellSelectionStyle.None:UITableViewCellSelectionStyle.Default;
         var config=cell.DefaultContentConfiguration;

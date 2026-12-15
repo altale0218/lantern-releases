@@ -25,9 +25,15 @@ internal sealed partial class NativeShell
         dockId=id;
         dock.RemoveAllViews();input=null;submit=null;sendLabel=null;
         dock.Visibility=ViewStates.Gone;
-        if(page is not ("chat" or "send")&&!editing)return;
+        if(page is not ("chat" or "send" or "guide")&&!editing)return;
         dock.Visibility=ViewStates.Visible;
         dock.SetBackgroundColor(surface);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
+        if(page=="guide")
+        {
+            var done=Control("完成",()=>Back(),true);
+            dock.AddView(done,new LP(-1,Dp(50)));
+            return;
+        }
         if(editing||page=="send")
         {
             var button=Line();button.SetGravity(GravityFlags.Center);
@@ -166,7 +172,8 @@ internal sealed partial class NativeShell
         if(!chosen.Remove(id)&&chosen.Count<500)chosen.Add(id);
         Render();
     }
-    private Row Batch(JsonElement[] visible)=>new("check","已选择 "+chosen.Count+" 条","点击选择前 500 条已结束记录或取消全选",()=>
+    private Row Batch(JsonElement[] visible)=>new("","已选择 "+chosen.Count+" 条",
+        chosen.Count>0?"取消全选":"全选已显示的结束记录（最多 500 条）",()=>
     {
         if(chosen.Count>0)chosen.Clear();
         else foreach(var item in visible.Where(t=>t.Done()).Take(500))chosen.Add(item.S("id"));

@@ -36,7 +36,10 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
         if(known.Length!=0)
             yield return new($"我的设备   {known.Count(p=>p.B("online"))} 台在线",known.Select(p=>new Row(p.Device(),p.S("name"),
                 (p.B("online")?"在线":"离线")+"  ·  "+p.S("platform"),()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel)).ToArray());
-        var found=nearby.Select(p=>new Row(p.Device(),p.S("name"),p.S("platform")+"  ·  点击配对",()=>Pair(p))).ToList();
+        var found=nearby.Select(p=>{
+            var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
+            return new Row(p.Device(),label.Title,label.Detail+"  ·  点击配对",()=>Pair(p));
+        }).ToList();
         if(found.Count==0)found.Add(new("dot.radiowaves.left.and.right",Settings.B("discoverable")?"暂未发现新设备":"局域网发现已关闭",
             "在另一台设备上打开闪传，连接同一局域网。下拉可重新查找。"));
         found.Add(new("plus.circle","配对新设备","显示本机匹配码或手动连接",()=>Pair(default)));

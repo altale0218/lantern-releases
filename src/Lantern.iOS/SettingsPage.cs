@@ -46,10 +46,11 @@ internal sealed class SettingsPage(LanternTabs app):NativeList(app,"设置")
 
 internal sealed class OptionsPage(LanternTabs app,string title,string key,(string Key,string Label)[] options,bool numeric):NativeList(app,title)
 {
+    protected override bool ShowDisclosure=>false;
     private bool saving;
     protected override IEnumerable<Group> Build()
     {
-        yield return new("",options.Select(o=>new Row(key=="accent"?"circle.fill":"",o.Label,"",async ()=>
+        yield return new("",options.Select(o=>new Row("",o.Label,"",async ()=>
         {
             if(saving)return;
             saving=true;
@@ -73,11 +74,43 @@ internal sealed class PrivacyPage(LanternTabs app):NativeList(app,"安全与隐�
     }
 }
 
-internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):NativeList(app,intro?"欢迎使用闪传":"版本更新")
+internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):UIViewController
 {
-    protected override bool ShowClose=>true;
     private bool finished;
-    protected override void Close(){Finish();base.Close();}
+    internal UIButton DoneButton {get;}=new(UIButtonType.System);
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        Title=manual?"使用引导":intro?"欢迎使用闪传":"版本更新";
+        NavigationItem.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel="关闭"};
+        var root=View!;
+        root.BackgroundColor=UIColor.SystemGroupedBackground;
+        var guide=root.SafeAreaLayoutGuide;
+        var body=new WelcomeBody(app,intro,manual);
+        AddChildViewController(body);
+        var list=body.View!;
+        list.TranslatesAutoresizingMaskIntoConstraints=false;
+        root.AddSubview(list);
+        body.DidMoveToParentViewController(this);
+        SetContentScrollView(body.TableView,NSDirectionalRectEdge.Top);
+        var config=UIButtonConfiguration.FilledButtonConfiguration;
+        config.Title=manual?"完成":"开始使用";
+        config.BaseBackgroundColor=app.Accent;
+        config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
+        DoneButton.Configuration=config;
+        DoneButton.TranslatesAutoresizingMaskIntoConstraints=false;
+        DoneButton.TouchUpInside+=(_,_)=>Close();
+        root.AddSubview(DoneButton);
+        NSLayoutConstraint.ActivateConstraints([
+            list.TopAnchor.ConstraintEqualTo(root.TopAnchor),list.LeadingAnchor.ConstraintEqualTo(root.LeadingAnchor),
+            list.TrailingAnchor.ConstraintEqualTo(root.TrailingAnchor),list.BottomAnchor.ConstraintEqualTo(DoneButton.TopAnchor,-12),
+            DoneButton.LeadingAnchor.ConstraintEqualTo(guide.LeadingAnchor,20),
+            DoneButton.TrailingAnchor.ConstraintEqualTo(guide.TrailingAnchor,-20),
+            DoneButton.HeightAnchor.ConstraintGreaterThanOrEqualTo(50),
+            DoneButton.BottomAnchor.ConstraintEqualTo(guide.BottomAnchor,-12)]);
+    }
+    private void Close(){Finish();DismissViewController(true,null);}
     public override void ViewDidDisappear(bool animated)
     {
         base.ViewDidDisappear(animated);
@@ -88,8 +121,12 @@ internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):
         if(finished||manual)return;
         finished=true;
         NSUserDefaults.StandardUserDefaults.SetBool(true,"lantern.intro.done");
-        _=App.Call(new{type="release-seen"});
+        _=app.Call(new{type="release-seen"});
     }
+}
+
+internal sealed class WelcomeBody(LanternTabs app,bool intro,bool manual):NativeList(app,"")
+{
     protected override IEnumerable<Group> Build()
     {
         if(intro)
@@ -100,7 +137,6 @@ internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):
                 new("key","确认配对","在一端查看匹配码，另一端输入，再核对两边的验证码。"),
                 new("paperplane","发送与接收","选择文件和接收设备，确认发送。在“进度”查看任务，在“文件”查看接收内容。")]);
         }
-        yield return new("",[new("checkmark.circle.fill",manual?"完成":"开始使用","",Close,Hero:true)]);
         if(!manual)yield return new("本次更新",[new("sparkles","闪传 "+AppRelease.Version,AppRelease.Notes)]);
     }
 }

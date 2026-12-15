@@ -41,6 +41,7 @@ internal sealed class Glyph(Context context,string shape,Color color):View(conte
             case "back":Line(4,12,20,12);Line(4,12,11,5);Line(4,12,11,19);break;
             case "refresh":c.DrawArc(4,4,20,20,-55,293,false,pen);Line(18,3,18,9);Line(12,9,18,9);break;
             case "update":Line(12,3,12,15);Line(7,10,12,15);Line(17,10,12,15);Line(4,16,4,20);Line(20,16,20,20);Line(4,20,20,20);break;
+            case "upload":Line(12,3,12,15);Line(7,8,12,3);Line(17,8,12,3);Line(4,16,4,20);Line(20,16,20,20);Line(4,20,20,20);break;
             case "phone":Box(6,2,18,22,2.5f);Line(11,18,13,18);break;
             case "tablet":Box(2,5,22,19);Line(10,16,14,16);break;
             case "desktop":Box(2,4,22,17);Line(12,17,12,21);Line(8,21,16,21);break;
