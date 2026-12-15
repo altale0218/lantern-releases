@@ -64,7 +64,23 @@ foreach(string platform in new[]{"iOS","iPadOS"})
     Assert(!Ok(await Cmd(apple,choose)),"Cancellation leaves choice open");
     appleHost.ConfirmLine=true;
     Assert(Ok(await Cmd(apple,choose)),"Confirm route");
-    Assert(!Ok(await Cmd(apple,new{type="altstore-choose",source=line=="gitee"?"github":"gitee"})),"Immutable after confirmation");
+    string other=line=="gitee"?"github":"gitee";
+    Assert(!Ok(await Cmd(apple,new{type="altstore-choose",source=other})),"Initial chooser cannot overwrite a saved route");
+    var change=new{type="altstore-change",source=other};
+    appleHost.ConfirmLine=false;
+    Assert(!Ok(await Cmd(apple,change)),"User can cancel the manual switch");
+    appleHost.ConfirmLine=true;
+    appleFeed.ExternalRedirect=true;
+    Assert(!Ok(await Cmd(apple,change)),"Reject wrong package URL");
+    appleFeed.ExternalRedirect=false;
+    if(other=="gitee"){
+        appleFeed.ConflictingHashes=true;
+        Assert(!Ok(await Cmd(apple,change)),"Reject conflicting target digest");
+        appleFeed.ConflictingHashes=false;
+    }
+    Assert(Ok(await Cmd(apple,new{type="altstore-copy"}))&&appleHost.CopiedSource==ServerUpdateClient.AppleFeed(line),"Failure preserves previous route");
+    Assert(Ok(await Cmd(apple,change))&&Ok(await Cmd(apple,new{type="altstore-copy"}))&&appleHost.CopiedSource==ServerUpdateClient.AppleFeed(other),"Confirmed manual switch follows selected feed");
+    Assert(Ok(await Cmd(apple,new{type="altstore-change",source=line})),"Switch back without resetting preferences");
     Assert(!Ok(await Cmd(apple,new{type="ota-options",channel="beta",source="auto"})),"Desktop API cannot reset route");
     Assert(Ok(await Cmd(apple,new{type="altstore-copy"}))&&appleHost.CopiedSource==ServerUpdateClient.AppleFeed(line),"Copy selected feed");
     appleFeed.Requests.Clear();

@@ -94,12 +94,20 @@ internal sealed partial class LanternTabs
             await Call(new{type="setting",key="theme",value="system"});
             await Call(new{type="setting",key="autoAccept",value=previous});
             Select(0);
-            await Task.Delay(500);
+            await Task.Delay(1500);
+            Require(home.TableView.Window!=null && PresentedViewController==null,"home still transitioning");
             Sheet(new PairPage(this,default));
-            await Task.Delay(1200);
+            for(int i=0;i<60&&State.At("pairCode").S("code").Length!=8;i++)await Task.Delay(200);
+            await Task.Delay(900);
+            Require(PresentedViewController is UINavigationController { TopViewController:PairPage },"pairing sheet unavailable");
             Require(State.At("pairCode").S("code").Length==8,"missing pairing code");
+            var pairing=(PairPage)((UINavigationController)PresentedViewController!).TopViewController!;
+            var digits=pairing.TableView.VisibleCells.OfType<PairCodeCell>().Single().Digits;
+            Require(digits.Length==8 && digits.All(x=>x.TextAlignment==UITextAlignment.Center && x.Bounds.Width>0 &&
+                Math.Abs(x.Bounds.Width-digits[0].Bounds.Width)<1 && x.TextColor!.IsEqual(Accent)), "digit geometry or theme");
+            Require(digits[4].Frame.Left-digits[3].Frame.Right>digits[1].Frame.Left-digits[0].Frame.Right,"missing group gap");
             await DismissViewControllerAsync(true);
-            await Task.Delay(1000);
+            for(int i=0;i<40&&State.At("pairCode").S("code")!="";i++)await Task.Delay(200);
             Require(State.At("pairCode").S("code")=="","pair code still active after dismissal");
             Phase("passed");
         }

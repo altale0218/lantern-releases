@@ -138,7 +138,7 @@ internal abstract class NativeList : UITableViewController
         config.TextProperties.NumberOfLines=0;
         config.TextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize((row.Hero?21:16)*App.FontScale,
             row.Hero?UIFontWeight.Bold:row.Sent!=null?UIFontWeight.Regular:UIFontWeight.Medium));
-        config.TextProperties.Color=row.Danger?UIColor.SystemRed:row.Hero?App.Accent:UIColor.Label;
+        config.TextProperties.Color=row.Danger?UIColor.SystemRed:row.Hero?App.Accent:row.Color??UIColor.Label;
         config.SecondaryText=row.Detail==""?null:row.Detail;
         config.SecondaryTextProperties.NumberOfLines=0;
         config.SecondaryTextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize((row.Sent!=null?12:14)*App.FontScale));

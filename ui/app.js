@@ -121,6 +121,11 @@ function openPrimaryPage(target){
  render();
 }
 function openUpdates(){
+ if(window.LanternAndroidPanels){
+  window.lanternUpdatePanel=true;
+  void command('native-updates',{tint:applyAccent()}).then(r=>{if(!r?.ok)window.lanternUpdatePanel=false});
+  return;
+ }
  if(page==='updates')return;
  updatesReturnPage=page;
  leaveSpeedTest();
@@ -679,7 +684,7 @@ function appleRoutePicker(update,checking){
  return '<section class="settings-group update-console" data-render-key="route-choice"><h2>'+icon('download')+' 选择 AltStore 更新线路</h2>'+
   '<p class="update-help">同时检测两个订阅源，每条线路试读 3 次。每轮共读取最多 1.5 MiB 样本，无需定位，不保存文件。</p>'+
   '<div class="line-choices">'+options+'</div><p class="update-status" role="status">'+esc(update.message||'正在准备检测…')+'</p>'+
-  '<p class="update-help">短时测速包含连接耗时。波动越小越稳定，采样失败不等于网络丢包。确认后无法在闪传内切换，请在常用网络下选择。</p>'+
+  '<p class="update-help">短时测速包含连接耗时。波动越小越稳定，采样失败不等于网络丢包。可在备用方式中手动更换线路。</p>'+
   '<button class="btn secondary" data-action="ota-check" '+(checking?'disabled':'')+'>'+icon('refresh')+(checking?'正在检测…':'重新检测')+'</button></section>';
 }
 function appleUpdateSettings(){
@@ -857,6 +862,11 @@ window.visualViewport?.addEventListener('scroll',queuePairLayout);
 window.addEventListener('resize',queuePairLayout);
 modal.addEventListener('focusin',queuePairLayout);
 async function pairModal(tab='receive',discoveredDevice=null){
+ if(window.LanternAndroidPanels){
+  resumeSend=false;
+  await command('native-pair',{tint:applyAccent(),input:tab==='send',address:discoveredDevice?.address||'',port:discoveredDevice?.port||53319});
+  return;
+ }
  pairTab=tab;
  pairEndpoint=tab==='send'&&isIPv4Address(discoveredDevice?.address)?
   {address:discoveredDevice.address,port:discoveredDevice.port}:null;
@@ -1554,6 +1564,7 @@ function showFirstWelcome(next){
 function updatePrompts(next){
  if(welcomeCover)return;
  const request=next.pairingRequests?.[0];
+ if(window.LanternAndroidPanels&&request)return;
  if(request?.accepted){if(modalType!=='pair-wait')pairWaiting();return;}if(request?.answered)return;if(request&&modal.querySelector('[data-pair-request]')?.dataset.pairRequest!==request.id){pairConfirmation(request);return;}
  if(!request&&['pair-confirm','pair-wait'].includes(modalType)&&!next.pairingBusy){closeModal();if(suspendedModal){const saved=suspendedModal;suspendedModal=null;if(saved.type==='send')sendModal(false);else if(saved.html)openModal(saved.html,saved.type);}}
  if(next.pending?.length&&(!modalType||modalType==='first-guide')){const o=next.pending[0];openModal(modalTop('download')+'<h2>接收来自 '+esc(o.peer)+' 的文件？</h2><p>'+o.count+' 个文件 · '+bytes(o.total)+'<br>设备身份已认证，确认后保存到接收文件夹。</p><div class="modal-actions"><button class="btn secondary" data-decision="reject" data-offer="'+esc(o.id)+'">拒绝</button><button class="btn primary" data-decision="accept" data-offer="'+esc(o.id)+'">接收文件</button></div>','incoming');}
@@ -1564,7 +1575,7 @@ function updatePrompts(next){
  const o=next.ota,r=o?.release,key=r?r.versionCode+':'+r.sha256:'';
  if(next.mode==='native'&&next.self.platform==='Android'&&r&&['available','ready'].includes(o.phase)&&!updateInvites.has(key)&&!modalType){
   updateInvites.add(key);
-  if(page!=='updates')openModal(modalTop('download')+'<span class="release-kicker">'+(o.phase==='ready'?'安装包已校验':'发现可用更新')+'</span><h2>Lantern '+esc(r.version)+'</h2><p>'+bytes(r.size)+' · '+esc(updateServers[r.source]||'发布服务器')+'</p><div class="modal-actions"><button class="btn secondary" data-action="close-modal">稍后</button><button class="btn primary" data-action="view-update">'+(o.phase==='ready'?'查看并安装':'查看更新')+'</button></div>'+updateReleaseLog(r.notes),'update-invite');
+  if(page!=='updates'&&!window.lanternUpdatePanel)openModal(modalTop('download')+'<span class="release-kicker">'+(o.phase==='ready'?'安装包已校验':'发现可用更新')+'</span><h2>Lantern '+esc(r.version)+'</h2><p>'+bytes(r.size)+' · '+esc(updateServers[r.source]||'发布服务器')+'</p><div class="modal-actions"><button class="btn secondary" data-action="close-modal">稍后</button><button class="btn primary" data-action="view-update">'+(o.phase==='ready'?'查看并安装':'查看更新')+'</button></div>'+updateReleaseLog(r.notes),'update-invite');
  }
  if(!modalType&&next.tasks?.some(t=>t.kind!=='text'&&['connecting','transferring','saving'].includes(t.state)))inviteTransferNotifications();
  

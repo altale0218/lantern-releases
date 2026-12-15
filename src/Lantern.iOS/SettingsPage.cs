@@ -186,7 +186,7 @@ internal sealed class UpdatePage(LanternTabs app):NativeList(app,"更新中心")
                     valid&&!busy?()=>_=App.Call(new{type="altstore-choose",source=id}):null));
             }
             lines.Add(new("arrow.clockwise",busy?"正在检测…":"重新检测",message,busy?null:Check));
-            yield return new("线路检测",lines.ToArray(),"波动越小越稳定。采样失败不等于网络丢包。确认后闪传内无法改选，请在常用网络下选择。");
+            yield return new("线路检测",lines.ToArray(),"波动越小越稳定。采样失败不等于网络丢包。确认后会记住线路，也可以从备用方式手动切换。");
         }
         else
         {
@@ -204,9 +204,17 @@ internal sealed class UpdatePage(LanternTabs app):NativeList(app,"更新中心")
             controls.Add(new("doc.on.doc","复制订阅链接","",CopySource));
             yield return new("AltStore Classic   ·   "+Name(Settings.S("updateSource")),controls.ToArray(),"请保持 AltServer 可连接，使用原 Apple 账户重签。");
             if(phase=="available")yield return new("更新内容",[new("sparkles","闪传 "+release.S("version"),release.S("notes"))]);
+            string other=Settings.S("updateSource")=="github"?"gitee":"github";
+            var backup=new List<Row>{new("arrow.triangle.2.circlepath","手动切换更新源","改用"+Name(other),
+                busy||downloading?null:async ()=>
+                {
+                    var changed=await App.Call(new{type="altstore-change",source=other});
+                    if(changed.B("ok"))App.Message("已切换至"+Name(other),"请在 AltStore 中添加新订阅源，并管理原有订阅。");
+                })};
             if(release.S("version")!=""&&phase is "available" or "current")
-                yield return new("备用方式",[new("folder.badge.plus","下载 IPA 到“文件”",Bytes(release.N("size")),()=>
-                    App.Message("下载备用 IPA？","完整校验后保存至闪传的 Updates 文件夹，覆盖同名版本。",()=>_=App.Call(new{type="apple-save-ipa",version=release.S("version"),confirmed=true}),"下载"))]);
+                backup.Add(new("folder.badge.plus","下载 IPA 到“文件”",Bytes(release.N("size")),()=>
+                    App.Message("下载备用 IPA？","完整校验后保存至闪传的 Updates 文件夹，覆盖同名版本。",()=>_=App.Call(new{type="apple-save-ipa",version=release.S("version"),confirmed=true}),"下载")));
+            yield return new("备用方式",backup.ToArray(),"仅在确认后更换闪传的更新源。已有的 AltStore 订阅需单独管理。");
         }
         yield return new("当前版本",[new("bolt.fill","闪传 "+AppRelease.Version,AppRelease.Notes)]);
     }

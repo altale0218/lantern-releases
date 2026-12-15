@@ -69,14 +69,32 @@ internal sealed class PeerPage(LanternTabs app,JsonElement original):NativeList(
 internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(app,"配对设备")
 {
     private bool started,expired,closing;
+    public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
+    {
+        var pair=State.At("pairCode");
+        string code=pair.S("code");
+        if(indexPath.Section==0&&code.Length==8&&!State.B("pairingBusy")&&State.Items("pairingRequests").Length==0)
+        {
+            var cell=tableView.DequeueReusableCell("digits") as PairCodeCell??new PairCodeCell();
+            cell.Display(App,code,DateTimeOffset.TryParse(pair.S("expires"),out var end)?$"有效至 {end.ToLocalTime():HH:mm:ss}":"仅本次有效");
+            return cell;
+        }
+        return base.GetCell(tableView,indexPath);
+    }
     protected override bool ShowClose=>true;
+    public override void ViewWillAppear(bool animated)
+    {
+        base.ViewWillAppear(animated);
+        if(started||!string.IsNullOrEmpty(device.S("address")))return;
+        started=true;
+        _=NewCode();
+    }
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
         if(started)return;
         started=true;
-        if(device.S("address")!="")Connect(App,device,false);
-        else _=NewCode();
+        Connect(App,device,false);
     }
     public override void ViewDidDisappear(bool animated)
     {
@@ -89,7 +107,12 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
         _=App.Call(new{type="close-pairing"});
     }
     protected override void Close(){Cancel();base.Close();}
-    private async Task NewCode(){expired=false;await App.Call(new{type="open-pairing"});}
+    private async Task NewCode()
+    {
+        expired=false;
+        var result=await App.Call(new{type="open-pairing"});
+        if(!closing&&result.B("ok"))Render();
+    }
     internal static void Connect(LanternTabs app,JsonElement peer,bool reconnect)
     {
         var owner=app.Presenter();
@@ -98,7 +121,8 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
             peer.S("name") is {Length:>0} name?name:"填写另一台设备上显示的局域网地址和端口。",UIAlertControllerStyle.Alert);
         prompt.AddTextField(f=>{f.Placeholder="局域网地址";f.Text=peer.S("address");f.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});
         prompt.AddTextField(f=>{f.Placeholder="端口";f.Text=peer.N("port")>0?peer.S("port"):"53319";f.KeyboardType=UIKeyboardType.NumberPad;});
-        if(!reconnect)prompt.AddTextField(f=>{f.Placeholder="8 位匹配码";f.KeyboardType=UIKeyboardType.NumberPad;});
+        if(!reconnect)prompt.AddTextField(f=>{f.Placeholder="8 位匹配码";f.KeyboardType=UIKeyboardType.NumberPad;
+            f.Font=UIFont.MonospacedDigitSystemFontOfSize(20,UIFontWeight.Semibold);f.TextAlignment=UITextAlignment.Center;f.TextColor=app.Accent;});
         prompt.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
         prompt.AddAction(UIAlertAction.Create("连接",UIAlertActionStyle.Default,async _=>
         {
@@ -129,7 +153,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
                 new("arrow.clockwise","生成新匹配码",expired&&code==""?"之前的匹配码已失效":"",()=>_=NewCode())],
                 "只向你信任的设备提供匹配码。对方发起连接后，请核对两端显示的验证码。");
         }
-        yield return new("本机连接信息",[new("wifi",State.S("address"),"端口  "+State.S("port"))],State.S("notice").StartsWith("配对")?State.S("notice"):"");
+        yield return new("本机连接信息",[new("wifi",State.S("address"),"端口  "+State.S("port"),Color:App.Accent)],State.S("notice").StartsWith("配对")?State.S("notice"):"");
     }
 }
 

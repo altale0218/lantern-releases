@@ -951,6 +951,11 @@
 :root[data-uikit] .pair-modal .modal-tabs button{border:0;border-radius:11px;color:var(--muted)}
 :root[data-uikit] .pair-modal .modal-tabs button.active{background:var(--panel);color:var(--accent);box-shadow:0 1px 5px #0001}
 :root[data-uikit] .pair-modal .code>span:not(.space){border-radius:12px;background:var(--accent-soft);color:var(--accent);border:0}
+:root[data-accent][data-theme] .modal .code>span:not(.space){
+ display:grid;place-items:center;text-align:center;line-height:1;font-variant-numeric:tabular-nums;
+ padding-inline:0;letter-spacing:0;color:var(--accent);background:var(--accent-soft);border-color:transparent
+}
+:root[data-accent][data-theme] .modal :is(.connection-box b,.verification-code,.modal-tabs button.active,.code-input){color:var(--accent)}
 :root[data-uikit] .pair-modal .hint{color:var(--muted);background:var(--panel2);border:0;line-height:1.6}
 :root[data-uikit] .pair-modal .form-input{width:100%;min-height:44px;border-radius:14px;box-sizing:border-box}
 :root[data-uikit] .pair-modal .connection-box{background:var(--panel2);border:0;border-radius:14px}
