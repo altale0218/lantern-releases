@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  bridge:
+  simulator:
     strategy:
       fail-fast: false
       matrix:
@@ -45,108 +45,10 @@ jobs:
         run: |
           set -euo pipefail
           runtime="$(xcrun simctl list runtimes --json | python3 -c 'import json,sys; runtimes=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")]; print(max(runtimes,key=lambda r:tuple(map(int,r["version"].split("."))))["identifier"])')"
-          device="$(xcrun simctl create "LanternBridge-$DEVICE_FAMILY" "$DEVICE_TYPE" "$runtime")"
+          device="$(xcrun simctl create "LanternNative-$DEVICE_FAMILY" "$DEVICE_TYPE" "$runtime")"
           echo "LANTERN_SIMULATOR=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("src/Lantern.iOS/LanternTabs.cs")
-          text = path.read_text()
-          def before(line, statement):
-              global text
-              assert text.count(line) == 1, line
-              text = text.replace(line, statement + "\n            " + line)
-          before("private bool showingWebModal;", "private bool uiProbeRendered;")
-          before("await (initializing ?? Task.CompletedTask);", 'ObserveSmoke("Bridge accepted ready");')
-          before("ready = true;", 'ObserveSmoke("Native controller ready");')
-          before("lastState = state;", """
-                      if (!uiProbeRendered)
-                      {
-                          var visible = await web.EvaluateJavaScriptAsync("Boolean(document.querySelector('.release-send-card')?.getClientRects().length && !document.querySelector('.topbar')?.getClientRects().length && !document.querySelector('.page-heading h1'))");
-                          if (visible is NSNumber result && result.BoolValue)
-                          {
-                              uiProbeRendered = true;
-                              ObserveSmoke("WebView send page rendered");
-                              await Task.Delay(1600);
-                              await web.EvaluateJavaScriptAsync("document.querySelector('.guide-modal [data-action=close-modal]')?.click();document.querySelector('[data-action=release-done]')?.click();true");
-                              await Task.Delay(500);
-                              await web.EvaluateJavaScriptAsync("document.querySelector('[data-action=release-done]')?.click();true");
-                              if (webParent is not null && webParent.SafeAreaInsets.Top > 0 &&
-                                  web.Frame.Height == webParent.Bounds.Height &&
-                                  pages[0].NavigationItem.Title == "传输中心")
-                                  ObserveSmoke("Full height and native title verified");
-                              await Task.Delay(4200);
-                              await web.EvaluateJavaScriptAsync("document.querySelector('.guide-modal [data-action=close-modal]')?.click();document.querySelector('[data-action=release-done]')?.click();true");
-                              await Task.Delay(700);
-                              PresentDeviceInfo();
-                              await Task.Delay(1000);
-                              if (PresentedViewController is UINavigationController { TopViewController: DeviceInfoController info } panel &&
-                                  info.TableView.NumberOfRowsInSection(0) == 4 && info.NavigationItem.RightBarButtonItem != null &&
-                                  panel.View!.Window != null && !showingWebModal)
-                                  ObserveSmoke("Native device sheet presented");
-                              for (int attempt = 0; attempt < 120 &&
-                                  !File.Exists(Path.Combine(Path.GetTempPath(), "lantern-sheet-captured")); attempt++)
-                                  await Task.Delay(250);
-                              await DismissViewControllerAsync(true);
-                              if (PresentedViewController == null) ObserveSmoke("Native device sheet dismissed");
-                              await web.EvaluateJavaScriptAsync("window.lantern.openTab('settings');true");
-                              for (int attempt = 0; attempt < 50; attempt++)
-                              {
-                                  await Task.Delay(300);
-                                  if (switches.Count == 4 && switches.Values.All(s => !s.Hidden && s.Window != null)) break;
-                              }
-                              ObserveSmoke($"Settings probe: {displayedRoute}, {switches.Count} switches, modal={showingWebModal}, visible={web.Window != null}");
-                              if (switches.Count == 4 && switches.Values.All(s => !s.Hidden && s.Window != null))
-                              {
-                                  ObserveSmoke("Four UIKit switches mounted");
-                                  await Task.Delay(3600);
-                                  var toggle = switches["thumbnails"];
-                                  bool original = toggle.On;
-                                  toggle.SetState(!original, true);
-                                  toggle.SendActionForControlEvents(UIControlEvent.ValueChanged);
-                                  for (int attempt = 0; attempt < 30; attempt++)
-                                  {
-                                      await Task.Delay(300);
-                                      var stored = JsonSerializer.SerializeToElement(await controller.GetStateAsync(), AppController.Json);
-                                      if (stored.GetProperty("settings").GetProperty("thumbnails").GetBoolean() == original) continue;
-                                      ObserveSmoke("Native switch saved");
-                                      break;
-                                  }
-                                  await web.EvaluateJavaScriptAsync("window.scrollTo(0,180);true");
-                                  await Task.Delay(800);
-                                  ObserveSmoke("Scrolled settings");
-                              }
-                          }
-                      }""")
-          before("suspended = false;", 'if (ready) ObserveSmoke("Native scene active again");')
-          before("suspended = true;", 'if (ready) ObserveSmoke("Native scene suspended");')
-          before("if (closing) return;\n            if (id > 0)", """
-                      if (!ready)
-                      {
-                          ObserveSmoke("Initialization exception: " + error.GetType().Name + ":" + error.HResult);
-                          if (error.Message.StartsWith("无法访问设备钥匙串", StringComparison.Ordinal))
-                              ObserveSmoke(error.Message);
-                      }
-                  """)
-          marker = "    private void Evaluate(string script)"
-          assert text.count(marker) == 1
-          text = text.replace(marker, """    private static void ObserveSmoke(string value)
-              {
-                  try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "lantern-bridge-smoke.txt"), value + Environment.NewLine); }
-                  catch (IOException) { }
-              }
-
-          """ + marker)
-          path.write_text(text)
-          store = Path("src/Lantern.iOS/KeychainStore.cs")
-          source = store.read_text()
-          keychain_marker = "        return Task.FromResult<string?>(NSString.FromData"
-          assert source.count(keychain_marker) == 1
-          source = source.replace(keychain_marker, """        if (key == "lantern.identity")
-                      File.WriteAllText(Path.Combine(Path.GetTempPath(), "lantern-identity-reused.txt"), "existing identity read");
-          """ + keychain_marker)
-          store.write_text(source)
-          PY
+          cp tests/AppleSimulator/NativeSmoke.cs src/Lantern.iOS/NativeSmoke.cs
           cd "$RUNNER_TEMP"
           cat > "$RUNNER_TEMP/lantern-sim-entitlements.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
@@ -164,7 +66,7 @@ jobs:
           dotnet build "$GITHUB_WORKSPACE/src/Lantern.iOS/Lantern.iOS.csproj" -c Debug -r "$SIMULATOR_RID" \
             -p:EnableCodeSigning=true -p:CodesignKey=- -p:CodesignRequireProvisioningProfile=false \
             "-p:CodesignEntitlements=$RUNNER_TEMP/lantern-sim-entitlements.plist"
-      - name: Check iOS bridge readiness and app lifecycle
+      - name: Check UIKit pages and app lifecycle
         shell: bash
         timeout-minutes: 8
         run: |
@@ -172,7 +74,7 @@ jobs:
           device="$LANTERN_SIMULATOR"
           trap 'xcrun simctl shutdown "$device" >/dev/null 2>&1 || true' EXIT
           app="$(find src/Lantern.iOS/bin/Debug -type d -name '*.app' -print -quit)"
-          test -f "$app/ui/index.html"
+          test ! -e "$app/ui"
           test -f "$app/PrivacyInfo.xcprivacy"
           id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
           test "$id" = com.lantern.transfer
@@ -180,58 +82,47 @@ jobs:
           codesign --verify --deep --strict "$app"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" "$app"
-          if ! xcrun simctl launch --terminate-running-process "$device" "$id" | tee "$RUNNER_TEMP/lantern-bridge-launch.txt"; then
+          if ! xcrun simctl launch --terminate-running-process "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-launch.txt"; then
             xcrun simctl spawn "$device" log show --last 45s --predicate 'eventMessage CONTAINS[c] "com.lantern.transfer"' | tail -n 38
             exit 1
           fi
-          pid="$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-bridge-launch.txt")"
+          pid="$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-native-launch.txt")"
           [[ "$pid" =~ ^[0-9]+$ ]]
           data="$(xcrun simctl get_app_container "$device" "$id" data)"
-          phase="$data/tmp/lantern-bridge-smoke.txt"
+          phase="$data/tmp/native-phases"
           wait_for_phase() {
             local target="$1"
             for attempt in {1..50}; do
               if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if [[ -f "$phase" ]] && grep -q "^FAILED" "$phase"; then cat "$phase"; return 1; fi
               if [[ -f "$phase" ]] && grep -Fxq "$target" "$phase"; then return 0; fi
               sleep 2
             done
             if [[ -f "$phase" ]]; then cat "$phase"; fi
             return 1
           }
-          wait_for_phase 'WebView send page rendered'
-          wait_for_phase 'Full height and native title verified'
-          sleep 1
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY.png"
-          wait_for_phase 'Native device sheet presented'
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-info.png"
-          touch "$data/tmp/lantern-sheet-captured"
-          wait_for_phase 'Native device sheet dismissed'
-          wait_for_phase 'Four UIKit switches mounted'
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-settings.png"
-          wait_for_phase 'Native switch saved'
-          wait_for_phase 'Scrolled settings'
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-scroll.png"
-          grep -Fx 'Bridge accepted ready' "$phase"
-          grep -Fx 'Native controller ready' "$phase"
+          for scene in home pull info progress chats thread settings dark; do
+            wait_for_phase "$scene"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
+            touch "$data/tmp/native-captured-$scene"
+          done
+          wait_for_phase passed
           test -f "$data/Library/Application Support/Lantern/settings.json"
-          echo "PASS $DEVICE_FAMILY initialized the bridge and created the rendered send page"
+          echo "PASS $DEVICE_FAMILY UIKit pages, unit zoom, overscroll, pairing lifetime and native switch"
           xcrun simctl launch "$device" com.apple.Preferences
-          wait_for_phase 'Native scene suspended'
-          xcrun simctl launch "$device" "$id" | tee "$RUNNER_TEMP/lantern-bridge-resume.txt"
-          test "$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-bridge-resume.txt")" = "$pid"
-          wait_for_phase 'Native scene active again'
+          wait_for_phase 'suspended'
+          xcrun simctl launch "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-resume.txt"
+          test "$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-native-resume.txt")" = "$pid"
+          wait_for_phase 'resumed'
           echo "PASS $DEVICE_FAMILY returned to the same Lantern process"
-          identity_phase="$data/tmp/lantern-identity-reused.txt"
-          test ! -f "$identity_phase"
           xcrun simctl terminate "$device" "$id"
           rm -f "$phase"
-          xcrun simctl launch "$device" "$id" | tee "$RUNNER_TEMP/lantern-bridge-cold-restart.txt"
-          restarted_pid="$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-bridge-cold-restart.txt")"
+          xcrun simctl launch "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-cold-restart.txt"
+          restarted_pid="$(awk 'END {print $NF}' "$RUNNER_TEMP/lantern-native-cold-restart.txt")"
           test "$restarted_pid" != "$pid"
           [[ "$restarted_pid" =~ ^[0-9]+$ ]]
           pid="$restarted_pid"
-          wait_for_phase 'WebView send page rendered'
-          grep -Fxq 'existing identity read' "$identity_phase"
+          wait_for_phase restarted
           echo "PASS $DEVICE_FAMILY reused its Keychain identity on cold restart"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -267,7 +158,7 @@ jobs:
           dotnet build "$GITHUB_WORKSPACE/src/Lantern.iOS/Lantern.iOS.csproj" -c Release -r ios-arm64 -p:EnableCodeSigning=false -p:NoSymbolStrip=false -p:DebugSymbols=false
           app="$(find "$GITHUB_WORKSPACE/src/Lantern.iOS/bin/Release" -type d -name '*.app' -print -quit)"
           test -f "$app/PrivacyInfo.xcprivacy"
-          test -f "$app/ui/index.html"
+          test ! -e "$app/ui"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$(python3 -c 'import xml.etree.ElementTree as E;print(E.parse("'"$GITHUB_WORKSPACE"'/src/Lantern.iOS/Lantern.iOS.csproj").findtext(".//ApplicationDisplayVersion"))')"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
           file "$app/$executable" | grep 'arm64'
@@ -282,6 +173,7 @@ jobs:
           assert info["CFBundleIdentifier"] == "com.lantern.transfer"
           assert set(info["UIDeviceFamily"]) == {1, 2}
           assert info["NSLocalNetworkUsageDescription"]
+          assert not any(p.suffix in {".html", ".css", ".js"} for p in bundle.rglob("*"))
           assert not list(bundle.rglob("*.pdb"))
           assert not list(bundle.rglob("*.mobileprovision"))
           PY

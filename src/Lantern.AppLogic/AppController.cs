@@ -336,6 +336,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "ota-options": return await SetUpdateOptionsAsync(Text("channel"),Text("source"));
                 case "ota-check": return await CheckUpdateAsync();
                 case "altstore-choose": return await ChooseAppleRouteAsync(Text("source"));
+                case "altstore-change": return await ChangeAppleRouteAsync(Text("source"));
                 case "altstore-copy":
                 case "altstore-source":
                     if(!AppleRouteSelected) throw new IOException("请先确认更新线路");

@@ -2,7 +2,7 @@
 
 让分享回归设备之间。快速直连，尊重每一份隐私。
 
-局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.37**，Android versionCode **70**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
+局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.38**，Android versionCode **71**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
 
 ## 功能
 
@@ -15,7 +15,7 @@
 - 已配对设备之间可进行独立双向连接测速；测试数据加密、校验且不落盘。
 - 安卓 APK 与 Windows ZIP 分别发布。安卓通过系统安装界面升级，Windows 由用户手动升级。
 - 共享深浅主题、字号与界面缩放、快捷设备入口、短页面过渡。
-- iPhone 和 iPad 目标共享协议与界面资源，使用 UIKit 导航、系统文件选择器、Quick Look 与本机钥匙串。支持 AltStore Classic [国内测试源](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)、[国际测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 和 [安装说明](src/Lantern.iOS/README.md)。
+- iPhone 和 iPad 目标与其他客户端共享传输协议，使用 UIKit 原生页面和导航、系统文件选择器、Quick Look 与本机钥匙串。支持 AltStore Classic [国内测试源](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)、[国际测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 和 [安装说明](src/Lantern.iOS/README.md)。
 - 0.7.5 起四类设备使用同一 Bonjour 服务发现对方。首页分别显示附近待配对和已配对设备。点附近设备可以带入地址，配对仍需匹配码和双方确认。也可以手动输入局域网 IP。
 
 ## 界面演示
@@ -34,7 +34,7 @@
 | src/Lantern.AppLogic | 共享业务、聊天记录、设置、任务与 OTA |
 | src/Lantern.Windows | WinForms、WebView2、DPAPI、通知和文件管理 |
 | src/Lantern.Android | Android 原生入口、WebView、Keystore 与公开存储 |
-| src/Lantern.iOS | iPhone 与 iPad 通用项目，UIKit、WebKit、Bonjour 和钥匙串 |
+| src/Lantern.iOS | iPhone 与 iPad 通用项目，UIKit、Quick Look、Bonjour 和钥匙串 |
 | ui | 共享页面、离线交互演示与项目内编写的 SVG |
 | tests | 协议、业务、存储与原生启动回归检查 |
 | tools | 无个人路径的检查、构建及更新工具 |

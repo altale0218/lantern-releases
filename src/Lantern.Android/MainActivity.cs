@@ -35,6 +35,7 @@ public sealed class MainActivity : Activity
     private BackCallback? backCallback;
     private bool navigatingBack;
     private NativeControls? controls;
+    private NativePanels? panels;
     private string startupStage = "创建页面";
     protected override async void OnCreate(Bundle? savedInstanceState)
     {
@@ -109,7 +110,7 @@ public sealed class MainActivity : Activity
     {
         Android.Util.Log.Error("Lantern.Startup", startupStage+": "+ex);
         if(destroyed||IsFinishing)return;
-        string diagnostic=$"Lantern 0.7.37\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
+        string diagnostic=$"Lantern 0.7.38\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
         var panel=new Android.Widget.LinearLayout(this){Orientation=Android.Widget.Orientation.Vertical};
         panel.SetPadding(32,64,32,32);
         var text=new Android.Widget.TextView(this){Text="启动未完成，请复制下面的诊断信息。\n\n"+diagnostic};
@@ -140,6 +141,7 @@ public sealed class MainActivity : Activity
                             try
                             {
                                 if(destroyed||!ready||!activityStarted||web is null)return;
+                                panels?.Update(json);
                                 web.EvaluateJavascript("window.lantern?.setState("+json+")",null);
                                 previousState=json;
                             }
@@ -164,6 +166,10 @@ public sealed class MainActivity : Activity
             if (ready && id == 0 && controls?.Handle(command) == true) return;
             switch(command.GetProperty("type").GetString())
             {
+                case "native-pair" or "native-updates" when ready && activityStarted && id > 0:
+                    panels??=new NativePanels(this,controller,web);
+                    await panels.OpenAsync(command,appliedDark==true);
+                    result=new{ok=true};break;
                 case "device-info" when ready && activityStarted && id > 0:
                     controls?.ShowInfo(host,controller,appliedDark==true,command.GetProperty("tint").GetInt32());
                     result=new{ok=true};break;
@@ -177,7 +183,7 @@ public sealed class MainActivity : Activity
                 ready=true;ApplyTheme();
                 string stateJson=JsonSerializer.Serialize(await controller.GetStateAsync(includeThumbnailData: false),AppController.Json);
                 controls??=new NativeControls(this,root,web);
-                web.EvaluateJavascript("window.LanternAndroidControls=true;window.lantern?.setState("+stateJson+",true)",null);
+                web.EvaluateJavascript("window.LanternAndroidControls=true;window.LanternAndroidPanels=true;window.lantern?.setState("+stateJson+",true)",null);
                 web.PostVisualStateCallback(0,new ReadyFrame(this));
             }
             string json=JsonSerializer.Serialize(result,AppController.Json);
@@ -278,6 +284,7 @@ public sealed class MainActivity : Activity
             {OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(backCallback);backCallback.Dispose();backCallback=null;}
             transferNotifications?.Close();
             controls?.Dispose();
+            panels?.Dispose();
             try { if(multicast?.IsHeld==true)multicast.Release(); } catch(Exception ex){Android.Util.Log.Warn("Lantern.Cleanup",ex.Message);}
             try{web?.RemoveJavascriptInterface("LanternNative");web?.StopLoading();web?.Destroy();bridge?.Dispose();}
             catch(Exception ex){Android.Util.Log.Warn("Lantern.Cleanup",ex.ToString());}

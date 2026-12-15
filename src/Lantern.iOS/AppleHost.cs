@@ -37,12 +37,6 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
             System.Diagnostics.Trace.TraceWarning("Could not exclude the private Lantern directory from device backup.");
     }
 
-    public Task OpenNetworkSettingsAsync()
-    {
-        using var settings = new NSUrl(UIApplication.OpenSettingsUrlString);
-        return UIApplication.SharedApplication.OpenUrlAsync(settings, new UIApplicationOpenUrlOptions());
-    }
-
     public Task<bool> ConfirmAppleRouteAsync(string source)
     {
         var owner = presenter();
@@ -50,10 +44,10 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var line = source == "gitee" ? "国内 · Gitee" : "国际 · GitHub";
         var alert = UIAlertController.Create("使用" + line + "？",
-            "确认后，闪传将固定使用这条线路检查更新、打开订阅源和下载备用 IPA。以后无法在应用内更改。",
+            "闪传会记住这条线路。以后可从「备用方式」手动切换。AltStore 内已有的订阅需要单独管理。",
             UIAlertControllerStyle.Alert);
         alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, _ => result.TrySetResult(false)));
-        alert.AddAction(UIAlertAction.Create("确认并锁定", UIAlertActionStyle.Default, _ => result.TrySetResult(true)));
+        alert.AddAction(UIAlertAction.Create("确认使用", UIAlertActionStyle.Default, _ => result.TrySetResult(true)));
         owner.PresentViewController(alert, true, null);
         return result.Task;
     }
