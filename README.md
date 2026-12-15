@@ -2,7 +2,7 @@
 
 让分享回归设备之间。快速直连，尊重每一份隐私。
 
-局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.38**，Android versionCode **71**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
+局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.39**，Android versionCode **72**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
 
 ## 功能
 
@@ -10,7 +10,7 @@
 - 文字、图片与文件通过认证后的加密通道传输，并校验完整性及回执。
 - 多设备发现、独立任务、群发、进度/速度统计与设备聊天记录。
 - Windows 支持拖拽、文件右键操作、通知、任务栏进度及接收目录选择。
-- Android 在本机解密和校验后保存到公开目录；支持通知与系统栏适配。
+- Android 的传输、进度、聊天和设置使用原生视图。文件在本机解密并校验后保存到公开目录，支持系统通知。
 - Android 和 Windows 直接连接发布服务器检查并下载更新，支持自动选源和分别检查稳定版、测试版。
 - 已配对设备之间可进行独立双向连接测速；测试数据加密、校验且不落盘。
 - 安卓 APK 与 Windows ZIP 分别发布。安卓通过系统安装界面升级，Windows 由用户手动升级。
@@ -20,7 +20,7 @@
 
 ## 界面演示
 
-下图使用虚构设备、文档示例地址与演示内容，不包含真实设备或聊天记录；属于浏览器界面演示，不作为 Android 真机兼容证明。
+下图是使用虚构数据的浏览器演示。Android 图片为旧版设计参考，当前版本已采用原生界面。
 
 ![Windows 浅色界面](docs/images/windows-light.png)
 
@@ -33,9 +33,9 @@
 | src/Lantern.Core | 配对、身份认证、AES-GCM、发现和流式文件传输 |
 | src/Lantern.AppLogic | 共享业务、聊天记录、设置、任务与 OTA |
 | src/Lantern.Windows | WinForms、WebView2、DPAPI、通知和文件管理 |
-| src/Lantern.Android | Android 原生入口、WebView、Keystore 与公开存储 |
+| src/Lantern.Android | Android 原生视图、系统文件选择器、Keystore 与公开存储 |
 | src/Lantern.iOS | iPhone 与 iPad 通用项目，UIKit、Quick Look、Bonjour 和钥匙串 |
-| ui | 共享页面、离线交互演示与项目内编写的 SVG |
+| ui | Windows 页面、离线交互演示与项目内编写的 SVG |
 | tests | 协议、业务、存储与原生启动回归检查 |
 | tools | 无个人路径的检查、构建及更新工具 |
 | licenses | 原样保留的第三方许可与声明 |

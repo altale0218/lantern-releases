@@ -20,6 +20,51 @@ async Task<string> Id(AppController c)=>(await State(c)).GetProperty("self").Get
 async Task Begin(AppController a,AppController b){var code=(await Cmd(b,new{type="open-pairing"})).GetProperty("code").GetString();var r=await Cmd(a,new{type="pair",address="127.0.0.1",port=Service(b).Port,code});Assert(r.GetProperty("ok").GetBoolean()&&r.GetProperty("started").GetBoolean(),"pairing starts without blocking bridge");await Until(async()=> (await Requests(a)).Length==1&&(await Requests(b)).Length==1,"both approval dialogs");}
 async Task Decide(AppController c,bool accept){var request=(await Requests(c)).Single();var r=await Cmd(c,new{type="pair-decision",id=request.GetProperty("id").GetString(),accept});Assert(r.GetProperty("ok").GetBoolean(),accept?"local confirmation accepted":"local rejection accepted");}
 async Task Complete(AppController a,AppController b){await Begin(a,b);await Decide(a,true);await Decide(b,true);var aid=await Id(a);var bid=await Id(b);await Until(async()=>await Trusted(a,bid)&&await Trusted(b,aid),"mutual pairing commit");await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"pairing task completion");}
+if(args.Length==2&&args[0]=="--matrix")
+{
+    // Exercise the actual encrypted protocol over TCP, with isolated storage for each simulated platform.
+    var platforms=new[]{"Windows","Android","iOS","iPadOS"};
+    string folder=Path.Combine(Path.GetFullPath(args[1]),Guid.NewGuid().ToString("N"));
+    var profiles=platforms.Select(name=>new Host(Path.Combine(folder,name),name)).ToArray();
+    var nodes=profiles.Select(h=>new AppController(h)).ToArray();
+    try
+    {
+        foreach(var node in nodes)await node.InitializeAsync(0);
+        for(int i=0;i<nodes.Length;i++)for(int j=i+1;j<nodes.Length;j++)
+            await Complete(nodes[i],nodes[j]);
+        foreach(var node in nodes)
+            Assert((await State(node)).GetProperty("devices").EnumerateArray().Count(d=>d.GetProperty("trusted").GetBoolean())==3,
+                node.LocalIdentity.Platform+" remembers three distinct device keys");
+        for(int i=0;i<nodes.Length;i++)for(int j=0;j<nodes.Length;j++)
+        {
+            if(i==j)continue;
+            var src=nodes[i];var dst=nodes[j];var peer=dst.LocalIdentity;
+            string route=platforms[i]+" -> "+platforms[j];
+            Service(src).Nearby[peer.Id]=new(peer,"127.0.0.1",Service(dst).Port,DateTimeOffset.UtcNow);
+            string message="跨端消息 📎 "+route;
+            var sentMessage=await Cmd(src,new{type="chat-send",peerId=peer.Id,text=message});
+            string messageId=sentMessage.GetProperty("id").GetString()!;
+            async Task<bool> Done(AppController node,string taskId)=>(await State(node)).GetProperty("tasks").EnumerateArray()
+                .Any(t=>t.GetProperty("id").GetString()==taskId&&t.GetProperty("state").GetString()=="completed");
+            await Until(async()=>await Done(src,messageId)&&await Done(dst,messageId),route+" message receipt");
+            var incoming=(await State(dst)).GetProperty("tasks").EnumerateArray().Single(t=>t.GetProperty("id").GetString()==messageId);
+            Assert(incoming.GetProperty("chatText").GetString()==message&&incoming.GetProperty("peerId").GetString()==src.LocalIdentity.Id,route+" authenticated text");
+            byte[] bytes=RandomNumberGenerator.GetBytes(1048576+73);
+            string name=$"样例-{i}-{j}.bin";
+            var picked=Element(src.SelectNativeFiles([new(new(name,bytes.Length,"application/octet-stream",()=>Task.FromResult<Stream>(new MemoryStream(bytes))),null)]));
+            var result=await Cmd(src,new{type="send",peerIds=new[]{peer.Id},selectionId=picked.GetProperty("selectionId").GetString()});
+            var fileId=result.GetProperty("ids")[0].GetString()!;
+            await Until(async()=>await Done(src,fileId)&&await Done(dst,fileId),route+" file receipt",15000);
+            var task=(await State(dst)).GetProperty("tasks").EnumerateArray().Single(t=>t.GetProperty("id").GetString()==fileId);
+            string path=Directory.GetFiles(task.GetProperty("folder").GetString()!).Single();
+            Assert(SHA256.HashData(File.ReadAllBytes(path)).SequenceEqual(SHA256.HashData(bytes))&&
+                task.GetProperty("conversationKey").GetString()==incoming.GetProperty("conversationKey").GetString(),route+" file SHA-256 and conversation binding");
+        }
+        Console.WriteLine("PASS six bilateral pairings, 12 directed encrypted message and file transfers");
+    }
+    finally{foreach(var node in nodes)await node.DisposeAsync();}
+    return;
+}
 if(args.Length>0&&args[0]=="--native-ux")
 {
     string profile=Path.GetFullPath(args[1]);var host=new Host(profile,"Android");await using var peer=new AppController(host);await peer.InitializeAsync(0);
