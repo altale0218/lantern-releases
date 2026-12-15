@@ -17,7 +17,9 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 
 ## AltStore Classic 测试版
 
-在设备上安装 AltStore Classic，保持 AltServer 可连接。在来源页添加 [闪传测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)，或者在「我的应用」中选择发布页的 Lantern-iOS.ipa。后续更新请使用原 Apple 账户重签。应用内更新中心只读取固定测试源，系统安装由 AltStore 完成。订阅版与稳定版分开发布。
+首次进入更新中心时，闪传同时读取 [Gitee 国内测试源](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json) 和 [GitHub 国际测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)，先比较版本，再比较响应时间。两家服务会收到正常网络请求，闪传无需定位，也不发送设备名称或聊天记录。检测只读取订阅清单，响应时间不代表 IPA 下载速度。
+
+请在常用网络下确认线路。确认前可重测或取消，确认后本机应用将固定使用该线路。点击「打开 AltStore 添加源」并在 AltStore Classic 中确认，或复制链接在来源页添加。若已订阅，请选与现有订阅相同的线路。闪传不能代替用户管理 AltStore 中已有的订阅。保持 AltServer 可连接，使用原 Apple 账户重签。手动下载 IPA 是备用方式，校验后保存到“文件”。测试版与稳定版分开发布。
 
 在 GitHub Actions 中手动运行 Apple device IPA and simulator checks 可构建未使用个人证书签名的通用设备包。设备构建使用 Release 与 ios-arm64，模拟器构建独立验证 iPhone 和 iPad 的首启、前后台切换和钥匙串读取。
 

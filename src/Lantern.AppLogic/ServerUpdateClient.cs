@@ -22,7 +22,7 @@ public sealed record ServerRelease(string Version,string Platform,string Channel
     {
         bool origin = Platform switch
         {
-            "iOS" or "iPadOS" => Source=="altstore" && Channel=="beta" && VersionCode is null,
+            "iOS" or "iPadOS" => Source is "altstore" or "altstore-cn" && Channel=="beta" && VersionCode is null,
             "Android" or "Windows" => Source is "github" or "gitee" && Channel is "stable" or "beta" &&
                 (Platform=="Android" ? VersionCode is >0 : VersionCode is null),
             _ => false
@@ -94,29 +94,50 @@ public sealed class ServerUpdateClient : IDisposable
     }
 
     public const string AltStoreSource = "https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json";
-    public static string ApplePackage(string version) => Mirrors[0].Releases + "v" + version + "/Lantern-iOS.ipa";
+    public const string AltStoreChinaSource = "https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json";
+    public static string AppleFeed(string source) => source switch
+    {
+        "github" => AltStoreSource, "gitee" => AltStoreChinaSource,
+        _ => throw new InvalidDataException("请先确认更新线路")
+    };
+    public static string ApplePackage(string version, string source = "github") =>
+        Mirrors.Single(m => m.Id == source).Releases + "v" + version + "/Lantern-iOS.ipa";
     private record AppleVersion(string Version, string DownloadURL, long Size, string LocalizedDescription, string Sha256);
     private record AppleApp(string BundleIdentifier, AppleVersion[] Versions);
     private record AppleSource(AppleApp[] Apps);
 
-    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token)
+    internal record AppleProbe(string Id, long Milliseconds, OtaView Result);
+
+    internal async Task<AppleProbe[]> MeasureAppleFeedsAsync(string platform, CancellationToken token)
+    {
+        async Task<AppleProbe> Probe(string id)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var result = await CheckAltStoreAsync(platform, token, id, 6);
+            return new(id, Math.Max(1, (long)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds), result);
+        }
+        return await Task.WhenAll(Probe("github"), Probe("gitee"));
+    }
+
+    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token, string source = "github", int seconds = 12)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
         try
         {
-            var url = new Uri(AltStoreSource);
-            var data = await ReadAsync(Mirrors[0] with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
+            var url = new Uri(AppleFeed(source));
+            var mirror = Mirrors.Single(m => m.Id == source);
+            var data = await ReadAsync(mirror with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
             var app = JsonSerializer.Deserialize<AppleSource>(data, Json)?.Apps?
                 .FirstOrDefault(item => item?.BundleIdentifier == AppRelease.PackageId);
             var entry = app?.Versions?.FirstOrDefault();
             if (entry is null || !TryVersion(entry.Version, out var version) ||
-                entry.DownloadURL != ApplePackage(entry.Version) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
+                entry.DownloadURL != ApplePackage(entry.Version, source) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
                 entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
                 entry.LocalizedDescription is not { Length: <= 6000 })
                 return new("failed", "AltStore 更新源信息无效，请稍后重试");
             var installed = Version.Parse(AppRelease.Version);
-            var release = new ServerRelease(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
+            var release = new ServerRelease(entry.Version, platform, "beta", source == "gitee" ? "altstore-cn" : "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
             if (version < installed) return new("current", "当前版本高于更新源版本");
             return version == installed ? new("current", "已是最新测试版", release)
                 : new("available", "在 AltStore Classic 中确认更新", release);
@@ -286,7 +307,8 @@ public sealed class ServerUpdateClient : IDisposable
     internal async Task DownloadAsync(ServerRelease release,string path,Action<long> progress,CancellationToken token)
     {
         if(!release.IsValid())throw new InvalidDataException("更新包清单无效");
-        var mirror=Mirrors.Single(m=>m.Id==(release.Source=="altstore"?"github":release.Source));
+        var origin = release.Source switch { "altstore" => "github", "altstore-cn" => "gitee", _ => release.Source };
+        var mirror=Mirrors.Single(m=>m.Id==origin);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
         var ct=deadline.Token;

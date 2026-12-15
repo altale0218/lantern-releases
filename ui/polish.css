@@ -746,10 +746,11 @@
  }
 }
 /* Reserve layout and hit geometry for the UISwitch hosted in the native scroll view. */
-:root[data-uikit] .preferences-grid .setting-toggle>.toggle{
+:root:is([data-uikit],[data-android-switches]) .preferences-grid .setting-toggle>.toggle{
  visibility:hidden;pointer-events:none;width:calc(64px / var(--ui-scale,1));height:calc(44px / var(--ui-scale,1));
  min-width:0;min-height:0
 }
+:root[data-android-switches] .preferences-grid .setting-toggle>.toggle{height:calc(48px / var(--ui-scale,1))}
 :root[data-uikit] .modal-backdrop{
  padding:calc(var(--safe-top) + 8px) calc(var(--safe-right) + 12px)
          calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 12px)
@@ -826,6 +827,37 @@
 .accent-picker button[aria-pressed="false"] svg{visibility:hidden}
 .ipa-backup{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
 .ipa-backup summary{cursor:pointer;color:var(--muted);padding:12px 0;font-size:calc(14px * var(--font-scale,1))}
+.line-choices{display:grid;gap:10px;margin:16px 0}
+.line-choice{
+ display:flex;align-items:center;flex-wrap:wrap;text-align:start;gap:8px;min-height:68px;
+ background:var(--panel2);color:inherit;border-radius:17px;padding:12px 14px
+}
+.line-choice>span{display:grid;flex:1 1 auto;gap:4px}
+.line-choice b{font-size:calc(16px * var(--font-scale,1))}
+.line-choice small{color:var(--muted);font-size:calc(14px * var(--font-scale,1));font-variant-numeric:tabular-nums}
+.line-choice strong{color:var(--accent);font-size:calc(14px * var(--font-scale,1))}
+.line-choice:has(strong){background:var(--accent-soft)}
+.line-choice>svg{width:18px;height:18px;color:var(--accent)}
+:root:is([data-uikit],[data-platform="Android"])[data-accent] .intro-grid .release-send-card{
+ background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--accent) 14%,transparent),transparent 74%),var(--panel);
+ box-shadow:inset 0 1px 0 #ffffff14,0 5px 18px #101f3709
+}
+:root:is([data-uikit],[data-platform="Android"])[data-theme] .send-card-heading .send-emblem{
+ color:var(--on-accent);background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 90%,white),var(--accent) 70%);
+ box-shadow:0 3px 8px color-mix(in srgb,var(--accent) 20%,transparent),inset 0 1px 0 #ffffff40
+}
+:root:is([data-uikit],[data-platform="Android"])[data-accent] .settings-group>h2>svg{
+ color:var(--accent);border-radius:10px;padding:6px;box-sizing:border-box;width:32px;height:32px;flex:none;background:var(--accent-soft)
+}
+:root[data-platform="Android"][data-theme] .mobile-nav button.active .mobile-nav-icon{
+ border-radius:20px;background:var(--accent-soft);box-shadow:0 0 0 4px var(--accent-soft)
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-platform="Android"] .mobile-nav button.active .mobile-nav-icon svg{animation:tab-settle .27s cubic-bezier(.2,.78,.24,1)}
+ .line-choice{transition:transform .16s ease-out}
+ .line-choice:active:not(:disabled){transform:scale(.975)}
+}
+@keyframes tab-settle{0%{transform:scale(.85)}55%{transform:translateY(-1px) scale(1.08)}100%{transform:none}}
 .ipa-backup .btn{margin-top:10px}
 .update-console progress{width:100%;accent-color:var(--accent)}
 .update-status{overflow-wrap:anywhere}
@@ -855,6 +887,9 @@
 :root[data-platform] .nearby-empty>span{color:var(--accent);background:var(--accent-soft)}
 :root[data-platform="Android"] .topbar .pair-entry{color:var(--accent);background:var(--accent-soft)}
 :root[data-platform="Android"] .topbar-actions{gap:8px}
+@media(max-width:365px){
+ :root[data-platform="Android"] .topbar .info-entry{display:none}
+}
 :root[data-platform="Android"] .release-send-card .drop-area.picker-only{padding:0;border:0;background:transparent;gap:10px}
 :root[data-platform="Android"] .picker-only .btn.primary{width:100%;min-height:46px}
 :root[data-platform="Android"] .nearby-empty{min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;text-align:left;padding:8px 0 16px}

@@ -20,7 +20,8 @@ public interface IPlatformHost
     object? TransferNotificationStatus => null;
     LanConnectionStatus ConnectionStatus => LanConnectionStatus.Unknown;
     Task OpenNetworkSettingsAsync()=>Task.CompletedTask;
-    Task OpenAltStoreAsync(string? version)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
+    Task<bool> ConfirmAppleRouteAsync(string source) => Task.FromResult(false);
+    Task OpenAltStoreAsync(string source, string? version, bool copyOnly = false)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
     string SaveApplePackage(string verifiedFile, string version)=>throw new IOException("无法保存 IPA");
     string RestoreReceivedFolder(string folder)=>folder;
     Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException("此设备不支持系统文件导出"));
@@ -201,6 +202,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     public DeviceIdentity LocalIdentity => me;
     public string? DiscoveryModel { get; private set; }
     public int ListeningPort => service.Port;
+    public string LocalAddress => Addresses();
     public bool IsDiscoverable => settings.Discoverable;
     public void ObserveLocalService(DeviceIdentity identity,string address,int port) => service.Observe(new(identity,address,port,DateTimeOffset.UtcNow));
     public async Task<object> GetStateAsync(bool includeThumbnailData = true)
@@ -333,13 +335,17 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "release-seen": await AcknowledgeReleaseAsync();return new{ok=true};
                 case "ota-options": return await SetUpdateOptionsAsync(Text("channel"),Text("source"));
                 case "ota-check": return await CheckUpdateAsync();
+                case "altstore-choose": return await ChooseAppleRouteAsync(Text("source"));
+                case "altstore-copy":
                 case "altstore-source":
-                    await host.OpenAltStoreAsync(null);
+                    if(!AppleRouteSelected) throw new IOException("请先确认更新线路");
+                    await host.OpenAltStoreAsync(settings.UpdateSource, null, type=="altstore-copy");
+                    if(type=="altstore-copy")return new{ok=true,message="已复制 AltStore 订阅链接"};
                     break;
                 case "altstore-install":
-                    if(!IsApple || ota is not { Phase:"available", Release:{} appleRelease })
+                    if(!AppleRouteSelected || ota is not { Phase:"available", Release:{} appleRelease })
                         throw new IOException("请先检查可用更新");
-                    await host.OpenAltStoreAsync(appleRelease.Version);
+                    await host.OpenAltStoreAsync(settings.UpdateSource, appleRelease.Version);
                     break;
                 case "ota-download": return StartUpdateDownload();
                 case "apple-save-ipa":

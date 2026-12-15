@@ -35,9 +35,30 @@ foreach(string platform in new[]{"iOS","iPadOS"})
 {
     var appleFeed=new FakeServers();
     var appleHost=new Host(platform,Path.Combine(root,platform));
-    await using var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed));
+    await using (var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed)))
+    {
     await apple.InitializeAsync(0);
+    string line=platform=="iOS"?"gitee":"github";
+    var choose=new{type="altstore-choose",source=line};
+    Assert(!Ok(await Cmd(apple,choose))&&!Ok(await Cmd(apple,new{type="altstore-source"})),"No implicit route");
+    appleFeed.ConflictingHashes=true;
+    Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,choose)),"Conflicting Apple catalogs cannot be selected");
+    appleFeed.ConflictingHashes=false;
+    appleFeed.FailGitee=true;
+    Assert(Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-choose",source="gitee"})),"Unavailable route blocked");
+    appleFeed.FailGitee=false;
     Assert(Ok(await Cmd(apple,check)),"AltStore source is readable");
+    await WaitPhase(apple,"choosing");
+    var lines=(await Update(apple)).GetProperty("sources").EnumerateArray().ToArray();
+    Assert(lines.Length==2&&lines.Count(l=>l.GetProperty("recommended").GetBoolean())==1,"Measure both and recommend one");
+    Assert(!Ok(await Cmd(apple,choose)),"Cancellation leaves choice open");
+    appleHost.ConfirmLine=true;
+    Assert(Ok(await Cmd(apple,choose)),"Confirm route");
+    Assert(!Ok(await Cmd(apple,new{type="altstore-choose",source=line=="gitee"?"github":"gitee"})),"Immutable after confirmation");
+    Assert(!Ok(await Cmd(apple,new{type="ota-options",channel="beta",source="auto"})),"Desktop API cannot reset route");
+    Assert(Ok(await Cmd(apple,new{type="altstore-copy"}))&&appleHost.CopiedSource==ServerUpdateClient.AppleFeed(line),"Copy selected feed");
+    appleFeed.Requests.Clear();
+    Assert(Ok(await Cmd(apple,check))&&appleFeed.Requests.Single()==ServerUpdateClient.AppleFeed(line),"Recheck only locked route");
     await WaitPhase(apple,"available");
     Assert(Ok(await Cmd(apple,new{type="altstore-install"}))&&appleHost.AltStoreVersion!=null,"Manual AltStore handoff");
     Assert(!Ok(await Cmd(apple,download)),"Apple package is handled exclusively by AltStore");
@@ -53,8 +74,15 @@ foreach(string platform in new[]{"iOS","iPadOS"})
     Assert(Ok(await Cmd(apple,backup)),"Retry manual export");
     await WaitPhase(apple,"available");
     Assert(appleHost.SavedIpa is [1,3,3,7],"Only the verified IPA reaches Files");
+    Assert(appleFeed.Requests.Where(u=>u.EndsWith(".ipa")).All(u=>u==ServerUpdateClient.ApplePackage(appleHost.AltStoreVersion!,line)),"Manual file uses same route");
     appleFeed.ExternalRedirect=true;
     Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-install"})),"Untrusted IPA links block installation");
+    }
+    var freshFeed=new FakeServers();
+    await using var restarted=new AppController(appleHost,new ServerUpdateClient(freshFeed));
+    await restarted.InitializeAsync(0);
+    await WaitPhase(restarted,"available");
+    Assert(freshFeed.Requests.Single()==ServerUpdateClient.AppleFeed(platform=="iOS"?"gitee":"github"),"Cold launch checks only the previously selected feed");
 }
 
 Assert(Ok(await Cmd(phone,check)),"Stable channel reports only stable releases");
@@ -244,7 +272,11 @@ sealed class Host(string platform,string directory):IPlatformHost
     public string? AltStoreVersion;
     public byte[]? SavedIpa;
     public string SaveApplePackage(string path,string version){SavedIpa=File.ReadAllBytes(path);return "Updates";}
-    public Task OpenAltStoreAsync(string? version){AltStoreVersion=version;return Task.CompletedTask;}
+    public bool ConfirmLine;
+    public string? CopiedSource;
+    public Task<bool> ConfirmAppleRouteAsync(string source)=>Task.FromResult(ConfirmLine);
+    public Task OpenAltStoreAsync(string source,string? version,bool copyOnly=false)
+    {if(copyOnly)CopiedSource=ServerUpdateClient.AppleFeed(source);else AltStoreVersion=version;return Task.CompletedTask;}
     public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}
     public Task ValidateUpdateAsync(string file,ServerRelease manifest)
@@ -291,10 +323,12 @@ sealed class FakeServers : HttpMessageHandler
         var url=request.RequestUri!;
         string route=url.AbsolutePath;
         Requests.Enqueue(url.AbsoluteUri);
-        if(url.AbsoluteUri==ServerUpdateClient.AltStoreSource)
+        if(url.AbsoluteUri is ServerUpdateClient.AltStoreSource or ServerUpdateClient.AltStoreChinaSource)
         {
-            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=Checksum,localizedDescription="测试更新",
-                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString())};
+            bool china=url.AbsoluteUri==ServerUpdateClient.AltStoreChinaSource;
+            if(china?FailGitee:FailGitHub)return Reply(HttpStatusCode.Forbidden);
+            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=china&&ConflictingHashes?new string('a',64):Checksum,localizedDescription="测试更新",
+                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString(),china?"gitee":"github")};
             var catalog=new{apps=new[]{new{bundleIdentifier=AppRelease.PackageId,versions=new[]{version}}}};
             return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(catalog)));
         }

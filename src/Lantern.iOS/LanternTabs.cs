@@ -123,6 +123,14 @@ internal sealed class LanternTabs : UITabBarController
             owner.UpdateInsets(View!);
         }
 
+        public override void ViewDidAppear(bool animated)
+        {
+            base.ViewDidAppear(animated);
+            // Re-measure after the tab transition, once the scroll view is in its final window.
+            if (owner.ready && owner.webParent == View && this == owner.pages[3])
+                owner.Evaluate("window.lantern?.refreshSwitches()");
+        }
+
         public override void ViewSafeAreaInsetsDidChange()
         {
             base.ViewSafeAreaInsetsDidChange();
@@ -156,8 +164,29 @@ internal sealed class LanternTabs : UITabBarController
     {
         return new UIBarButtonItem(UIImage.GetSystemImage(symbol)!, UIBarButtonItemStyle.Plain, (_, _) =>
         {
-            if (!showingWebModal) Evaluate("window.lantern?.nativeAction(" + JsonSerializer.Serialize(action) + ")");
+            if (!ready || showingWebModal || closing || suspended || PresentedViewController != null) return;
+            if (action == "self") PresentDeviceInfo();
+            else Evaluate("window.lantern?.nativeAction(" + JsonSerializer.Serialize(action) + ")");
         }) { AccessibilityLabel = label };
+    }
+
+    private void PresentDeviceInfo()
+    {
+        var info = new DeviceInfoController(host, controller.LocalAddress, controller.ListeningPort);
+        var panel = new UINavigationController(info)
+        {
+            ModalPresentationStyle = UIModalPresentationStyle.FormSheet,
+            PreferredContentSize = new CGSize(480, 450),
+            OverrideUserInterfaceStyle = OverrideUserInterfaceStyle
+        };
+        panel.View!.TintColor = View!.TintColor;
+        if (panel.SheetPresentationController is { } sheet)
+        {
+            sheet.Detents = [UISheetPresentationControllerDetent.CreateMediumDetent(),
+                UISheetPresentationControllerDetent.CreateLargeDetent()];
+            sheet.PrefersGrabberVisible = true;
+        }
+        PresentViewController(panel, true, null);
     }
 
     private void ConfigureNavigation(JsonElement command)
@@ -253,6 +282,7 @@ internal sealed class LanternTabs : UITabBarController
         var page = pages[index];
         UIView view = page.View!;
         if (view == webParent) return;
+        foreach (var control in switches.Values) control.Hidden = true;
         if (constraints is not null) NSLayoutConstraint.DeactivateConstraints(constraints);
         web.RemoveFromSuperview();
         view.BackgroundColor = UIColor.SystemBackground;
@@ -392,6 +422,12 @@ internal sealed class LanternTabs : UITabBarController
             }
             else if (id > 0 && ready)
             {
+                if (type == "device-info")
+                {
+                    if (!suspended && !showingWebModal && PresentedViewController == null) PresentDeviceInfo();
+                    Evaluate($"window.lanternNativeResult?.({id},{{\"ok\":true}})");
+                    return;
+                }
                 if (!suspended && type == "refresh-devices") discovery.Refresh(restart: true);
                 var result = await controller.DispatchAsync(command);
                 Evaluate($"window.lanternNativeResult?.({id},{JsonSerializer.Serialize(result, AppController.Json)})");

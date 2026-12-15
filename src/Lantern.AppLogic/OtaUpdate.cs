@@ -9,7 +9,7 @@ public static class AppRelease
     public const string Version="0.7.37";
     public const int AndroidCode=70;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.37\n• iPhone 和 iPad 设置页接入原生 UISwitch，开关随系统外观和主题色变化。\n• 稍微缩小 iPhone 底部标签图标，保留系统点击区域。\n• iOS 26 起采用系统柔和滚动边缘，改善导航栏下方的过渡，聊天内容可滚入顶部安全区。";
+    public const string Notes="0.7.37\n• iPhone 和 iPad 设置页接入原生 UISwitch，开关随系统外观和主题色变化。\n• 稍微缩小 iPhone 底部标签图标，保留系统点击区域。\n• iOS 26 起采用系统柔和滚动边缘，改善导航栏下方的过渡，聊天内容可滚入顶部安全区。\n• 本机信息改用 iOS 系统表单和 Android 系统对话框，按手机、平板显示图标，改进遮罩和开合动画。\n• Android 设置接入系统开关，调整移动端卡片层次、图标与切页反馈。\n• 首次进入 Apple 更新中心时检测 Gitee、GitHub 订阅源。确认后固定线路，支持跳转 AltStore 和复制订阅链接。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
@@ -28,13 +28,47 @@ public sealed partial class AppController
     private Task startupUpdateJob=Task.CompletedTask;
     private bool SupportsServerUpdates=>host.Platform is "Android" or "Windows";
     private bool IsApple=>host.Platform is "iOS" or "iPadOS";
+    private bool AppleRouteSelected => IsApple && settings.UpdateSource is "github" or "gitee";
+    private ServerUpdateClient.AppleProbe[] appleChoices = [];
+
+    private async Task<OtaView> MeasureAppleRoutesAsync(CancellationToken token)
+    {
+        appleChoices = [];
+        var probes = await serverUpdates.MeasureAppleFeedsAsync(host.Platform, token);
+        var valid = probes.Where(p => p.Result.Release != null)
+            .OrderByDescending(p => Version.Parse(p.Result.Release!.Version)).ThenBy(p => p.Milliseconds).ToArray();
+        if (valid.Length == 0) return new("failed", "两条线路均未取得有效版本，请检查网络后重试。");
+        var newest = valid.First().Result.Release!;
+        if (valid.Any(p => p.Result.Release is {} r && r.Version == newest.Version &&
+            (r.Size != newest.Size || !string.Equals(r.Sha256, newest.Sha256, StringComparison.OrdinalIgnoreCase))))
+            return new("failed", "两条线路的同版安装包校验信息不一致，已暂停选择。");
+        appleChoices = valid;
+        return new("choosing", "按版本和订阅源响应时间推荐，请确认以后使用的线路。", Sources:
+            probes.Select(p => new { p.Id, p.Milliseconds, version = p.Result.Release?.Version, recommended = p.Id == valid[0].Id }).ToArray());
+    }
+
+    private async Task<object> ChooseAppleRouteAsync(string source)
+    {
+        if (!IsApple || !otaGate.Wait(0)) throw new IOException("当前无法选择更新线路");
+        try
+        {
+            if (AppleRouteSelected || ota.Phase != "choosing" || appleChoices.FirstOrDefault(p => p.Id == source) is not {} choice)
+                throw new IOException("请先检测线路，已确认的线路不能更改");
+            if (!await host.ConfirmAppleRouteAsync(source)) return new { ok = false };
+            await SaveSettingsAsync(("beta", source));
+            ota = choice.Result;
+            appleChoices = [];
+            return new { ok = true };
+        }
+        finally { otaGate.Release(); }
+    }
     private string UpdateRoot=>Path.Combine(host.DataDirectory,"OtaCache");
     private string UpdateFile=>Path.Combine(UpdateRoot,host.Platform=="Android"?"Lantern-Android.apk":"Lantern-Windows.zip");
     private string UpdateReady=>Path.Combine(UpdateRoot,"server-ready.json");
 
     private void StartStartupUpdateCheck()
     {
-        if(!(SupportsServerUpdates||IsApple)||ota.Phase=="ready")return;
+        if(!(SupportsServerUpdates||AppleRouteSelected)||ota.Phase=="ready")return;
         var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         startupUpdateCancel=cancel;
         startupUpdateJob=Task.Run(async()=>
@@ -134,11 +168,13 @@ public sealed partial class AppController
         try
         {
             if(ota.Phase=="ready")return new{ok=true,message="已有已校验安装包"};
-            ota=new("checking","正在检查发布服务器");
+            ota=new("checking",IsApple && !AppleRouteSelected ? "正在同时检测 Gitee 和 GitHub…" : "正在检查发布服务器");
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(life.Token,token);
             if(IsApple)
             {
-                ota=await serverUpdates.CheckAltStoreAsync(host.Platform,linked.Token);
+                ota = AppleRouteSelected
+                    ? await serverUpdates.CheckAltStoreAsync(host.Platform,linked.Token,settings.UpdateSource)
+                    : await MeasureAppleRoutesAsync(linked.Token);
                 return new{ok=ota.Phase!="failed"};
             }
             int? installedCode=host.Platform=="Android"?host.ApplicationVersionCode:null;
@@ -167,7 +203,8 @@ public sealed partial class AppController
         if(!SupportsServerUpdates && !(IsApple && appleVersion is not null))throw new IOException("请通过 AltStore 更新");
         if(!otaGate.Wait(0))throw new IOException("更新操作正在进行");
         if(ota.Release is not {} release || !(ota.Phase=="available" || IsApple && ota.Phase=="current") ||
-            IsApple && (release.Version!=appleVersion || release.Platform!=host.Platform || release.Source!="altstore"))
+            IsApple && (!AppleRouteSelected || release.Version!=appleVersion || release.Platform!=host.Platform ||
+                release.Source!=(settings.UpdateSource=="gitee"?"altstore-cn":"altstore")))
         {
             otaGate.Release();
             throw new IOException("请先检查可用更新");
