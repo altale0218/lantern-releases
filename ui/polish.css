@@ -726,7 +726,30 @@
  padding:calc(var(--safe-top) + 12px) calc(var(--safe-right) + var(--page-gutter))
          calc(var(--safe-bottom) + 22px) calc(var(--safe-left) + var(--page-gutter))
 }
-:root[data-uikit] .main .content.chat-page{padding:var(--safe-top) var(--safe-right) 0 var(--safe-left)}
+:root[data-uikit] .main .content.chat-page{padding:0 var(--safe-right) 0 var(--safe-left)}
+/* Chat and the tablet device list scroll independently inside the WebKit page. */
+:root[data-uikit] .chat-thread:not(:has(.chat-selection-bar)) .chat-log,
+:root[data-uikit] .tablet-conversations{
+ padding-top:calc(var(--safe-top) + 12px);scroll-padding-top:calc(var(--safe-top) + 12px)
+}
+:root[data-uikit] .chat-thread:has(.chat-selection-bar){padding-top:var(--safe-top)}
+:root[data-uikit] .chat-thread:not(:has(.chat-selection-bar)){position:relative}
+:root[data-uikit] .chat-thread:not(:has(.chat-selection-bar))::before{
+ content:"";position:absolute;inset:0 0 auto;height:calc(var(--safe-top) + 12px);pointer-events:none;z-index:2;
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+ mask-image:linear-gradient(to bottom,#000 0%,#0009 60%,transparent 100%);
+ background:color-mix(in srgb,var(--bg) 40%,transparent)
+}
+@media(prefers-reduced-transparency:reduce){
+ :root[data-uikit] .chat-thread:not(:has(.chat-selection-bar))::before{
+  background:var(--bg);height:var(--safe-top);mask-image:none;-webkit-backdrop-filter:none;backdrop-filter:none
+ }
+}
+/* Reserve layout and hit geometry for the UISwitch hosted in the native scroll view. */
+:root[data-uikit] .preferences-grid .setting-toggle>.toggle{
+ visibility:hidden;pointer-events:none;width:calc(64px / var(--ui-scale,1));height:calc(44px / var(--ui-scale,1));
+ min-width:0;min-height:0
+}
 :root[data-uikit] .modal-backdrop{
  padding:calc(var(--safe-top) + 8px) calc(var(--safe-right) + 12px)
          calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 12px)

@@ -7,8 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationId>com.lantern.transfer</ApplicationId>
-    <ApplicationDisplayVersion>0.7.36</ApplicationDisplayVersion>
-    <ApplicationVersion>69</ApplicationVersion>
+    <ApplicationDisplayVersion>0.7.37</ApplicationDisplayVersion>
+    <ApplicationVersion>70</ApplicationVersion>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>

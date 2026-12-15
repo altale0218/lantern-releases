@@ -75,6 +75,25 @@ jobs:
                                   web.Frame.Height == webParent.Bounds.Height &&
                                   pages[0].NavigationItem.Title == "传输中心")
                                   ObserveSmoke("Full height and native title verified");
+                              await Task.Delay(4200);
+                              await web.EvaluateJavaScriptAsync("window.lantern.openTab('settings');true");
+                              await Task.Delay(1300);
+                              if (switches.Count == 4 && switches.Values.All(s => !s.Hidden && s.Window != null))
+                              {
+                                  ObserveSmoke("Four UIKit switches mounted");
+                                  await Task.Delay(3600);
+                                  var toggle = switches["thumbnails"];
+                                  bool original = toggle.On;
+                                  toggle.SetState(!original, true);
+                                  toggle.SendActionForControlEvents(UIControlEvent.ValueChanged);
+                                  await Task.Delay(1200);
+                                  var stored = JsonSerializer.SerializeToElement(await controller.GetStateAsync(), AppController.Json);
+                                  if (stored.GetProperty("settings").GetProperty("thumbnails").GetBoolean() != original)
+                                      ObserveSmoke("Native switch saved");
+                                  await web.EvaluateJavaScriptAsync("window.scrollTo(0,180);true");
+                                  await Task.Delay(800);
+                                  ObserveSmoke("Scrolled settings");
+                              }
                           }
                       }""")
           before("suspended = false;", 'if (ready) ObserveSmoke("Native scene active again");')
@@ -161,6 +180,11 @@ jobs:
           wait_for_phase 'Full height and native title verified'
           sleep 1
           xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY.png"
+          wait_for_phase 'Four UIKit switches mounted'
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-settings.png"
+          wait_for_phase 'Native switch saved'
+          wait_for_phase 'Scrolled settings'
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-scroll.png"
           grep -Fx 'Bridge accepted ready' "$phase"
           grep -Fx 'Native controller ready' "$phase"
           test -f "$data/Library/Application Support/Lantern/settings.json"
@@ -186,7 +210,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: simulator-${{ matrix.family }}
-          path: ${{ runner.temp }}/${{ matrix.family }}.png
+          path: ${{ runner.temp }}/${{ matrix.family }}*.png
           retention-days: 2
 
   device-build:
