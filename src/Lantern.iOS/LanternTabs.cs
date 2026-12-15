@@ -31,6 +31,7 @@ internal sealed class LanternTabs : UITabBarController
     private bool showingWebModal;
     private string? lastInsets;
     private string? lastNavigation;
+    private string? displayedRoute;
 
     public LanternTabs()
     {
@@ -155,9 +156,11 @@ internal sealed class LanternTabs : UITabBarController
         TabBar.TintColor = color;
         var item = pages[index].NavigationItem;
         item.Title = title;
-        item.LeftBarButtonItem = route is "chat" or "updates" or "speed-test"
+        bool animate = displayedRoute is not null && displayedRoute != route && !UIAccessibility.IsReduceMotionEnabled;
+        var leading = route is "chat" or "updates" or "speed-test"
             ? ActionItem("chevron.backward", "返回", "secondary-back")
             : route == "transfer" ? ActionItem("info.circle", "本机连接信息", "self") : null;
+        item.SetLeftBarButtonItem(leading, animate);
         var actions = new List<UIBarButtonItem>();
         if (route == "transfer") actions.Add(ActionItem("plus", "配对新设备", "pair"));
         if (route == "chat")
@@ -169,7 +172,8 @@ internal sealed class LanternTabs : UITabBarController
         }
         if (route != "updates")
             actions.Add(ActionItem(update ? "arrow.down.circle.fill" : "arrow.down.circle", update ? "有可用更新" : "更新中心", "open-updates"));
-        item.SetRightBarButtonItems(actions.ToArray(), false);
+        item.SetRightBarButtonItems(actions.ToArray(), animate);
+        displayedRoute = route;
         lastNavigation = command.GetRawText();
     }
 
@@ -199,6 +203,7 @@ internal sealed class LanternTabs : UITabBarController
         page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Top);
         page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Bottom);
         lastNavigation = lastInsets = null;
+        displayedRoute = null;
         UpdateInsets(view);
     }
 

@@ -8,7 +8,6 @@
 .btn.secondary{border-color:var(--line);background:var(--panel2)}:where(:root:not([data-platform="Android"])) .btn.secondary:hover{border-color:var(--muted)}
 .icon-btn{min-width:40px;min-height:40px;border-radius:11px}
 .topbar .icon-btn{min-width:40px;min-height:40px}
-.nav-btn.active{box-shadow:inset 3px 0 var(--accent)}
 .nav-label{letter-spacing:1.5px}
 .network-state{font-size:calc(12px * var(--font-scale,1));line-height:1.6;flex-wrap:wrap}
 .network-state.is-waiting{color:#e9c281}
@@ -318,13 +317,13 @@
  :root[data-platform="Windows"] .task-actions{max-width:178px;justify-content:flex-end}
  :root[data-platform="Windows"] .task-actions .icon-btn{min-width:36px;min-height:36px;width:36px;height:36px}
 }
-@container transfer-task (min-width:315px){
- :root[data-platform="Android"] .task-summary.is-active-task.has-task-rate{
+@container transfer-task (min-width:315px) and (max-width:649px){
+ :root:is([data-platform="Android"],[data-platform="iOS"],[data-platform="iPadOS"]) .task-summary.is-active-task.has-task-rate{
   grid-template-columns:36px minmax(0,1fr) auto;
   grid-template-areas:"icon identity identity" "rate rate actions";
   align-items:center
  }
- :root[data-platform="Android"] .task-summary.is-active-task .task-rate{border:0;padding-top:0}
+ :root:is([data-platform="Android"],[data-platform="iOS"],[data-platform="iPadOS"]) .task-summary.is-active-task .task-rate{border:0;padding-top:0}
 }
 :root[data-platform="Android"] .release-send-card{padding:16px;background:var(--panel)}
 :root[data-platform="Android"] .release-send-card .send-card-heading h2{font-size:calc(17px * var(--font-scale,1));margin:0;line-height:1.5}
@@ -691,7 +690,15 @@
 .chat-message .chat-message-body{overflow-wrap:anywhere}
 .chat-message .chat-message-meta,.update-release-meta,.task-progress,.speed-value{font-variant-numeric:tabular-nums}
 :root[data-theme="light"] :is(.settings-group,.chat-conversation,.release-device-card,.release-send-card){box-shadow:0 3px 14px #263b5008}
-:root[data-platform="Windows"] .nav-btn.active{border-radius:12px;box-shadow:inset 3px 0 var(--accent)}
+:root[data-platform="Windows"] .sidebar .nav-btn{border-radius:14px}
+:root[data-platform="Windows"] .sidebar .nav-btn.active{
+ background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--accent);font-weight:600
+}
+:root[data-platform="Windows"] .sidebar .nav-btn .count{
+ display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:22px;
+ border-radius:99px;background:var(--panel2);color:var(--muted);font-variant-numeric:tabular-nums
+}
+:root[data-platform="Windows"] .sidebar .nav-btn.active .count{background:var(--accent);color:var(--on-accent)}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
  :root[data-platform="Windows"] :is(.nav-btn,.chat-conversation,.btn,.release-device-card){
   transition:transform 130ms ease-out,background-color 140ms ease-out,border-color 140ms ease-out
@@ -799,6 +806,81 @@
 .ipa-backup .btn{margin-top:10px}
 .update-console progress{width:100%;accent-color:var(--accent)}
 .update-status{overflow-wrap:anywhere}
+
+/* Shared geometry keeps nested surfaces concentric on phones and desktop. */
+:root[data-platform]{--radius:22px;--control-radius:14px;--card-edge:color-mix(in srgb,var(--line) 78%,var(--panel))}
+:root[data-platform] .content :is(.release-send-card,.nearby-card,.release-device-card,.task-card,.settings-group,.first-connection,.speed-direction,.speed-status,.speed-endpoints,.release-empty),
+:root[data-platform] .preferences-grid .settings-group{border-radius:var(--radius);border-color:var(--card-edge)}
+:root[data-platform] .content :is(.chat-conversation,.transfer-overview .stat){border-radius:19px;border-color:var(--card-edge)}
+:root[data-platform] :is(.modal,.file-preview-modal){border-radius:24px}
+:root[data-platform] :is(.btn,.icon-btn,.device-row,.chat-file-row,.conversation-search,.task-actions .icon-btn,.send-emblem,.device-avatar,.drop-area,.chat-composer textarea){
+ border-radius:var(--control-radius)
+}
+:root[data-platform] .chat-message .chat-message-body{border-radius:18px 18px 18px 7px}
+:root[data-platform] .chat-message.outgoing .chat-message-body{border-radius:18px 18px 7px 18px}
+:root[data-platform] .task-progress .progress-track{height:6px;border-radius:6px}
+:root[data-platform] .task-title .tag:not(.task-failed,.complete){border-radius:8px;background:var(--accent-soft);color:var(--accent)}
+:root[data-platform] .is-active-task .task-rate b{color:var(--accent)}
+:root[data-platform] .transfer-overview .stat-icon{border-radius:12px;color:var(--accent);background:var(--accent-soft)}
+:root[data-platform] .transfer-overview .stat-value{letter-spacing:-.025em}
+:root[data-platform] .transfer-overview .stat-value small{letter-spacing:0}
+:root[data-platform] .nearby-empty>span{color:var(--accent);background:var(--accent-soft)}
+:root[data-platform="Android"] .topbar .pair-entry{color:var(--accent);background:var(--accent-soft)}
+:root[data-platform="Android"] .topbar-actions{gap:8px}
+:root[data-platform="Android"] .release-send-card .drop-area.picker-only{padding:0;border:0;background:transparent;gap:10px}
+:root[data-platform="Android"] .picker-only .btn.primary{width:100%;min-height:46px}
+:root[data-platform="Android"] .nearby-empty{min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;text-align:left;padding:8px 0 16px}
+:root[data-platform="Android"] .nearby-empty>span{grid-row:1/3}
+:root[data-platform="Android"] .nearby-empty p{grid-column:2}
+:root[data-platform="Android"] .chat-composer .chat-compose-actions .btn{border-radius:15px}
+:root[data-platform="Android"] .chat-composer textarea{border-radius:16px}
+:root[data-platform="Android"] .stats.transfer-overview{margin-top:0}
+@media(min-width:820px){
+ :root:is([data-platform="Windows"],[data-platform="iPadOS"]) :is(.intro-grid,.preferences-grid){align-items:stretch}
+ :root:is([data-platform="Windows"],[data-platform="iPadOS"]) .intro-grid .release-send-card{display:flex;flex-direction:column}
+ :root:is([data-platform="Windows"],[data-platform="iPadOS"]) .intro-grid .drop-area{flex:1;justify-content:center;align-content:center}
+ :root:is([data-platform="Windows"],[data-platform="iPadOS"]) .nearby-list{margin-block:auto}
+ :root[data-platform="Windows"] .nearby-empty{min-height:128px}
+ :root[data-platform="Windows"] .intro-grid .drop-area small{max-width:28em;line-height:1.65}
+ :root[data-platform="Windows"] .content .settings-group{padding:22px 24px}
+}
+@media(max-width:620px){
+ :root[data-uikit] .transfer-overview .stat{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px;padding:12px}
+ :root[data-uikit] .transfer-overview .stat-icon{display:none}
+ :root[data-uikit] .transfer-overview .stat-trend{grid-column:1}
+ :root[data-uikit] .transfer-overview .stat-value{font-size:calc(24px * var(--font-scale,1));line-height:1.25;margin:4px 0 0}
+ :root[data-uikit] .stats.transfer-overview{gap:10px;margin-top:0}
+ :root[data-uikit] .task-summary{padding:14px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-platform] .progress-fill{transition:transform 220ms linear}
+ :root[data-platform] .accent-picker button::before{transition:transform 140ms ease-out}
+ :root[data-platform] .accent-picker button:active::before{transform:scale(.88)}
+ :root[data-platform] .task-actions button svg{transition:transform 150ms cubic-bezier(.2,.78,.24,1)}
+}
+@media(prefers-reduced-motion:reduce){
+ :root[data-platform] :is(.btn,.icon-btn,.progress-fill,.expand-chevron,.nav-btn,.chat-message-body){transition:none!important}
+}
+.nearby-footer .link{display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-size:calc(13px * var(--font-scale,1));min-height:36px}
+.nearby-footer .link svg{display:block;width:16px;height:16px}
+#home-devices.first-connection{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;margin-top:16px;padding:clamp(16px,2vw,24px)}
+#home-devices.first-connection h2{margin:0;font-weight:650;line-height:1.45}
+#home-devices.first-connection ol{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#home-devices.first-connection li{gap:10px;font-size:calc(14px * var(--font-scale,1));line-height:1.5;overflow-wrap:anywhere}
+#home-devices.first-connection li>span{width:36px;height:36px;flex-basis:36px;border:0;border-radius:12px;background:var(--accent-soft)}
+#home-devices.first-connection li svg{width:19px;height:19px}
+#home-devices.first-connection>.btn{grid-row:1;grid-column:2;color:var(--accent);background:var(--accent-soft);border-color:transparent}
+@media(max-width:780px){
+ #home-devices.first-connection,#home-devices.first-connection ol{grid-template-columns:minmax(0,1fr)}
+ #home-devices.first-connection>.btn{grid-area:auto;min-height:44px}
+ #home-devices.first-connection li>span{width:32px;height:32px;flex-basis:32px}
+ #home-devices.first-connection{gap:14px}
+}
+@media(max-width:640px){
+ :root[data-uikit] .nearby-empty{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;text-align:left;padding:4px 0 15px}
+ :root[data-uikit] .nearby-empty>span{grid-row:1/3}
+ :root[data-uikit] .nearby-empty p{grid-column:2}
+}
 @media(hover:hover) and (pointer:fine){
  :root[data-platform="Windows"][data-accent][data-theme] .btn.primary:enabled:hover{
   background:color-mix(in srgb,var(--accent) 87%,var(--text))

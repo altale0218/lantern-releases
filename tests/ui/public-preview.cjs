@@ -421,7 +421,14 @@ async function checkTouch(p,label){
   await p.evaluate(()=>window.scrollTo(0,0));
   const toggle=p.locator('[data-toggle="autoAccept"]');await toggle.click();check(await toggle.isDisabled(),platform+' setting request marked busy');await p.evaluate(()=>document.querySelector('[data-toggle="autoAccept"]').click());await p.waitForFunction(()=>document.querySelector('[data-toggle="autoAccept"]').getAttribute('aria-checked')==='false');check(await p.evaluate(()=>commands.filter(c=>c.type==='setting').length)===1,platform+' duplicate setting writes prevented');
   await p.locator('button[data-page="transfer"]:visible').first().click();await route(p,'transfer');check(await p.locator('button[data-page="transfer"][aria-current="page"]:visible').count()===1,platform+' navigation exposes current page');
-  for(const theme of ['light','dark']){await p.evaluate(theme=>{fixture.mode='preview';fixture.settings.theme=theme;window.lantern.setState(fixture)},theme);await p.screenshot({path:path.join(output,platform.toLowerCase()+'-'+theme+'.png')});check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),platform+' '+theme+' home fits viewport');if(theme==='dark')check(await p.locator('.release-send-card .drop-area').evaluate(e=>getComputedStyle(e).backgroundColor)==='rgb(13, 16, 22)',platform+' theme colors switch atomically without a light flash')}
+  for(const theme of ['light','dark']){await p.evaluate(theme=>{fixture.mode='preview';fixture.settings.theme=theme;window.lantern.setState(fixture)},theme);await p.screenshot({path:path.join(output,platform.toLowerCase()+'-'+theme+'.png')});check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),platform+' '+theme+' home fits viewport');if(theme==='dark')check(await p.evaluate(()=>{
+   const drop=getComputedStyle(document.querySelector('.release-send-card .drop-area'));
+   const card=getComputedStyle(document.querySelector('.release-send-card'));
+   return document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.documentElement).backgroundColor==='rgb(13, 16, 22)'&&
+    (document.documentElement.dataset.platform==='Android'
+     ?drop.backgroundColor==='rgba(0, 0, 0, 0)'&&card.backgroundImage.includes('linear-gradient')&&card.backgroundImage.includes('22, 29, 39')
+     :drop.backgroundColor==='rgb(13, 16, 22)');
+  }),platform+' theme colors switch atomically without a light flash')}
   for(const theme of ['light','dark']){
    await p.evaluate(theme=>{fixture.settings.theme=theme;window.lantern.setState(fixture)},theme);
    for(const name of ['settings','progress','history','transfer']){

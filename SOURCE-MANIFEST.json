@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 16119,
-      "sha256": "eee10a8580c403d1f3d839f0a4644d0010e47e93e8836d1cd98c7c01ce997a96"
+      "bytes": 16259,
+      "sha256": "04e6cd340df41d111a6077370c6cfde352864c89d8775812995383812fbcdfe6"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -343,8 +343,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 14077,
-      "sha256": "c9e70c8a0b590982a0cb2c36492d0590249e03071509b8459caebe9ce693ceb1"
+      "bytes": 14218,
+      "sha256": "ca46a1ac65d0547bd2e64102258e1dd052106871db30aa33f48660317f58a26a"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
@@ -473,8 +473,8 @@
     },
     {
       "path": "src/Lantern.iOS/LanternTabs.cs",
-      "bytes": 16992,
-      "sha256": "7a59487475018d10568d448a8f4af82ca4cd75e6c861923371aa7c000afe0e9d"
+      "bytes": 17255,
+      "sha256": "997fa55e5f63e9375f0d2d35e1b39cbb4598fbd8c2dd06c1cd8cac70a44589f3"
     },
     {
       "path": "src/Lantern.iOS/PrivacyInfo.xcprivacy",
@@ -598,8 +598,8 @@
     },
     {
       "path": "tests/Lantern.OtaTests/PreferenceChecks.cs",
-      "bytes": 3208,
-      "sha256": "1caa84cba6eff1f53022f780835c13db95f244b17ebd353a175626adee9205c8"
+      "bytes": 3963,
+      "sha256": "7392a55f64eb56610043356252ac72635ddababe4f12527083362695c57ac1e0"
     },
     {
       "path": "tests/Lantern.OtaTests/Program.cs",
@@ -753,8 +753,8 @@
     },
     {
       "path": "tests/ui/public-preview.cjs",
-      "bytes": 42972,
-      "sha256": "58222ed97bc2974b2232f7922aa9abde9d2603bedef7278a4ddd06ae0f185c24"
+      "bytes": 43440,
+      "sha256": "df71576e9c1a1ba87d3d2269bbf658660160e8170ed20b62946e11704c20d046"
     },
     {
       "path": "tests/ui/speed-test.cjs",
@@ -808,8 +808,8 @@
     },
     {
       "path": "ui/app.js",
-      "bytes": 154500,
-      "sha256": "c9e387af04a88cbebf9e9b58f644f032e15f63671186c57de0962a8b33c82434"
+      "bytes": 154719,
+      "sha256": "36ec146bb9d6f119bdfa9c93461461f199a1817ad8af0364396217338cf10289"
     },
     {
       "path": "ui/coast.svg",
@@ -848,8 +848,8 @@
     },
     {
       "path": "ui/polish.css",
-      "bytes": 64290,
-      "sha256": "e67820cde5e4d95ec0cc102ca3c50763d3e816f9686d0b2180e4eb8822ddd85d"
+      "bytes": 70924,
+      "sha256": "007bbca4630f81e18e8ffc51523d8a42ccc2b4aab5e58d29fe72c0e4842d2f25"
     },
     {
       "path": "ui/style.css",
