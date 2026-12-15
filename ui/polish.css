@@ -819,6 +819,11 @@
 :root[data-platform] .chat-message .chat-message-body{border-radius:18px 18px 18px 7px}
 :root[data-platform] .chat-message.outgoing .chat-message-body{border-radius:18px 18px 7px 18px}
 :root[data-platform] .task-progress .progress-track{height:6px;border-radius:6px}
+/* Keep progress layout local to the track, avoiding a new composited layer per active item. */
+:root:is([data-platform="Windows"],[data-platform="Android"]) .progress-track{contain:layout paint}
+:root:is([data-platform="Windows"],[data-platform="Android"]) .progress-fill{
+ transform:none;width:calc(100% * var(--progress,0))
+}
 :root[data-platform] .task-title .tag:not(.task-failed,.complete){border-radius:8px;background:var(--accent-soft);color:var(--accent)}
 :root[data-platform] .is-active-task .task-rate b{color:var(--accent)}
 :root[data-platform] .transfer-overview .stat-icon{border-radius:12px;color:var(--accent);background:var(--accent-soft)}
@@ -854,6 +859,7 @@
 }
 @media(prefers-reduced-motion:no-preference){
  :root[data-platform] .progress-fill{transition:transform 220ms linear}
+ :root:is([data-platform="Windows"],[data-platform="Android"]) .progress-fill{transition:width 220ms linear}
  :root[data-platform] .accent-picker button::before{transition:transform 140ms ease-out}
  :root[data-platform] .accent-picker button:active::before{transform:scale(.88)}
  :root[data-platform] .task-actions button svg{transition:transform 150ms cubic-bezier(.2,.78,.24,1)}
