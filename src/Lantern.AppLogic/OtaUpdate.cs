@@ -9,7 +9,7 @@ public static class AppRelease
     public const string Version="0.7.39";
     public const int AndroidCode=72;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.39\n• Android 传输、进度、聊天与设置改用原生视图，移除网页渲染和脚本桥。\n• 重新设计发送卡片、设备列表、任务统计与底部导航。切页动画跟随系统动画设置，进度变化时保留正在输入的内容。\n• 保留多设备群发、失败重试、批量管理、预览、配对确认与手动更换更新源。\n• 增加 Windows、Android、iPhone 和 iPad 之间的双向加密消息与文件兼容性回归。";
+    public const string Notes="0.7.39\n• Android 传输、进度、聊天与设置改用原生视图，移除网页渲染和脚本桥。\n• 重新设计发送卡片、设备列表、任务统计与底部导航。切页动画跟随系统动画设置，进度变化时保留正在输入的内容。\n• 修复修改系统字号或分屏后可能重复占用传输端口的启动错误。\n• 保留多设备群发、失败重试、批量管理、预览、配对确认与手动更换更新源。\n• 增加 Windows、Android、iPhone 和 iPad 之间的双向加密消息与文件兼容性回归。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

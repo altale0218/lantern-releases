@@ -2,14 +2,21 @@ using Android.App;
 using Android.OS;
 using Android.Content;
 using Android.Net.Wifi;
+using Config = Android.Content.PM.ConfigChanges;
 using Lantern.AppLogic;
 using System.Text.Json;
 namespace Lantern.AndroidApp;
 
-[Activity(Name="com.lantern.transfer.MainActivity",Label="闪传 Lantern",MainLauncher=false,Exported=false,LaunchMode=Android.Content.PM.LaunchMode.SingleTask,ConfigurationChanges=Android.Content.PM.ConfigChanges.Orientation|Android.Content.PM.ConfigChanges.ScreenSize|Android.Content.PM.ConfigChanges.UiMode)]
+[Activity(Name="com.lantern.transfer.MainActivity",Label="闪传 Lantern",MainLauncher=false,Exported=false,LaunchMode=Android.Content.PM.LaunchMode.SingleTask,
+    ConfigurationChanges=Config.Orientation|Config.ScreenSize|Config.UiMode|Config.FontScale|Config.Density|
+        Config.SmallestScreenSize|Config.ScreenLayout|Config.Keyboard|Config.KeyboardHidden)]
 public sealed class MainActivity : Activity
 {
     private NativeShell? screen;
+    // A recreated activity must not bind the listener or write the profile while
+    // the previous instance is still flushing history and releasing its socket.
+    private static readonly SemaphoreSlim ServiceOwner=new(1,1);
+    private bool ownsService;
     private Android.Widget.FrameLayout root = null!;
     private int safeLeft,safeTop,safeRight,safeBottom;
     private bool keyboardVisible;
@@ -66,6 +73,9 @@ public sealed class MainActivity : Activity
         if(OperatingSystem.IsAndroidVersionAtLeast(29)&&Window is {} window){window.NavigationBarContrastEnforced=false;window.StatusBarContrastEnforced=false;}
         root.SetBackgroundColor(startupBackground);
         SetStartupStage("初始化安全密钥库");
+        await ServiceOwner.WaitAsync(stopped.Token);
+        if(destroyed){ServiceOwner.Release();return;}
+        ownsService=true;
         host=new AndroidHost(this); controller=new AppController(host);
 
         SetStartupStage("启动局域网服务");
@@ -98,6 +108,7 @@ public sealed class MainActivity : Activity
             }));
             polling=PollAsync(stopped.Token);
         }
+        catch(System.OperationCanceledException) when(destroyed){}
         catch(Exception ex){ShowStartupFailure(ex);}
     }
     private void SetStartupStage(string stage)
@@ -246,7 +257,11 @@ public sealed class MainActivity : Activity
             if(controller is not null)await controller.DisposeAsync();
         }
         catch(Exception ex){Android.Util.Log.Warn("Lantern.Cleanup",ex.ToString());}
-        finally{multicast?.Dispose();stopped.Dispose();}
+        finally
+        {
+            if(ownsService){ownsService=false;ServiceOwner.Release();}
+            multicast?.Dispose();stopped.Dispose();
+        }
     }
     public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
     {

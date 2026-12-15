@@ -101,7 +101,7 @@ internal sealed partial class NativeShell:IDisposable
     internal void Resize()
     {
         density=owner.Resources!.DisplayMetrics!.Density;
-        style="";
+        style="";dockId="";
         if(started)Update(state);
     }
     private int refreshId;

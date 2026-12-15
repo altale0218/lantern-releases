@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 18391,
-      "sha256": "1542c2d6d06dc42fb6160af90bcd6c88e3e3bd15fddca84ac7faf662abb565f9"
+      "bytes": 18480,
+      "sha256": "70b34cdb6ebbeb1a848b320b337262c26865b3af067860f247f4f1f45bdd8d55"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -228,8 +228,8 @@
     },
     {
       "path": "src/Lantern.Android/MainActivity.cs",
-      "bytes": 15075,
-      "sha256": "c1489b88c0ff0dae8070149187d72d11f7817e39f1021c97f8b6be5e82896fbf"
+      "bytes": 15736,
+      "sha256": "6d93ee91f44b7dba84ab01d80d2a113466dc37a445f16d5438671634f0817e30"
     },
     {
       "path": "src/Lantern.Android/Native/BrandSplashView.java",
@@ -278,8 +278,8 @@
     },
     {
       "path": "src/Lantern.Android/NativeShell.cs",
-      "bytes": 12743,
-      "sha256": "c98d6c895b256194596669b5024a95e63de999b0a423157ab04fdd40d26e4398"
+      "bytes": 12753,
+      "sha256": "6dc07e85742f8d65a194665bd8fe3f19c067c69c454c31e4fbbbf125ad83e731"
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
@@ -393,8 +393,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 17940,
-      "sha256": "4b2e2352fe900d1bd4188486cda6c73b4bb452b54318596ab430839db1d42b34"
+      "bytes": 18030,
+      "sha256": "efef00f2383b81b4af7cfda363112c539b4d4e69e1af38757817b13582115550"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
