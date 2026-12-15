@@ -9,7 +9,7 @@ public static class AppRelease
     public const string Version="0.7.42";
     public const int AndroidCode=75;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.42\n• 区分发现设备、正在验证身份和已验证在线。刷新时重新解析附近地址，避免设备列表因单个解析超时而卡住。\n• 点选设备配对时核对所选目标和连接身份。排队的文件发送前再次检查配对，撤销信任时清除旧连接状态。\n• 独立探测短暂中断时给正在传输的文件留出恢复时间，避免误停仍有进度的任务。\n• 手机和平板设备卡片可直接发送文件、聊天和查看详情。进度变化时复用原生控件，Windows 统一设备状态和配对反馈。";
+    public const string Notes="0.7.42\n• 区分发现设备、正在验证身份和已验证在线。刷新时重新解析附近地址，避免设备列表因单个解析超时而卡住。\n• 点选设备配对时核对所选目标和连接身份。排队的文件发送前再次检查配对，撤销信任时清除旧连接状态。\n• 独立探测短暂中断时给正在传输的文件留出恢复时间，避免误停仍有进度的任务。\n• 手机和平板设备卡片可直接发送文件、聊天和查看详情。进度变化时复用原生控件，Windows 统一设备状态和配对反馈。\n• Android 与 Windows 检查更新时分别限制各源的等待时间，避免网络异常阻塞切换更新源。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
@@ -21,7 +21,7 @@ public sealed partial class AppController
     {await host.Secrets.SetAsync("lantern.release.seen",AppRelease.Version);releaseUnseen=false;}
 
     private readonly ServerUpdateClient serverUpdates=updateClient??new();
-    private OtaView ota=new();
+    private volatile OtaView ota=new();
     private readonly SemaphoreSlim otaGate=new(1);
     private CancellationTokenSource? otaCancel;
     private CancellationTokenSource? startupUpdateCancel;
@@ -221,6 +221,11 @@ public sealed partial class AppController
             return new{ok=ota.Phase!="failed"};
         }
         catch(OperationCanceledException){ota=previous;return new{ok=false};}
+        catch(Exception error)when(error is not OutOfMemoryException)
+        {
+            ota=new("failed","检查更新未完成，请切换更新源或稍后重试");
+            return new{ok=false,message=ota.Message};
+        }
         finally{otaGate.Release();}
     }
 

@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 20089,
-      "sha256": "2854130e7bbba4e339736452f85e3374edf51e7bf10a502a4047285c2cbcf740"
+      "bytes": 20207,
+      "sha256": "00b445973030dbc40934f31dc19eeeb843d1b1686bc00f06194166e64681b000"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -278,8 +278,8 @@
     },
     {
       "path": "src/Lantern.Android/NativeShell.cs",
-      "bytes": 13265,
-      "sha256": "bc755c00c2dd2e0a8f015ab282caf6d34832517891c5cf904945e41eb157e871"
+      "bytes": 13315,
+      "sha256": "59c60c0ad9ff7325b8a6d22a11a1ae4987c648245feca5b5f14768cf4e299812"
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
@@ -398,8 +398,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 18041,
-      "sha256": "d70b06669bf5f8d855b9ff5bd9188ab8776a2be1560685dce1bb3d633614c005"
+      "bytes": 18404,
+      "sha256": "952ac812be0c22bfd734277ae102c3b23290f5eec01b26b1fe8cba4edda05472"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
@@ -418,8 +418,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/ServerUpdateClient.cs",
-      "bytes": 26651,
-      "sha256": "ef22a6847195a3da8a64eb0ce11beb022bdd6a385f2c18b0fdb8e9c0de23125b"
+      "bytes": 27632,
+      "sha256": "cccef8cd948f9cac154138cef71547aaf2e103c24c9083f534a64ba468ad9b1d"
     },
     {
       "path": "src/Lantern.AppLogic/SpeedTest.cs",
@@ -728,8 +728,8 @@
     },
     {
       "path": "tests/Lantern.OtaTests/Program.cs",
-      "bytes": 30357,
-      "sha256": "a5b7fa53aff2d3de0aa88d2b4d7cfd7a48e01b2d39bc85af4599b316c8674691"
+      "bytes": 31565,
+      "sha256": "d2b488ab86b73b0f0c3577d0b5685be3d4ecb3c81a8a21adfe58bf3deff49810"
     },
     {
       "path": "tests/Lantern.PairingTests/Lantern.PairingTests.csproj",
@@ -933,8 +933,8 @@
     },
     {
       "path": "ui/app.js",
-      "bytes": 164359,
-      "sha256": "6909a288e1a409ab4579be944d6862e277a75607e7770dcc77a16ef08cdf0dcb"
+      "bytes": 164544,
+      "sha256": "b99ba92a33ecb67d65793cec59b8c5ba5e6130ea56ac060c5535d394cc5d6801"
     },
     {
       "path": "ui/coast.svg",

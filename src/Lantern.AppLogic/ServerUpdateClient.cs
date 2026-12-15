@@ -66,6 +66,9 @@ public sealed class ServerUpdateClient : IDisposable
     ];
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=20};
     private readonly HttpClient http;
+    // Keep one slow native HTTP handler from blocking the other provider or
+    // accumulating unlimited outstanding requests when cancellation is ignored.
+    private readonly SemaphoreSlim githubChecks=new(2,2),giteeChecks=new(2,2);
 
     public ServerUpdateClient(HttpMessageHandler? transport=null)
     {
@@ -85,7 +88,21 @@ public sealed class ServerUpdateClient : IDisposable
     {
         if(platform is not ("Android" or "Windows") || channel is not ("stable" or "beta") || selected is not ("auto" or "github" or "gitee"))
             throw new InvalidDataException("更新平台、渠道或来源无效");
-        var probes=await Task.WhenAll(Mirrors.Where(m=>selected=="auto"||m.Id==selected).Select(m=>ProbeAsync(m,platform,channel,installed,installedCode,token)));
+        var probes=await Task.WhenAll(Mirrors.Where(m=>selected=="auto"||m.Id==selected).Select(BoundedCheck));
+        async Task<ServerProbe> BoundedCheck(Mirror mirror)
+        {
+            var slots=mirror.Id=="github"?githubChecks:giteeChecks;
+            if(!slots.Wait(0))return new(mirror.Id,"timeout");
+            var probe=Task.Run(async()=>
+            {
+                try{return await ProbeAsync(mirror,platform,channel,installed,installedCode,token).ConfigureAwait(false);}
+                catch(Exception error)when(error is not (OutOfMemoryException or OperationCanceledException))
+                {return new ServerProbe(mirror.Id,"unavailable");}
+                finally{slots.Release();}
+            });
+            try{return await probe.WaitAsync(TimeSpan.FromSeconds(10),token).ConfigureAwait(false);}
+            catch(TimeoutException){return new(mirror.Id,"timeout");}
+        }
         var available=probes.Where(p=>p.Release is not null).Select(p=>p.Release!).OrderByDescending(r=>Version.Parse(r.Version)).ToArray();
         var newest=available.FirstOrDefault();
         if(newest is not null&&available.Any(r=>r.Version==newest.Version&&(r.Sha256!=newest.Sha256||r.Size!=newest.Size||r.VersionCode!=newest.VersionCode)))

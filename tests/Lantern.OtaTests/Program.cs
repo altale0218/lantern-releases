@@ -31,6 +31,24 @@ var download=new{type="ota-download"};
 var install=new{type="ota-install"};
 var clear=new{type="ota-clear"};
 
+var stuck=new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+var slowFeed=new FakeServers{StalledGitHub=stuck.Task};
+await using(var slowClient=new AppController(new Host("Android",Path.Combine(root,"SlowTransport")),new ServerUpdateClient(slowFeed)))
+{
+    await slowClient.InitializeAsync(0);
+    try
+    {
+        await Cmd(slowClient,new{type="ota-options",source="auto",channel="beta"});
+        var bounded=await Cmd(slowClient,check).WaitAsync(TimeSpan.FromSeconds(14));
+        var view=await Update(slowClient);
+        Assert(Ok(bounded)&&view.GetProperty("phase").GetString()=="available"&&
+            view.GetProperty("release").GetProperty("source").GetString()=="gitee","Stalled provider must not hide the available mirror");
+        Assert(Ok(await Cmd(slowClient,new{type="ota-options",source="gitee",channel="beta"})),"Source picker must unlock after deadline");
+        Console.WriteLine("PASS unresponsive HTTP provider isolated, other source available, manual switch unlocked");
+    }
+    finally{stuck.TrySetCanceled();}
+}
+
 foreach(string platform in new[]{"iOS","iPadOS"})
 {
     var appleFeed=new FakeServers();
@@ -334,6 +352,7 @@ sealed class Secrets:ISecretStore
 
 sealed class FakeServers : HttpMessageHandler
 {
+    public Task<HttpResponseMessage>? StalledGitHub;
     internal const int NextAndroidCode=AppRelease.AndroidCode+1;
     private static readonly Version CurrentVersion=Version.Parse(AppRelease.Version);
     private static readonly Version NextVersion=new(CurrentVersion.Major,CurrentVersion.Minor,CurrentVersion.Build+1);
@@ -360,6 +379,7 @@ sealed class FakeServers : HttpMessageHandler
             return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(catalog)));
         }
         bool github=url.Host is "api.github.com" or "github.com" or "raw.githubusercontent.com";
+        if(github&&StalledGitHub!=null)return StalledGitHub;
         if(route.EndsWith(".ipa") && request.Headers.Range is {} requested)
         {
             var range=requested.Ranges.Single();

@@ -348,9 +348,11 @@ function fileTile(f,t){const ext=(f.name.includes('.')?f.name.split('.').pop():'
 function footer(){return '<footer class="footer-status"><span class="footer-security">'+icon('lock')+'<span>局域网直连 · 内容加密</span></span><span class="footer-detail">'+(state.mode==='preview'?'<span>虚构数据 · 界面演示</span>':'')+'<button class="footer-link" data-page="settings">隐私与安全</button></span></footer>'}
 function devicesPage(paired){
  const online=paired.filter(device=>device.online).length;
+ const checking=paired.filter(device=>!device.online&&device.status==='checking').length;
+ const counts=[online+' 台在线',checking?checking+' 台验证中':'',(paired.length-online-checking)+' 台离线'].filter(Boolean).join(' · ');
  const deviceCards=paired.map(pairedDeviceCard).join('');
  return '<section id="home-devices"><div class="tasks-heading"><div><h2>我的设备 <span>'+paired.length+'</span></h2>'+
-  '<p class="section-caption">'+(paired.length?online+' 台在线 · '+(paired.length-online)+' 台离线':'已配对的设备会显示在这里')+
+  '<p class="section-caption">'+(paired.length?counts:'已配对的设备会显示在这里')+
   '</p></div><div class="flex gap">'+refreshButton()+'</div></div><div class="device-list">'+deviceCards+'</div></section>';
 }
 function pairedDeviceCard(device){
