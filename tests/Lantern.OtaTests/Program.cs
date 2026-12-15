@@ -31,6 +31,20 @@ var download=new{type="ota-download"};
 var install=new{type="ota-install"};
 var clear=new{type="ota-clear"};
 
+foreach(string platform in new[]{"iOS","iPadOS"})
+{
+    var appleFeed=new FakeServers();
+    var appleHost=new Host(platform,Path.Combine(root,platform));
+    await using var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed));
+    await apple.InitializeAsync(0);
+    Assert(Ok(await Cmd(apple,check)),"AltStore source is readable");
+    await WaitPhase(apple,"available");
+    Assert(Ok(await Cmd(apple,new{type="altstore-install"}))&&appleHost.AltStoreVersion!=null,"Manual AltStore handoff");
+    Assert(!Ok(await Cmd(apple,download)),"Apple package is handled exclusively by AltStore");
+    appleFeed.ExternalRedirect=true;
+    Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-install"})),"Untrusted IPA links block installation");
+}
+
 Assert(Ok(await Cmd(phone,check)),"Stable channel reports only stable releases");
 await WaitPhase(phone,"current");
 Assert(!feed.Requests.Any(r=>r.Contains("/download/")),"Current channel never downloads an installer");
@@ -215,6 +229,8 @@ sealed class Host(string platform,string directory):IPlatformHost
     public ISecretStore Secrets {get;}=new Secrets();
     public bool CanInstallUpdates {get;set;}=true;
     public bool RejectSignature {get;set;}
+    public string? AltStoreVersion;
+    public Task OpenAltStoreAsync(string? version){AltStoreVersion=version;return Task.CompletedTask;}
     public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}
     public Task ValidateUpdateAsync(string file,ServerRelease manifest)
@@ -261,6 +277,13 @@ sealed class FakeServers : HttpMessageHandler
         var url=request.RequestUri!;
         string route=url.AbsolutePath;
         Requests.Enqueue(url.AbsoluteUri);
+        if(url.AbsoluteUri==ServerUpdateClient.AltStoreSource)
+        {
+            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=Checksum,localizedDescription="测试更新",
+                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString())};
+            var catalog=new{apps=new[]{new{bundleIdentifier=AppRelease.PackageId,versions=new[]{version}}}};
+            return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(catalog)));
+        }
         bool github=url.Host is "api.github.com" or "github.com" or "raw.githubusercontent.com";
         string releases=github?"https://github.com/altale0218/lantern-releases/releases/download/":"https://gitee.com/altalatic/lantern-releases/releases/download/";
         object Entry(string tag,bool prerelease,bool withPackages=true)=>new

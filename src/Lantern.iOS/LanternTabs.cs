@@ -44,7 +44,7 @@ internal sealed class LanternTabs : UITabBarController
         using var source = new NSString(bridge);
         using var script = new WKUserScript(source, WKUserScriptInjectionTime.AtDocumentStart, true);
         scripts.AddUserScript(script);
-        var options = new WKWebViewConfiguration { UserContentController = scripts, WebsiteDataStore = WKWebsiteDataStore.NonPersistentDataStore };
+        var options = new WKWebViewConfiguration { UserContentController = scripts, WebsiteDataStore = WKWebsiteDataStore.DefaultDataStore };
         options.Preferences.JavaScriptCanOpenWindowsAutomatically = false;
         navigation = new NavigationPolicy(appUrl.AbsoluteString!);
         web = new WKWebView(CoreGraphics.CGRect.Empty, options)

@@ -23,12 +23,12 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
         if (browser is null)
         {
             advertised = new NSNetService(LocalServiceIdentity.Domain, Type, LocalServiceIdentity.InstanceName(controller.LocalIdentity), controller.ListeningPort);
-            advertised.PublishFailure += (_, _) => Retry();
+            advertised.PublishFailure += (sender, _) => { if (sender == advertised) Retry(); };
             advertised.Publish(NSNetServiceOptions.NoAutoRename);
             browser = new NSNetServiceBrowser();
-            browser.FoundService += (_, found) => Resolve(found.Service);
-            browser.ServiceRemoved += (_, removed) => Remove(removed.Service.Name);
-            browser.NotSearched += (_, _) => Retry();
+            browser.FoundService += (sender, found) => { if (sender == browser) Resolve(found.Service); };
+            browser.ServiceRemoved += (sender, removed) => { if (sender == browser) Remove(removed.Service.Name); };
+            browser.NotSearched += (sender, _) => { if (sender == browser) Retry(); };
             browser.SearchForServices(Type, LocalServiceIdentity.Domain);
         }
         if (now < nextObservation) return;
@@ -59,7 +59,12 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
                 break;
             }
         };
-        service.ResolveFailure += (_, _) => Remove(name);
+        service.ResolveFailure += (_, _) =>
+        {
+            if (!services.TryGetValue(name, out var current) || current != service) return;
+            Remove(name);
+            Retry();
+        };
         service.Resolve(5);
     }
 

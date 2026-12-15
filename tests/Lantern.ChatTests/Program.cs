@@ -97,6 +97,14 @@ try
     Assert((await Records(b)).Single(t=>t.GetProperty("kind").GetString()=="files").GetProperty("files")[0].GetProperty("preview").GetString() is not null,"encrypted image thumbnail persists across restart");
     var taskId=file.GetProperty("id").GetString()!;
     var fileId=file.GetProperty("files")[0].GetProperty("id").GetString()!;
+    if(apple)
+    {
+        Assert((await Cmd(b,new{type="open-file",id=taskId,fileId})).GetProperty("ok").GetBoolean() &&
+            bh.OpenedPath==Directory.GetFiles(file.GetProperty("folder").GetString()!).Single(),"Quick Look receives only the verified local attachment");
+        Assert((await Cmd(b,new{type="export-apple-file",id=taskId,fileId})).GetProperty("ok").GetBoolean() &&
+            bh.ExportedPath==bh.OpenedPath,"Apple Files export uses the same attachment after restart");
+        Assert(!(await Cmd(b,new{type="export-apple-file",id=taskId,fileId="unknown"})).GetProperty("ok").GetBoolean(),"Unknown file cannot be exported");
+    }
     var list=Element(await b.GetStateAsync(includeThumbnailData:false)).GetProperty("tasks").EnumerateArray();
     var thumbnailItem=list.Single(t=>t.GetProperty("id").GetString()==taskId).GetProperty("files")[0];
     Assert(thumbnailItem.GetProperty("preview").ValueKind==JsonValueKind.Null&&thumbnailItem.GetProperty("hasPreview").GetBoolean(),"lightweight state advertises thumbnails without encoding their bytes");
@@ -182,6 +190,9 @@ sealed class Host(string directory,string platform):IPlatformHost
     public int PeakThumbnails { get; private set; }
     public Task<IReadOnlyList<PickedFile>> PickAsync()=>Task.FromResult(Selection);
     public Task OpenFolderAsync(string f)=>Task.CompletedTask;
+    public string? OpenedPath,ExportedPath;
+    public Task OpenLocalFileAsync(string file,bool reveal,bool received){OpenedPath=file;return Task.CompletedTask;}
+    public Task ExportReceivedFileAsync(string file){ExportedPath=file;return Task.CompletedTask;}
     public async Task<string?> ThumbnailAsync(string file,string mime)
     {
         ThumbnailCalls.Enqueue(mime);

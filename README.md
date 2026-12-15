@@ -2,7 +2,7 @@
 
 让分享回归设备之间。快速直连，尊重每一份隐私。
 
-局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.34**，Android versionCode **67**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
+局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.35**，Android versionCode **68**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
 
 ## 功能
 
@@ -15,7 +15,7 @@
 - 已配对设备之间可进行独立双向连接测速；测试数据加密、校验且不落盘。
 - 安卓 APK 与 Windows ZIP 分别发布。安卓通过系统安装界面升级，Windows 由用户手动升级。
 - 共享深浅主题、字号与界面缩放、快捷设备入口、短页面过渡。
-- iPhone 和 iPad 目标共享协议与界面资源，使用 UIKit 导航、系统文件选择器、Quick Look 与本机钥匙串。
+- iPhone 和 iPad 目标共享协议与界面资源，使用 UIKit 导航、系统文件选择器、Quick Look 与本机钥匙串。支持 [AltStore Classic 测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 和 [安装说明](src/Lantern.iOS/README.md)。
 - 0.7.5 起四类设备使用同一 Bonjour 服务发现对方。首页分别显示附近待配对和已配对设备。点附近设备可以带入地址，配对仍需匹配码和双方确认。也可以手动输入局域网 IP。
 
 ## 界面演示

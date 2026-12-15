@@ -41,6 +41,23 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         return UIApplication.SharedApplication.OpenUrlAsync(settings, new UIApplicationOpenUrlOptions());
     }
 
+    public async Task OpenAltStoreAsync(string? version)
+    {
+        string target = version is null ? ServerUpdateClient.AltStoreSource : ServerUpdateClient.ApplePackage(version);
+        string action = version is null ? "source" : "install";
+        foreach (string scheme in new[] { "altstore-classic", "altstore" })
+        {
+            using var url = new NSUrl($"{scheme}://{action}?url={Uri.EscapeDataString(target)}");
+            if (await UIApplication.SharedApplication.OpenUrlAsync(url, new UIApplicationOpenUrlOptions())) return;
+        }
+        var alert = UIAlertController.Create("未能打开 AltStore Classic",
+            "安装 AltStore Classic 后，可在「来源」中粘贴闪传测试源地址。", UIAlertControllerStyle.Alert);
+        alert.AddAction(UIAlertAction.Create("复制订阅地址", UIAlertActionStyle.Default,
+            _ => UIPasteboard.General.String = ServerUpdateClient.AltStoreSource));
+        alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, null));
+        presenter().PresentViewController(alert, true, null);
+    }
+
     private static string Folder(NSSearchPathDirectory location) => NSFileManager.DefaultManager
         .GetUrls(location, NSSearchPathDomain.User)[0].Path ?? throw new IOException("无法打开本机目录");
 
@@ -51,7 +68,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         try
         {
             var answer = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var picker = new UIDocumentPickerViewController([UTTypes.Item], asCopy: true) { AllowsMultipleSelection = true };
+            using var picker = new UIDocumentPickerViewController([UTTypes.Data], asCopy: true) { AllowsMultipleSelection = true };
             picker.DidPickDocumentAtUrls += (_, result) =>
                 answer.TrySetResult(result.Urls.Select(url => url.IsFileUrl ? url.Path : null).OfType<string>().ToArray());
             picker.WasCancelled += (_, _) => answer.TrySetResult([]);
@@ -65,7 +82,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
                 if (!item.Exists || IsLink(item.FullName)) throw new IOException("文件已移动或无法读取");
                 string mime = UTType.CreateFromExtension(item.Extension.TrimStart('.'))?.PreferredMimeType ?? "application/octet-stream";
                 files.Add(new(new(item.Name, item.Length, mime, () => Task.FromResult<Stream>(Read(item.FullName))),
-                    await ThumbnailAsync(item.FullName, mime), item.FullName));
+                    files.Count < 12 ? await ThumbnailAsync(item.FullName, mime) : null, item.FullName));
             }
             return files;
         }
@@ -133,6 +150,23 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         return Task.CompletedTask;
     }
 
+    // iOS can assign a new container UUID when an app is updated.
+    public string RestoreReceivedFolder(string folder)
+    {
+        string name = Path.GetFileName(folder);
+        return name.StartsWith("Transfer-", StringComparison.Ordinal) && Guid.TryParseExact(name[9..], "N", out _)
+            ? Path.Combine(Received, name) : folder;
+    }
+
+    public Task ExportReceivedFileAsync(string file)
+    {
+        string path = ReceivedFile(file);
+        using var url = NSUrl.FromFilename(path);
+        var picker = new UIDocumentPickerViewController([url], asCopy: true);
+        presenter().PresentViewController(picker, true, null);
+        return Task.CompletedTask;
+    }
+
     public Task OpenLocalFileAsync(string file, bool reveal, bool received)
     {
         string path = received ? ReceivedFile(file) : Path.GetFullPath(file);
@@ -188,7 +222,9 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         var preview = new FilePreview(paths);
         preview.NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Done, (_, _) =>
             preview.DismissViewController(true, null));
-        presenter().PresentViewController(new UINavigationController(preview), true, null);
+        var navigation = new UINavigationController(preview);
+        navigation.ModalPresentationStyle = UIModalPresentationStyle.FullScreen;
+        presenter().PresentViewController(navigation, true, null);
     }
 
     private sealed class FilePreview : QLPreviewController

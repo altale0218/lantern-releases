@@ -662,3 +662,45 @@
 .diagnostics-fields :is(input[type=url],textarea){box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--text);font:inherit}
 .diagnostics-fields label{overflow-wrap:anywhere}
 .diagnostics-fields textarea{resize:vertical}
+
+.tablet-conversations{display:none}
+:root:is([data-platform="iPadOS"],[data-platform="iOS"]) :is(body,button,input,select,textarea){font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+:root[data-platform="iPadOS"] .content{max-width:none}
+@media(min-width:820px){
+ :root[data-platform="iPadOS"] .standalone-chat{
+  display:grid;grid-template-columns:clamp(232px,28%,360px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)
+ }
+ .tablet-conversations{
+  display:flex;flex-direction:column;gap:4px;overflow-y:auto;overscroll-behavior:contain;
+  border-inline-end:1px solid var(--line);padding:12px;background:var(--panel)
+ }
+ .tablet-conversations h2{font-size:calc(16px * var(--font-scale,1));margin:6px 10px 12px}
+ .tablet-conversations button{display:flex;align-items:center;gap:10px;text-align:start;min-width:0;padding:12px 10px;border-radius:14px;flex:none}
+ .tablet-conversations button[aria-current]{background:color-mix(in srgb,var(--accent) 15%,var(--panel));color:var(--accent)}
+ .tablet-conversations :is(b,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .tablet-conversations small{margin-top:4px;color:var(--muted)}
+ :root[data-platform="iPadOS"] .chat-thread{min-width:0;--chat-reading-gutter:20px}
+ :root[data-platform="iPadOS"] .intro-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+ :root[data-platform="iPadOS"] .preferences-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}
+:root:is([data-platform="Android"],[data-platform="Windows"]) .release-send-card{
+ background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 8%,var(--panel)),var(--panel) 78%);
+ border-color:color-mix(in srgb,var(--accent) 20%,var(--line))
+}
+.release-send-card .send-emblem{border-radius:12px;background:color-mix(in srgb,var(--accent) 13%,var(--panel));color:var(--accent)}
+.release-send-card .drop-area{border-radius:14px}
+.chat-message .chat-message-body{overflow-wrap:anywhere}
+.chat-message .chat-message-meta,.update-release-meta,.task-progress,.speed-value{font-variant-numeric:tabular-nums}
+:root[data-theme="light"] :is(.settings-group,.chat-conversation,.release-device-card,.release-send-card){box-shadow:0 3px 14px #263b5008}
+:root[data-platform="Windows"] .nav-btn.active{border-radius:12px;box-shadow:inset 3px 0 var(--accent)}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ :root[data-platform="Windows"] :is(.nav-btn,.chat-conversation,.btn,.release-device-card){
+  transition:transform 130ms ease-out,background-color 140ms ease-out,border-color 140ms ease-out
+ }
+ :root[data-platform="Windows"] :is(.chat-conversation,.release-device-card):hover{border-color:color-mix(in srgb,var(--accent) 44%,var(--line))}
+ :root[data-platform="Windows"] .btn.primary:enabled:hover{transform:translateY(-1px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .tablet-conversations button,.mobile-nav button .mobile-nav-icon{transition:transform 110ms ease-out}
+ .tablet-conversations button:active,.mobile-nav button:active .mobile-nav-icon{transform:scale(.94)}
+}

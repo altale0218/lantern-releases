@@ -80,6 +80,38 @@ public sealed class ServerUpdateClient : IDisposable
         return new(newest,probes);
     }
 
+    public const string AltStoreSource = "https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json";
+    public static string ApplePackage(string version) => Mirrors[0].Releases + "v" + version + "/Lantern-iOS.ipa";
+    private record AppleVersion(string Version, string DownloadURL, long Size, string LocalizedDescription, string Sha256);
+    private record AppleApp(string BundleIdentifier, AppleVersion[] Versions);
+    private record AppleSource(AppleApp[] Apps);
+
+    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            var url = new Uri(AltStoreSource);
+            var data = await ReadAsync(Mirrors[0] with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
+            var app = JsonSerializer.Deserialize<AppleSource>(data, Json)?.Apps?
+                .FirstOrDefault(item => item?.BundleIdentifier == AppRelease.PackageId);
+            var entry = app?.Versions?.FirstOrDefault();
+            if (entry is null || !TryVersion(entry.Version, out var version) ||
+                entry.DownloadURL != ApplePackage(entry.Version) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
+                entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
+                entry.LocalizedDescription is not { Length: <= 6000 })
+                return new("failed", "AltStore 更新源信息无效，请稍后重试");
+            if (version <= Version.Parse(AppRelease.Version)) return new("current", "已是最新测试版");
+            return new("available", "在 AltStore Classic 中确认更新",
+                new(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription));
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { return new("failed", "连接 AltStore 更新源超时，请重试"); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException)
+        { return new("failed", "暂时无法读取 AltStore 更新源，请检查网络后重试"); }
+    }
+
     private async Task<ServerProbe> ProbeAsync(Mirror mirror,string platform,string channel,Version installed,int? installedCode,CancellationToken token)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);

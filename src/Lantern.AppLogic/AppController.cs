@@ -19,6 +19,9 @@ public interface IPlatformHost
     object? TransferNotificationStatus => null;
     LanConnectionStatus ConnectionStatus => LanConnectionStatus.Unknown;
     Task OpenNetworkSettingsAsync()=>Task.CompletedTask;
+    Task OpenAltStoreAsync(string? version)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
+    string RestoreReceivedFolder(string folder)=>folder;
+    Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException("此设备不支持系统文件导出"));
     string TransferInbox => Path.Combine(DataDirectory,"Inbox");
     string ReceiveLocation => Path.Combine(DataDirectory,"Inbox");
     bool CanReceive => true;
@@ -239,7 +242,12 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         lock (taskGate)
         {
             tasks.Clear();
-            foreach (var task in history) tasks[task.Id] = task;
+            foreach (var task in history)
+            {
+                if (task.Direction == "receive" && task.Folder is not null)
+                    task.Folder = host.RestoreReceivedFolder(task.Folder);
+                tasks[task.Id] = task;
+            }
             orderedTasks = null;
         }
     }
@@ -319,6 +327,14 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "release-seen": await AcknowledgeReleaseAsync();return new{ok=true};
                 case "ota-options": return await SetUpdateOptionsAsync(Text("channel"),Text("source"));
                 case "ota-check": return await CheckUpdateAsync();
+                case "altstore-source":
+                    await host.OpenAltStoreAsync(null);
+                    break;
+                case "altstore-install":
+                    if(!IsApple || ota is not { Phase:"available", Release:{} appleRelease })
+                        throw new IOException("请先检查可用更新");
+                    await host.OpenAltStoreAsync(appleRelease.Version);
+                    break;
                 case "ota-download": return StartUpdateDownload();
                 case "ota-install": return await InstallUpdateAsync();
                 case "ota-install-permission":
@@ -404,11 +420,21 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "preview-selection": return await PreviewSelectionAsync(Text("selectionId"), Text("fileId"));
                 case "copy-file":
                 case "open-file":
+                case "export-apple-file":
                 case "reveal-file":
                 {
-                    if(host.Platform!="Windows"||!tasks.TryGetValue(Text("id"),out var task))throw new IOException("任务不存在");
+                    bool supported=IsApple ? type is "open-file" or "export-apple-file"
+                        : host.Platform=="Windows" && type!="export-apple-file";
+                    if(!supported||!tasks.TryGetValue(Text("id"),out var task))throw new IOException("任务不存在");
                     var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException("文件不存在");
                     if(file.Deleted||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("文件尚不可打开");
+                    if(task.Direction=="receive" && task.State!="completed")throw new IOException("文件尚未通过接收校验");
+                    if(type=="export-apple-file")
+                    {
+                        if(task.Direction!="receive")throw new IOException("请选择收到的文件");
+                        await host.ExportReceivedFileAsync(ResolveLocalFile(task,file));
+                        break;
+                    }
                     if(type=="copy-file"){await host.CopyLocalFileAsync(ResolveLocalFile(task,file),task.Direction=="receive");return new{ok=true,message="文件已复制，可在文件夹中粘贴"};}
                     await host.OpenLocalFileAsync(ResolveLocalFile(task,file),type=="reveal-file",task.Direction=="receive");break;
                 }

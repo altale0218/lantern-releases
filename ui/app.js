@@ -125,7 +125,11 @@ function render(){
  }
  if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const content=document.querySelector('.content');
- const animation=content?.animate?.([{opacity:.76},{opacity:1}],{duration:105,easing:motionEase});
+ const detail=target.startsWith('chat:')||target==='updates'||target==='speed-test';
+ const animation=content?.animate?.([
+  {opacity:.72,transform:detail?'translateX(10px)':'translateY(4px)'},
+  {opacity:1,transform:'translate(0,0)'}
+ ],{duration:detail?155:125,easing:motionEase});
  if(animation){
   routeEntry=animation;
   animation.finished.then(()=>{if(routeEntry===animation)routeEntry=null},()=>{});
@@ -140,7 +144,7 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  const peerAvatar=page==='chat'&&current?.device?'<span class="conversation-avatar '+(current.device.online?'is-online':'')+'" aria-hidden="true">'+icon(deviceIcon(current.device.platform))+'</span>':'';
  const secondaryActions=page==='chat'?'<div class="chat-header-actions"><button class="icon-btn" data-action="chat-search" aria-label="查找聊天记录" title="查找聊天记录"'+(current?.items.length?'':' disabled')+'>'+icon('search')+'</button>'+
   '<button class="icon-btn" data-action="chat-record-menu" aria-label="聊天记录管理" aria-pressed="'+recordMode+'" title="'+(recordMode?'退出记录多选':'管理聊天记录')+'">'+icon('log')+'</button>'+updateButton+'</div>':updateButton;
- const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.34'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(applePlatform(state.self.platform)&&page==='transfer'?'<button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
+ const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.35'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(applePlatform(state.self.platform)&&page==='transfer'?'<button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
  const activeTransfers=secondary?0:state.tasks.reduce((count,task)=>count+(isActiveFileTask(task)?1:0),0);
  const sidebar=secondary?'':'<aside class="sidebar"><div class="brand"><div class="brand-icon">'+icon('bolt')+'</div><span>闪传<small>LANTERN</small></span></div><div class="nav-label">设备与传输</div><nav aria-label="主导航">'+navigationButtons(activeTransfers,false)+'</nav><div class="sidebar-foot">'+(state.settings.showSidebarSecurityHint?'<div class="secure-note">'+icon('shield','shield')+'<h3>只在你的设备之间</h3><p>密码认证配对 · 端到端加密<br>无需服务器，文件留在局域网。</p><button class="link" data-page="settings">查看安全设置 '+icon('arrow')+'</button></div>':'')+'<div class="self-device"><div class="self-avatar">'+icon(deviceIcon(state.self.platform))+'</div><div class="grow"><b>'+esc(state.self.name)+'</b><small>本机 · '+esc(state.self.platform)+'</small></div><button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button></div></div></aside>';
  const content=page==='transfer'?transferPage():page==='progress'?progressPage():page==='history'?historyPage():page==='chat'?chatPage(current):page==='updates'?updatesPage():page==='speed-test'?speedTestPage():settingsPage();
@@ -441,8 +445,17 @@ function historyPage(){
  (groups.length?'<div class="conversation-tools"><label class="conversation-search">'+icon('search')+'<input id="conversation-search" data-render-key="conversation-search" type="search" maxlength="80" value="'+esc(conversationSearch)+'" placeholder="搜索设备或平台" aria-label="搜索设备或平台">'+(conversationSearch?'<button class="icon-btn" data-action="clear-conversation-search" aria-label="清除搜索">'+icon('close')+'</button>':'')+'</label><span class="conversation-result" role="status">'+shown.length+' 个会话</span></div>':'')+
  '<section class="conversation-list" aria-label="设备会话">'+(shown.length?conversationRows(shown):query?'<div class="empty release-empty"><span class="empty-emblem">'+icon('search')+'</span><h2>没有找到设备</h2><p>试试设备名称，或清除搜索查看全部会话。</p><button class="btn secondary" data-action="clear-conversation-search">清除搜索</button></div>':'<div class="empty release-empty"><span class="empty-emblem">'+icon('history')+'</span><h2>从第一次连接开始</h2><p>完成配对后，可以在这里发送消息，找回图片与文件记录。</p><button class="btn primary" data-page="transfer">前往传输中心</button></div>')+'</section>'+footer();
 }
+function chatRail(){
+ if(state.self.platform!=='iPadOS')return '';
+ const groups=conversations();
+ return '<nav class="tablet-conversations" aria-label="切换设备"><h2>设备聊天</h2>'+
+  groups.map(group=>'<button data-chat-key="'+esc(group.key)+'" data-render-key="peer-'+esc(group.key)+'"'+
+   (group.key===chatKey?' aria-current="true"':'')+'><span class="device-avatar">'+icon(deviceIcon(group.device?.platform))+
+   '</span><span class="grow"><b>'+esc(group.name)+'</b><small>'+esc(group.latest?.chatText||group.latest?.name||'开始聊天')+
+   '</small></span><i class="presence-dot '+(group.device?.online?'online':'')+'"></i></button>').join('')+'</nav>';
+}
 function chatPage(current){if(!current)return '<div class="empty"><p>此会话已不存在。</p><button class="btn secondary" data-action="secondary-back">返回</button></div>';const canSend=!!(current.device?.trusted&&current.device.online);const {messages,hasEarlier}=recentChat(current.items);
- return '<section class="chat-layout chat-selected standalone-chat"><div class="chat-thread" data-render-key="thread-'+esc(chatKey)+'">'+(recordMode?'<div class="chat-selection-bar">'+recordToolbar(true)+'</div>':'')+'<div class="chat-log" id="chat-log" tabindex="0" role="log" aria-label="聊天内容">'+(hasEarlier?'<button class="btn secondary load-earlier" data-action="chat-more">加载更早记录</button>':'')+(current.items.length?chatMessages(messages):'<div class="empty chat-welcome">'+icon('lock')+'<h2>开始安全对话</h2><p>文字、图片和文件，只在已认证的设备之间传输。</p></div>')+'</div><div class="chat-scroll-actions"><button class="btn secondary chat-jump" id="chat-latest" data-action="chat-latest" '+(chatStick||recordMode?'hidden':'')+'>'+icon('chevron')+(chatAnchorId?'回到最新消息':'最新消息')+'</button></div>'+(!canSend?'<div class="chat-offline" role="status">'+icon('wifi')+'<span>设备离线或信任已移除。草稿会保留，连接后可发送。</span><button class="text-btn" data-action="refresh-devices">刷新设备</button></div>':'')+'<div class="chat-composer"><textarea id="chat-text" data-render-key="draft-'+esc(chatKey)+'" rows="2" maxlength="16384" placeholder="'+(canSend?'消息':'草稿')+'" aria-label="消息内容"></textarea><div class="chat-compose-actions"><small>Ctrl / ⌘ + Enter 发送 · 最多 16 KB</small><button class="btn secondary" aria-label="添加附件" title="添加附件" data-chat-files="'+esc(current.peerId)+'" '+(!canSend?'disabled':'')+'>'+icon('plus')+'<span>附件</span></button><button class="btn primary" aria-label="发送消息" title="发送消息" data-chat-send="'+esc(current.peerId)+'" '+(sendingChats.has(chatKey)?'aria-busy="true" disabled':!canSend?'disabled':'')+'>'+icon('arrow')+'发送</button></div></div></div></section>';
+ return '<section class="chat-layout chat-selected standalone-chat">'+chatRail()+'<div class="chat-thread" data-render-key="thread-'+esc(chatKey)+'">'+(recordMode?'<div class="chat-selection-bar">'+recordToolbar(true)+'</div>':'')+'<div class="chat-log" id="chat-log" tabindex="0" role="log" aria-label="聊天内容">'+(hasEarlier?'<button class="btn secondary load-earlier" data-action="chat-more">加载更早记录</button>':'')+(current.items.length?chatMessages(messages):'<div class="empty chat-welcome">'+icon('lock')+'<h2>开始安全对话</h2><p>文字、图片和文件，只在已认证的设备之间传输。</p></div>')+'</div><div class="chat-scroll-actions"><button class="btn secondary chat-jump" id="chat-latest" data-action="chat-latest" '+(chatStick||recordMode?'hidden':'')+'>'+icon('chevron')+(chatAnchorId?'回到最新消息':'最新消息')+'</button></div>'+(!canSend?'<div class="chat-offline" role="status">'+icon('wifi')+'<span>设备离线或信任已移除。草稿会保留，连接后可发送。</span><button class="text-btn" data-action="refresh-devices">刷新设备</button></div>':'')+'<div class="chat-composer"><textarea id="chat-text" data-render-key="draft-'+esc(chatKey)+'" rows="2" maxlength="16384" placeholder="'+(canSend?'消息':'草稿')+'" aria-label="消息内容"></textarea><div class="chat-compose-actions"><small>Ctrl / ⌘ + Enter 发送 · 最多 16 KB</small><button class="btn secondary" aria-label="添加附件" title="添加附件" data-chat-files="'+esc(current.peerId)+'" '+(!canSend?'disabled':'')+'>'+icon('plus')+'<span>附件</span></button><button class="btn primary" aria-label="发送消息" title="发送消息" data-chat-send="'+esc(current.peerId)+'" '+(sendingChats.has(chatKey)?'aria-busy="true" disabled':!canSend?'disabled':'')+'>'+icon('arrow')+'发送</button></div></div></div></section>';
 }
 function resetChatPosition(){chatAnchorId='';chatLimit=60;chatStick=true;firstRenderedChatId='';}
 function openChat(key,from=page){chatReturnPage=from==='chat'?chatReturnPage:from;chatKey=key;resetChatPosition();page='chat';recordMode=false;recordSelection.clear();render();}
@@ -549,7 +562,7 @@ function sizingSettings(){return [['uiScale','界面缩放','调整整体控件�
 function updatesPage(){
  return '<div class="update-layout">'+updateSettings()+
   '<section class="settings-group current-release"><h2>'+icon('log')+'当前版本更新日志</h2><b class="update-version">Lantern '+
-  esc(state.version||'0.7.34')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
+  esc(state.version||'0.7.35')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
 }
 const updateServers={auto:'自动选择',github:'GitHub',gitee:'Gitee'};
 const updateChannels={stable:'稳定版',beta:'测试版'};
@@ -563,9 +576,20 @@ function updateReleaseLog(notes){
  return (excerpt?'<p class="update-note-preview">'+esc(excerpt)+'</p>':'')+
   '<details class="update-release-log" data-motion-disclosure><summary>查看完整更新日志</summary><pre class="release-notes">'+esc(notes)+'</pre></details>';
 }
+function appleUpdateSettings(){
+ const update=state.ota||{},checking=update.phase==='checking';
+ const release=update.phase==='available'?update.release:null;
+ return '<section class="settings-group update-console" data-render-key="altstore"><h2>'+icon('download')+' AltStore Classic</h2>'+
+  '<p class="update-release-meta">测试版 · iPhone 和 iPad</p>'+
+  (release?'<h3>Lantern '+esc(release.version)+' · '+bytes(release.size)+'</h3>'+updateReleaseLog(release.notes):'')+
+  '<p class="update-status" role="status">'+esc(update.message||'添加闪传测试源，后续版本可在 AltStore 中更新。')+'</p>'+
+  '<div class="update-actions">'+(release?'<button class="btn primary" data-action="altstore-install">通过 AltStore 更新</button>':'')+
+  '<button class="btn secondary" data-action="ota-check" '+(checking?'disabled':'')+'>'+icon('refresh')+(checking?'正在检查…':'检查更新')+'</button>'+
+  '<button class="btn '+(release?'ghost':'primary')+'" data-action="altstore-source">添加测试源</button></div>'+
+  '<p class="update-help">使用原 Apple 账户在 AltStore Classic 中重签并安装。请保持 AltServer 可连接。</p></section>';
+}
 function updateSettings(){
- if(applePlatform(state.self.platform))return '<section class="settings-group"><h2>'+icon('download')+' iPhone 与 iPad 版本</h2>'+
-  '<p class="update-help">请在 App Store 或 TestFlight 查看本机适用的版本。</p></section>';
+ if(applePlatform(state.self.platform))return appleUpdateSettings();
  const update=state.ota||{},phase=update.phase||'idle',android=state.self.platform==='Android';
  const busy=['checking','downloading','verifying'].includes(phase),locked=busy||phase==='ready'||pendingUpdateOptions!==null;
  const release=['available','downloading','verifying','ready'].includes(phase)?update.release:null;
@@ -633,8 +657,8 @@ function settingsPage(){const windows=state.self.platform==='Windows',apple=appl
 <section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${sizingSettings()}</section>
 <section class="settings-group" data-render-key="settings-files"><h2>${icon('log')} 文件与记录</h2>${settingToggle('thumbnails','图片和视频缩略图','在本机生成预览；接收文件完成校验后才生成。')}${settingToggle('history','保存聊天与传输记录','文字、记录与缩略图加密保存在本机；关闭后仅保留当前会话。')}${windows?settingToggle('allowFileDrop','拖拽文件发送','拖入窗口任意位置，再选择一个或多个发送对象。'):''}<details class="advanced-settings" data-motion-disclosure><summary>高级传输选项</summary><div class="setting"><div class="grow"><b>发送速度上限</b><small>为其他应用预留带宽。</small></div><select data-setting="limitMiB" aria-label="发送速度上限">${[[0,'不限速'],[10,'10 MB/s'],[30,'30 MB/s'],[60,'60 MB/s']].map(([v,l])=>'<option value="'+v+'" '+(Number(state.settings.limitMiB)===v?'selected':'')+'>'+l+'</option>').join('')}</select></div></details></section>
 ${apple?'':`<section class="settings-group" data-render-key="settings-notifications"><h2>${icon('bell')} 通知</h2>${windows?settingToggle('windowsNotifications','系统传输通知','显示传输开始、完成与失败；点击通知返回应用。')+settingToggle('windowsTaskbarProgress','任务栏传输进度','在任务栏图标显示任务合并进度。'):settingToggle('transferNotifications','通知栏传输状态','合并显示进度、速度与结果；传输期间请保持应用运行。')}${settingToggle('notificationDetails','在通知中显示文件名','默认关闭，保护通知区域的内容隐私。')}${windows?'':'<div class="setting"><div class="grow"><b>系统通知权限</b><small>'+(status.enabled?'已允许系统通知，可在系统设置管理。':'需要系统授权才能显示通知栏传输状态。')+'</small></div><button class="btn secondary" data-action="'+(status.enabled?'notification-settings':'notification-permission')+'">'+(status.enabled?'系统设置':'允许通知')+'</button></div>'}</section>`}
-<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.34'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
-<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.34')}</span></h2></div><div class="about-actions"><button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
+<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.35'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
+<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.35')}</span></h2></div><div class="about-actions"><button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
 let modalOrigin=null,modalRevision=0;
 function patchModalContent(html,type){
  const titlePattern=/<h2(?=\s|>)(?![^>]*\bid=)/i;
@@ -959,11 +983,12 @@ async function previewFile(taskId,fileId){
  const available=kind&&state.mode==='native'&&!file.deleted&&(task.direction==='receive'?task.state==='completed'&&task.folder:['completed','failed','cancelled','rejected'].includes(task.state));
  const glyph=file.mime.startsWith('video/')?'video':file.mime.startsWith('image/')?'image':'file';
  const systemFile=fileUsable(file,task)||applePlatform(state.self.platform)&&file.canOpen&&!file.deleted&&recordEligible(task),systemFolder=task.direction==='receive'&&task.state==='completed'&&task.folder&&!file.deleted;
- const actionLabel=systemFile?'用系统应用打开':'打开接收位置';
+ const apple=applePlatform(state.self.platform);
+ const actionLabel=systemFile?(apple?'快速查看':'用系统应用打开'):'打开接收位置';
  const actionAttr=systemFile?`data-open-file="${esc(fileId)}" data-task="${esc(taskId)}"`:`data-open="${esc(taskId)}"`;
  const systemAction=(compact)=>systemFile||systemFolder?`<button class="${compact?'icon-btn file-preview-open-compact':'btn secondary'}" ${actionAttr} aria-label="${actionLabel}" title="${actionLabel}">${compact?icon(systemFile?'file':'folder'):actionLabel}</button>`:'';
  const title=`<div class="file-preview-header"><span class="file-preview-icon">${icon(glyph)}</span><div class="file-preview-heading"><h2 class="file-preview-title" title="${esc(file.name)}">${esc(file.name)}</h2><p class="file-preview-meta">${bytes(file.size)} · ${esc(ext.toUpperCase().slice(0,12)||'文件')}</p></div><div class="file-preview-tools"><button class="icon-btn" data-action="close-modal" aria-label="关闭">${icon('close')}</button>${systemAction(true)}</div></div>`;
- const footer=systemAction(false);
+ const footer=systemAction(false)+(apple&&systemFolder?'<button class="btn primary" data-export-apple-file="'+esc(fileId)+'" data-task="'+esc(taskId)+'">存储到“文件”</button>':'');
  const open=body=>openModal(title+'<div data-document-request="'+request+'">'+body+'</div>'+(footer?'<div class="modal-actions">'+footer+'</div>':''),'preview');
  const fallback=file.deleted?'本机文件已删除。':task.direction==='receive'&&task.state!=='completed'?'文件接收并校验完成后可以预览。':'可从文件所在位置用系统应用打开。';
  if(media&&!file.deleted){open(media);return;}
@@ -1015,6 +1040,15 @@ if(b.dataset.action==='chat-latest'){
  render();
  scrollChat();
  if(inputRoot.dataset.inputModality==='keyboard')document.getElementById('chat-log')?.focus({preventScroll:true});
+ return;
+}
+if(b.dataset.action==='altstore-source'||b.dataset.action==='altstore-install'){
+ if(state.mode==='native')await command(b.dataset.action);
+ else toast('请在 iPhone 或 iPad 上打开 AltStore Classic');
+ return;
+}
+if(b.dataset.exportAppleFile){
+ await command('export-apple-file',{id:b.dataset.task,fileId:b.dataset.exportAppleFile});
  return;
 }
 if(b.dataset.action==='open-guide'){showGuide();return;}
@@ -1257,6 +1291,11 @@ const guideSteps=[
  {icon:'download',title:'接收并找到文件',detail:'可逐次确认接收，或自动接收已认证设备的文件。接收后可在进度页找到。'}
 ];
 function currentGuideSteps(){
+ if(applePlatform(state.self.platform))return [
+  {...guideSteps[0],detail:'接入同一网络，点“刷新设备”并允许本地网络访问。在两端核对配对码后确认。'},
+  guideSteps[1],guideSteps[2],
+  {...guideSteps[3],detail:'传输期间请将闪传留在前台。收到的文件可在“文件”App 的闪传目录中找到，点附件可快速查看或另存。'}
+ ];
  return state.self.platform==='Android'
   ?[...guideSteps,{icon:'shield',title:'允许安装闪传更新',detail:'安卓会要求允许闪传安装来自此来源的应用。你可以现在打开系统设置，也可以以后安装时再授权。',permission:true}]
   :guideSteps;
