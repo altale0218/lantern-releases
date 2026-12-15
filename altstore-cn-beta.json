@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.41",
+          "buildVersion": "74",
+          "date": "2026-12-15",
+          "localizedDescription": "闪传 Lantern 0.7.41 测试版\n\n- 点选附近设备可邀请对方在前台显示匹配码。双方仍需核对验证码并确认，旧版可手动显示匹配码。\n- 双方配对成功后各自显示独立完成页。尚无已配对设备时，发送文件先进入配对。\n- iPhone 和 iPad 新增独立接收文件页。可以搜索、打开、另存或删除文件，清除传输记录后仍能找到已保存的文件。\n- Android 传输首页增加接收文件入口。iOS 与 Android 的暂停、取消、重试和详情操作集中到任务卡内。\n- Android versionCode 74，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.41/Lantern-iOS.ipa",
+          "size": 17949437,
+          "minOSVersion": "17.0",
+          "sha256": "a4b2186e4d6bba254f265e28bb0b27fbd30cb62f4e290fe396bd0df6e91951f9"
+        },
+        {
           "version": "0.7.40",
           "buildVersion": "73",
           "date": "2026-12-15",
@@ -63,10 +73,10 @@
         }
       ],
       "appPermissions": {
+        "entitlements": [],
         "privacy": {
           "NSLocalNetworkUsageDescription": "闪传需要查找同一局域网的设备，进行配对、加密传输和双向测速。"
-        },
-        "entitlements": []
+        }
       },
       "subtitle": "局域网文件互传 · Gitee 国内下载"
     }

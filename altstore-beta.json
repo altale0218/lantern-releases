@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.41",
+          "buildVersion": "74",
+          "date": "2026-12-15",
+          "localizedDescription": "闪传 Lantern 0.7.41 测试版\n\n- 点选附近设备可邀请对方在前台显示匹配码。双方仍需核对验证码并确认，旧版可手动显示匹配码。\n- 双方配对成功后各自显示独立完成页。尚无已配对设备时，发送文件先进入配对。\n- iPhone 和 iPad 新增独立接收文件页。可以搜索、打开、另存或删除文件，清除传输记录后仍能找到已保存的文件。\n- Android 传输首页增加接收文件入口。iOS 与 Android 的暂停、取消、重试和详情操作集中到任务卡内。\n- Android versionCode 74，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.41/Lantern-iOS.ipa",
+          "size": 17949437,
+          "minOSVersion": "17.0",
+          "sha256": "a4b2186e4d6bba254f265e28bb0b27fbd30cb62f4e290fe396bd0df6e91951f9"
+        },
+        {
           "version": "0.7.40",
           "buildVersion": "73",
           "date": "2026-12-15",
@@ -60,23 +70,13 @@
           "size": 17354473,
           "minOSVersion": "17.0",
           "sha256": "2d3e1db7a9f9b54e93d3319d96b4785ae2ca927d479bf0a7e4f116cf8260c8a3"
-        },
-        {
-          "version": "0.7.35",
-          "buildVersion": "68",
-          "date": "2026-12-15",
-          "localizedDescription": "闪传 Lantern 0.7.35 测试版\n\n- iPhone 和 iPad 支持通过 AltStore Classic 订阅测试版和检查更新，接收文件可用快速查看预览并另存到“文件”。\n- iPad 宽屏聊天增加会话侧栏，窄窗口自动收起。改进跨端设备发现、文件打开和更新后接收记录的路径恢复。\n- 优化 Android 与 Windows 的发送卡片、聊天排版和切页动效，连接建立期间暂停 Windows 安装操作。\n- Android versionCode 68，Windows 手动确认安装。\n\niPhone 和 iPad 需要 iOS / iPadOS 17 或更新版本。使用 AltStore Classic 打开 Lantern-iOS.ipa，或在来源页添加[闪传测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)。请允许本地网络访问，并在传输期间保持应用位于前台。",
-          "downloadURL": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.35/Lantern-iOS.ipa",
-          "size": 17315889,
-          "minOSVersion": "17.0",
-          "sha256": "fad349eead246323d6ba24ab688bcc28a0a1dc0b8bc63717411355732c6544c1"
         }
       ],
       "appPermissions": {
+        "entitlements": [],
         "privacy": {
           "NSLocalNetworkUsageDescription": "闪传需要查找同一局域网的设备，进行配对、加密传输和双向测速。"
-        },
-        "entitlements": []
+        }
       }
     }
   ],
