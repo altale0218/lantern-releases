@@ -712,10 +712,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             {
                 lock(taskGate)
                 {
-                if(tasks.ContainsKey(offer.Id))throw new InvalidDataException("任务编号已存在，请新建发送任务");
-                task = new() { Id = offer.Id, PeerId = connection.Peer.Id, Peer = connection.Peer.Name, Direction = "receive", Name = offer.Files.Length == 1 ? offer.Files[0].Name : $"收到文件 · {offer.Files.Length} 个文件", State = "waiting", Total = offer.Total, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") };
-                task.ConversationKey=ConversationKey(authenticatedTrust);
-                SetManifest(task, offer); StoreTask(task); sessionTasks[task.Id] = 0; controls[task.Id] = (control, cancel);
+                    if(tasks.ContainsKey(offer.Id))throw new InvalidDataException("任务编号已存在，请新建发送任务");
+                    task = new() { Id = offer.Id, PeerId = connection.Peer.Id, Peer = connection.Peer.Name, Direction = "receive", Name = offer.Files.Length == 1 ? offer.Files[0].Name : $"收到文件 · {offer.Files.Length} 个文件", State = "waiting", Total = offer.Total, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") };
+                    task.ConversationKey=ConversationKey(authenticatedTrust);
+                    SetManifest(task, offer); StoreTask(task); sessionTasks[task.Id] = 0; controls[task.Id] = (control, cancel);
                 }
             },async (staging,token)=>
             {

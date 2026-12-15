@@ -192,7 +192,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         await probeSlots.WaitAsync(ct);try
         {
             var before=health.GetValueOrDefault(id);
-            if(before is {Online:true,Failures:0}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromSeconds(2))return;
+            if(before is {Online:true,Failures:0}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromMilliseconds(1500))return;
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(2));
             try
             {
@@ -207,6 +207,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
                 var failed=new Health(before is {Online:true,Failures:0},DateTimeOffset.UtcNow,(before?.Failures??0)+1);
                 // A slow probe may finish after a transfer authenticated the same device.
                 if(!(before is null?health.TryAdd(id,failed):health.TryUpdate(id,failed,before)))return;
+                if(failed is {Online:true,Failures:1})WakeProbes();
                 if(!failed.Online&&Nearby.TryGetValue(id,out var nearby)&&nearby.SeenAt<=failed.CheckedAt)
                     Nearby.TryRemove(new KeyValuePair<string,NearbyDevice>(id,nearby));
                 if(failed.Failures==2)PeerUnavailable?.Invoke(id);
@@ -231,7 +232,10 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch(Exception ex) when(ex is not OutOfMemoryException){Error?.Invoke("设备状态检查暂不可用，将自动重试");System.Diagnostics.Trace.TraceWarning("Presence retry: {0}",ex.Message);}
-            await probePulse.WaitAsync(TimeSpan.FromSeconds(2),ct);
+            // A failed probe already spent up to two seconds waiting for a reply.
+            // Confirm once promptly rather than adding another full idle interval.
+            if(await probePulse.WaitAsync(TimeSpan.FromSeconds(2),ct))
+                await Task.Delay(180,ct);
         }}catch(OperationCanceledException){}
     }
     public async ValueTask DisposeAsync()

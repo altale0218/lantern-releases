@@ -34,11 +34,11 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
         {
             if(advertised==null)
             {
-            advertised = new NSNetService(LocalServiceIdentity.Domain, Type, LocalServiceIdentity.InstanceName(controller.LocalIdentity), controller.ListeningPort);
-            advertised.PublishFailure += (sender, _) => { if (sender == advertised) Retry(); };
-            using var txt = NSData.FromArray(LocalServiceIdentity.ModelRecord(controller.DiscoveryModel));
-            advertised.SetTxtRecordData(txt);
-            advertised.Publish(NSNetServiceOptions.NoAutoRename);
+                advertised = new NSNetService(LocalServiceIdentity.Domain, Type, LocalServiceIdentity.InstanceName(controller.LocalIdentity), controller.ListeningPort);
+                advertised.PublishFailure += (sender, _) => { if (sender == advertised) Retry(); };
+                using var txt = NSData.FromArray(LocalServiceIdentity.ModelRecord(controller.DiscoveryModel));
+                advertised.SetTxtRecordData(txt);
+                advertised.Publish(NSNetServiceOptions.NoAutoRename);
             }
             browser = new NSNetServiceBrowser();
             browser.FoundService += (sender, found) => { if (sender == browser) Resolve(found.Service); };

@@ -368,8 +368,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/AppController.cs",
-      "bytes": 53654,
-      "sha256": "c91fb8c055f7d7d78c19b3eb0e9b9a39e35f0a4f596641dac845793c9c34b606"
+      "bytes": 53670,
+      "sha256": "40526079550a065b03fccff8546127c1e9c8738189fde0278dfce23dfa30dfb0"
     },
     {
       "path": "src/Lantern.AppLogic/Chat.cs",
@@ -448,8 +448,8 @@
     },
     {
       "path": "src/Lantern.Core/LanService.cs",
-      "bytes": 15502,
-      "sha256": "d9d3be8bd9cae596c27a41f1b6199985527b930d5a6c16c651ed1bb97bafb904"
+      "bytes": 15790,
+      "sha256": "b456936fc6834689f3b43fd239afee2fd9497b8c9f6818eda509e3dda1c95c1e"
     },
     {
       "path": "src/Lantern.Core/Lantern.Core.csproj",
@@ -518,8 +518,8 @@
     },
     {
       "path": "src/Lantern.iOS/BonjourDiscovery.cs",
-      "bytes": 5536,
-      "sha256": "146a504f6930ad3eab44ce374ae4a45cfddfcf25a9ddafe2897446112e4b86a7"
+      "bytes": 5556,
+      "sha256": "91602df7e95e9a34a892bc7334c3b47ab8e5c1d460bb68b0bf23ccea6c3f1b37"
     },
     {
       "path": "src/Lantern.iOS/Conversations.cs",
