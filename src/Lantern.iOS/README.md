@@ -23,6 +23,8 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 
 ## 连接和文件
 
+更新中心默认从 AltStore Classic 测试源获取版本和更新日志。只有展开「备用方式」并点击下载后，闪传才会下载 IPA，核对文件大小及 SHA-256，保存到「文件」App 中的「我的 iPhone/iPad / 闪传 Lantern / Updates」。随后可在 AltStore 中选择该文件重新签名安装。
+
 - 双方打开闪传并接入同一局域网。首次点「刷新设备」或「配对新设备」时，请允许系统的本地网络访问。iPhone、iPad 和 0.7.5 起的 Windows、Android 客户端可以通过同一项 Bonjour 服务交换发现地址。列表仍为空时，可以查看目标设备的局域网 IPv4 地址和端口，手动输入匹配码并在双方确认。
 - 发现记录只提供连接地址。未配对的条目显示平台和设备短编号，配对完成后显示已认证设备的名称。已记住的设备地址发生变化时，可使用「我的设备」中的手动连接，连接仍需通过已保存密钥验证。
 - 接收文件在完成解密和完整性校验后保存到「文件」App 中的「我的 iPhone/iPad / 闪传 Lantern / Received」。聊天记录与设置位于私有容器，身份与密钥保存在本机钥匙串。接收过程中请保持 App 在前台。

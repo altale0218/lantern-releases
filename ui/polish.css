@@ -777,6 +777,11 @@
 :root[data-accent][data-theme] :is(.nav-btn.active,.mobile-nav button.active,.text-btn:not(.danger),.send-emblem,.update-status-icon,.drop-icon,.guide-icon){color:var(--accent)}
 :root[data-accent][data-theme] .progress-fill:not(.complete){background:var(--accent)}
 :root[data-accent][data-theme] .device-row.selected{border-color:var(--accent);background:var(--accent-soft)}
+:root[data-accent][data-theme] :is(.selected .device-select,.update-logo,.first-welcome-mark){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+:root[data-accent][data-theme] :is(.device-avatar.android,.drop-area.dragover,.nav-btn.active .count){background:var(--accent-soft);color:var(--accent)}
+:root[data-accent][data-theme] .release-send-card .drop-area .picker-note{color:var(--muted)}
+:root[data-accent][data-theme] .drop-area.dragover{border-color:var(--accent)}
+:root[data-accent][data-theme] .live-radar{box-shadow:0 0 0 4px var(--accent-soft)}
 .accent-picker{margin:12px 0 4px;min-width:0;border:0;padding:0}
 .accent-picker legend{font-weight:600;font-size:calc(14px * var(--font-scale,1));padding:0;margin-bottom:4px}
 .accent-picker>div{display:flex;flex-wrap:wrap;gap:4px}
@@ -789,6 +794,11 @@
 .accent-picker button[aria-pressed="true"]::before{outline:2px solid var(--swatch);outline-offset:3px}
 .accent-picker button svg{position:relative;width:17px;height:17px;stroke-width:3}
 .accent-picker button[aria-pressed="false"] svg{visibility:hidden}
+.ipa-backup{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
+.ipa-backup summary{cursor:pointer;color:var(--muted);padding:12px 0;font-size:calc(14px * var(--font-scale,1))}
+.ipa-backup .btn{margin-top:10px}
+.update-console progress{width:100%;accent-color:var(--accent)}
+.update-status{overflow-wrap:anywhere}
 @media(hover:hover) and (pointer:fine){
  :root[data-platform="Windows"][data-accent][data-theme] .btn.primary:enabled:hover{
   background:color-mix(in srgb,var(--accent) 87%,var(--text))

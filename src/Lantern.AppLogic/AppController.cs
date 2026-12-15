@@ -20,6 +20,7 @@ public interface IPlatformHost
     LanConnectionStatus ConnectionStatus => LanConnectionStatus.Unknown;
     Task OpenNetworkSettingsAsync()=>Task.CompletedTask;
     Task OpenAltStoreAsync(string? version)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
+    string SaveApplePackage(string verifiedFile, string version)=>throw new IOException("无法保存 IPA");
     string RestoreReceivedFolder(string folder)=>folder;
     Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException("此设备不支持系统文件导出"));
     string TransferInbox => Path.Combine(DataDirectory,"Inbox");
@@ -337,6 +338,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     await host.OpenAltStoreAsync(appleRelease.Version);
                     break;
                 case "ota-download": return StartUpdateDownload();
+                case "apple-save-ipa":
+                    if(!IsApple || !command.TryGetProperty("confirmed",out var save) || save.ValueKind!=JsonValueKind.True)
+                        throw new IOException("请手动选择下载 IPA");
+                    return StartUpdateDownload(Text("version"));
                 case "ota-install": return await InstallUpdateAsync();
                 case "ota-install-permission":
                     await host.OpenUpdatePermissionAsync();

@@ -9,7 +9,7 @@ public static class AppRelease
     public const string Version="0.7.36";
     public const int AndroidCode=69;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.36\n• iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n• 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n• 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。";
+    public const string Notes="0.7.36\n• iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n• 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n• 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n• Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
@@ -57,9 +57,16 @@ public sealed partial class AppController
 
     private async Task InitializeOtaAsync()
     {
-        if(!SupportsServerUpdates||!Directory.Exists(UpdateRoot))return;
+        if(!(SupportsServerUpdates||IsApple)||!Directory.Exists(UpdateRoot))return;
         try
         {
+            if(IsApple)
+            {
+                foreach(string file in Directory.EnumerateFiles(UpdateRoot,"server-*.ipa*"))
+                    if(file.EndsWith(".ipa.partial",StringComparison.Ordinal)||file.EndsWith(".ipa",StringComparison.Ordinal))
+                        DeletePartial(file);
+                return;
+            }
             // Legacy local-PC packages are not part of the server feed.
             if(host.Platform=="Android")
             {
@@ -155,10 +162,12 @@ public sealed partial class AppController
         finally{otaGate.Release();}
     }
 
-    private object StartUpdateDownload()
+    private object StartUpdateDownload(string? appleVersion=null)
     {
-        if(!SupportsServerUpdates||!otaGate.Wait(0))throw new IOException("更新操作正在进行");
-        if(ota is not {Phase:"available",Release:{} release})
+        if(!SupportsServerUpdates && !(IsApple && appleVersion is not null))throw new IOException("请通过 AltStore 更新");
+        if(!otaGate.Wait(0))throw new IOException("更新操作正在进行");
+        if(ota.Release is not {} release || !(ota.Phase=="available" || IsApple && ota.Phase=="current") ||
+            IsApple && (release.Version!=appleVersion || release.Platform!=host.Platform || release.Source!="altstore"))
         {
             otaGate.Release();
             throw new IOException("请先检查可用更新");
@@ -203,6 +212,13 @@ public sealed partial class AppController
             try
             {
                 File.Move(package,verified);
+                if(IsApple)
+                {
+                    token.ThrowIfCancellationRequested();
+                    string location=host.SaveApplePackage(verified,release.Version);
+                    ota=selected with{Message="IPA 已校验，已存入 "+location,Completed=release.Size,Speed=0};
+                    return;
+                }
                 if(host.Platform=="Android")await host.ValidateUpdateAsync(verified,release);
                 await File.WriteAllTextAsync(marker,JsonSerializer.Serialize(release,Json),token);
                 token.ThrowIfCancellationRequested();

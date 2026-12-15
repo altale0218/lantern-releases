@@ -58,6 +58,18 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         presenter().PresentViewController(alert, true, null);
     }
 
+    public string SaveApplePackage(string verifiedFile, string version)
+    {
+        string folder = Path.Combine(Documents, "Updates");
+        Directory.CreateDirectory(folder);
+        if (IsLink(folder)) throw new IOException("更新目录不可用");
+        string name = "Lantern-" + version + ".ipa";
+        string destination = Path.Combine(folder, name);
+        if (File.Exists(destination) && IsLink(destination)) throw new IOException("更新文件位置不可用");
+        File.Move(verifiedFile, destination, overwrite: true);
+        return $"“文件” → 我的{DeviceName} → 闪传 Lantern → Updates → {name}";
+    }
+
     private static string Folder(NSSearchPathDirectory location) => NSFileManager.DefaultManager
         .GetUrls(location, NSSearchPathDomain.User)[0].Path ?? throw new IOException("无法打开本机目录");
 

@@ -619,14 +619,22 @@ function updateReleaseLog(notes){
 function appleUpdateSettings(){
  const update=state.ota||{},checking=update.phase==='checking';
  const release=update.phase==='available'?update.release:null;
+ const downloading=['downloading','verifying'].includes(update.phase);
+ const file=update.release;
+ const backup=file?'<details class="ipa-backup" data-motion-disclosure data-render-key="manual-ipa"><summary>备用方式 · 手动下载 IPA</summary>'+
+  '<p class="update-help">存储到“文件” → 闪传 Lantern → Updates。同版本再次下载会覆盖同名安装包。请在 AltStore 中选择文件并重签。</p>'+
+  '<button class="btn secondary" data-save-ipa="'+esc(file.version)+'">下载 IPA · '+bytes(file.size)+'</button></details>':'';
+ const progress=downloading&&file?'<div class="update-telemetry"><progress max="'+file.size+'" value="'+(update.completed||0)+'" aria-label="IPA 下载进度"></progress>'+
+  '<p>'+bytes(update.completed||0)+' / '+bytes(file.size)+'</p><button class="btn secondary" data-action="ota-cancel">取消下载</button></div>':'';
  return '<section class="settings-group update-console" data-render-key="altstore"><h2>'+icon('download')+' AltStore Classic</h2>'+
   '<p class="update-release-meta">测试版 · iPhone 和 iPad</p>'+
   (release?'<h3>Lantern '+esc(release.version)+' · '+bytes(release.size)+'</h3>'+updateReleaseLog(release.notes):'')+
   '<p class="update-status" role="status">'+esc(update.message||'添加闪传测试源，后续版本可在 AltStore 中更新。')+'</p>'+
-  '<div class="update-actions">'+(release?'<button class="btn primary" data-action="altstore-install">通过 AltStore 更新</button>':'')+
-  '<button class="btn secondary" data-action="ota-check" '+(checking?'disabled':'')+'>'+icon('refresh')+(checking?'正在检查…':'检查更新')+'</button>'+
+  progress+'<div class="update-actions">'+(release?'<button class="btn primary" data-action="altstore-install">通过 AltStore 更新</button>':'')+
+  '<button class="btn secondary" data-action="ota-check" '+(checking||downloading?'disabled':'')+'>'+icon('refresh')+(checking?'正在检查…':'检查更新')+'</button>'+
   '<button class="btn '+(release?'ghost':'primary')+'" data-action="altstore-source">添加测试源</button></div>'+
-  '<p class="update-help">使用原 Apple 账户在 AltStore Classic 中重签并安装。请保持 AltServer 可连接。</p></section>';
+  '<p class="update-help">使用原 Apple 账户在 AltStore Classic 中重签并安装。请保持 AltServer 可连接。</p>'+
+  (downloading?'':backup)+'</section>';
 }
 function updateSettings(){
  if(applePlatform(state.self.platform))return appleUpdateSettings();
@@ -1081,6 +1089,11 @@ if(b.dataset.action==='chat-latest'){
  render();
  scrollChat();
  if(inputRoot.dataset.inputModality==='keyboard')document.getElementById('chat-log')?.focus({preventScroll:true});
+ return;
+}
+if(b.dataset.saveIpa){
+ if(state.mode==='native')await command('apple-save-ipa',{version:b.dataset.saveIpa,confirmed:true});
+ else toast('请在 iPhone 或 iPad 上下载');
  return;
 }
 if(b.dataset.action==='altstore-source'||b.dataset.action==='altstore-install'){

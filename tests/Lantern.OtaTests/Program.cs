@@ -41,6 +41,18 @@ foreach(string platform in new[]{"iOS","iPadOS"})
     await WaitPhase(apple,"available");
     Assert(Ok(await Cmd(apple,new{type="altstore-install"}))&&appleHost.AltStoreVersion!=null,"Manual AltStore handoff");
     Assert(!Ok(await Cmd(apple,download)),"Apple package is handled exclusively by AltStore");
+    Assert(!appleFeed.Requests.Any(path=>path.EndsWith(".ipa")),"Checking and opening AltStore fetch metadata only");
+    Assert(!Ok(await Cmd(apple,new{type="apple-save-ipa",version=appleHost.AltStoreVersion})),"Manual IPA export requires explicit selection");
+    Assert(!Ok(await Cmd(apple,new{type="apple-save-ipa",version="0.1.0",confirmed=true})),"Stale version is rejected");
+    var backup=new{type="apple-save-ipa",version=appleHost.AltStoreVersion,confirmed=true};
+    appleFeed.BadPayload=true;
+    Assert(Ok(await Cmd(apple,backup)),"Manual download requested");
+    await WaitPhase(apple,"available");
+    Assert(appleHost.SavedIpa is null,"Invalid file never reaches Files");
+    appleFeed.BadPayload=false;
+    Assert(Ok(await Cmd(apple,backup)),"Retry manual export");
+    await WaitPhase(apple,"available");
+    Assert(appleHost.SavedIpa is [1,3,3,7],"Only the verified IPA reaches Files");
     appleFeed.ExternalRedirect=true;
     Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-install"})),"Untrusted IPA links block installation");
 }
@@ -230,6 +242,8 @@ sealed class Host(string platform,string directory):IPlatformHost
     public bool CanInstallUpdates {get;set;}=true;
     public bool RejectSignature {get;set;}
     public string? AltStoreVersion;
+    public byte[]? SavedIpa;
+    public string SaveApplePackage(string path,string version){SavedIpa=File.ReadAllBytes(path);return "Updates";}
     public Task OpenAltStoreAsync(string? version){AltStoreVersion=version;return Task.CompletedTask;}
     public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}

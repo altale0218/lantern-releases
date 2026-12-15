@@ -196,7 +196,8 @@ internal sealed class LanternTabs : UITabBarController
         constraints = [web.LeadingAnchor.ConstraintEqualTo(view.LeadingAnchor), web.TrailingAnchor.ConstraintEqualTo(view.TrailingAnchor),
             web.TopAnchor.ConstraintEqualTo(view.TopAnchor), web.BottomAnchor.ConstraintEqualTo(view.BottomAnchor)];
         NSLayoutConstraint.ActivateConstraints(constraints);
-        page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Top | NSDirectionalRectEdge.Bottom);
+        page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Top);
+        page.SetContentScrollView(web.ScrollView, NSDirectionalRectEdge.Bottom);
         lastNavigation = lastInsets = null;
         UpdateInsets(view);
     }
