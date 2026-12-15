@@ -26,22 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ebfaf0d2ba7145a291496d76374c84bfe36b8eb6
+          ref: b938685fabd40bf7da2f593b31c5962dbf77cc05
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          path: android-delta
-          persist-credentials: false
-          sparse-checkout: |
-            src/Lantern.Android/ConversationViews.cs
-            src/Lantern.Android/ProgressLayout.cs
-            src/Lantern.Android/TransferViews.cs
-          sparse-checkout-cone-mode: false
-      - name: Include final Android batch selection changes
-        run: |
-          for name in ConversationViews.cs ProgressLayout.cs TransferViews.cs; do
-            cp "android-delta/src/Lantern.Android/$name" "src/Lantern.Android/$name"
-          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -155,7 +141,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 73 0.7.40
+          startup 74 0.7.41
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -201,6 +187,12 @@ jobs:
           time.sleep(4)
           find('传输中心')
           screen('home')
+          find('接收文件')
+          tap(find('选择文件'))
+          find('重新生成匹配码')
+          tap(find('关闭'))
+          find('传输中心')
+          print('PASS no trusted peer: pairing before file selection',flush=True)
           assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
           tap(find('进度'))
           find('当前速度')
