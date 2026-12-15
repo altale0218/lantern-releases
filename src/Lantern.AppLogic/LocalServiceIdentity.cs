@@ -22,8 +22,11 @@ public static class LocalServiceIdentity
 
     public static DeviceIdentity WithModel(DeviceIdentity candidate, string? model)
     {
-        string? label = CleanModel(model);
-        return label is null ? candidate : candidate with { Name = label + " · " + candidate.Id[^4..].ToUpperInvariant() };
+        string label = CleanModel(model) ?? candidate.Platform switch
+        {
+            "iOS" => "iPhone", "iPadOS" => "iPad", "Android" => "Android", "Windows" => "Windows", _ => "设备"
+        };
+        return candidate with { Name = label + " · " + candidate.Id[^4..].ToUpperInvariant() };
     }
 
     public static byte[] ModelRecord(string? model)
@@ -61,15 +64,15 @@ public static class LocalServiceIdentity
         if (separator is < 0 or > 7 || name.Length - separator != 33 ||
             !Guid.TryParseExact(name.AsSpan(separator + 1), "N", out var id) || id == Guid.Empty) return null;
         string normalized = id.ToString("N");
-        var (platform, device) = name[..separator].ToLowerInvariant() switch
+        string? platform = name[..separator].ToLowerInvariant() switch
         {
-            "iphone" => ("iOS", "iPhone"),
-            "ipad" => ("iPadOS", "iPad"),
-            "android" => ("Android", "Android"),
-            "windows" => ("Windows", "Windows"),
-            _ => (null, null)
+            "iphone" => "iOS",
+            "ipad" => "iPadOS",
+            "android" => "Android",
+            "windows" => "Windows",
+            _ => null
         };
-        return platform is null ? null : new(normalized, device + " · " + normalized[^4..].ToUpperInvariant(), platform);
+        return platform is null ? null : WithModel(new(normalized, "", platform), null);
     }
 
     public static bool IsEndpoint(IPAddress address, int port) => port is >= 1024 and <= 65535 &&

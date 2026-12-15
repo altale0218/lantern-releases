@@ -185,8 +185,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         }
         await InitializeChatHistoryAsync();
         DiscoveryModel = LocalServiceIdentity.CleanModel(host.DeviceModel);
-        var candidate = LocalServiceIdentity.Parse(LocalServiceIdentity.InstanceName(me))!;
-        service = new LanService(me, trust, host.NetworkInterfaces) { DiscoveryLabel=LocalServiceIdentity.WithModel(candidate,DiscoveryModel).Name,
+        service = new LanService(me, trust, host.NetworkInterfaces) { DiscoveryLabel=LocalServiceIdentity.WithModel(me,DiscoveryModel).Name,
             UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
         service.Paired += _=>{pairCode=null;notice="双方已确认配对，设备密钥已安全保存";};
         service.Error += message => notice = message;

@@ -164,7 +164,7 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
                 if (!entries.TryGetValue(name, out var current) || current != entry || entry.Resolve is not { } active || active != pending) return;
                 active.Close();
                 entry.Resolve = null;
-                entry.Identity = LocalServiceIdentity.WithModel(entry.Identity, model);
+                if (model is not null) entry.Identity = LocalServiceIdentity.WithModel(entry.Identity, model);
                 if (address is null) return;
                 entry.Address = address;
                 entry.Port = port;

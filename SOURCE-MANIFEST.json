@@ -313,8 +313,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/AppController.cs",
-      "bytes": 50318,
-      "sha256": "c99ec1d45c1c080c13e2edfc34a12a691719dcb19c95184394548cd0d5a79425"
+      "bytes": 50219,
+      "sha256": "f282a243551de701b99a15240232ef297c629e26cbc7841ea472fe4cb3e5ecd3"
     },
     {
       "path": "src/Lantern.AppLogic/Chat.cs",
@@ -333,8 +333,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/LocalServiceIdentity.cs",
-      "bytes": 3052,
-      "sha256": "9c73042b99e3b133ef473f8de91404afec2670dd68ff41ad3ba1f0e92677760d"
+      "bytes": 3089,
+      "sha256": "6b3179d678bfb718aac6823108ac4f3a66b301817844d45a9fda19a4e456ddd1"
     },
     {
       "path": "src/Lantern.AppLogic/MultiSend.cs",
@@ -538,8 +538,8 @@
     },
     {
       "path": "src/Lantern.Windows/WindowsServiceDiscovery.cs",
-      "bytes": 13809,
-      "sha256": "23c014dff3880b60ab0d255e45d679a27ab0193948a40811ec2f386db6a9f391"
+      "bytes": 13832,
+      "sha256": "0f91a44d519f44ebaf435a263fc40aa82d477b096c137fb6a4190f92b461a82e"
     },
     {
       "path": "src/Lantern.Windows/WindowsTransferNotifications.cs",
