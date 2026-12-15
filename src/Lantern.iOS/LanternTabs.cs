@@ -176,11 +176,14 @@ internal sealed class LanternTabs : UITabBarController
         var panel = new UINavigationController(info)
         {
             ModalPresentationStyle = UIModalPresentationStyle.FormSheet,
-            PreferredContentSize = new CGSize(480, 450),
+            PreferredContentSize = new CGSize(480, 460),
             OverrideUserInterfaceStyle = OverrideUserInterfaceStyle
         };
         panel.View!.TintColor = View!.TintColor;
-        if (panel.SheetPresentationController is { } sheet)
+        // An iPad form sheet already has its own height. Applying the phone's
+        // medium detent halves the form, leaving the last two rows out of view.
+        if (TraitCollection.HorizontalSizeClass == UIUserInterfaceSizeClass.Compact &&
+            panel.SheetPresentationController is { } sheet)
         {
             sheet.Detents = [UISheetPresentationControllerDetent.CreateMediumDetent(),
                 UISheetPresentationControllerDetent.CreateLargeDetent()];

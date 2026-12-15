@@ -84,7 +84,9 @@ jobs:
                                   info.TableView.NumberOfRowsInSection(0) == 4 && info.NavigationItem.RightBarButtonItem != null &&
                                   panel.View!.Window != null && !showingWebModal)
                                   ObserveSmoke("Native device sheet presented");
-                              await Task.Delay(4000);
+                              for (int attempt = 0; attempt < 120 &&
+                                  !File.Exists(Path.Combine(Path.GetTempPath(), "lantern-sheet-captured")); attempt++)
+                                  await Task.Delay(250);
                               await DismissViewControllerAsync(true);
                               if (PresentedViewController == null) ObserveSmoke("Native device sheet dismissed");
                               await web.EvaluateJavaScriptAsync("window.lantern.openTab('settings');true");
@@ -202,6 +204,7 @@ jobs:
           xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY.png"
           wait_for_phase 'Native device sheet presented'
           xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-info.png"
+          touch "$data/tmp/lantern-sheet-captured"
           wait_for_phase 'Native device sheet dismissed'
           wait_for_phase 'Four UIKit switches mounted'
           xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-settings.png"

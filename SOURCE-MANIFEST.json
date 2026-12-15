@@ -33,8 +33,8 @@
     },
     {
       "path": ".github/workflows/apple-native.yml",
-      "bytes": 16560,
-      "sha256": "f62cb2e13a15c27229cc01fe934f35881df3026278b6c523f857c2fb5be608ce"
+      "bytes": 16802,
+      "sha256": "ad7328e2a0fa0a663051b021ec9408f66ed0edd677f1067117ddae148e3dfc86"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -498,8 +498,8 @@
     },
     {
       "path": "src/Lantern.iOS/LanternTabs.cs",
-      "bytes": 22368,
-      "sha256": "bff052a7f55fa1adde4800f4d1784376f39e161ea0526e31e129b87615bfd859"
+      "bytes": 22615,
+      "sha256": "da4d8f2e3c902af92f967eb214d38565cb1c8a4b31fc23cc1cb00615f2e8c5fd"
     },
     {
       "path": "src/Lantern.iOS/PrivacyInfo.xcprivacy",
