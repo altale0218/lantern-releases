@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 7cf864dc6d7d639ccf86dbe7c3ae56bb85971b8e
+          ref: ebfaf0d2ba7145a291496d76374c84bfe36b8eb6
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -197,6 +197,12 @@ jobs:
           tap(find('全部'))
           tap(find('全部展开'))
           screen('expanded')
+          if os.environ['SDK']=='35':
+              call('shell','input','swipe','511','1690','511','440','450')
+              time.sleep(1)
+              screen('details')
+              call('shell','input','swipe','511','470','511','1850','270')
+              time.sleep(1.5)
           tap(find('全部合并'))
           tap(find('批量管理'))
           screen('bulk')
@@ -239,6 +245,21 @@ jobs:
           screen('toggled')
           print('PASS Android native panel, settings, toggle state change')
           tap(switch())
+          if os.environ['SDK']=='35':
+              def swipe():
+                  call('shell','input','swipe','511','1690','511','420','480')
+                  time.sleep(1)
+              for attempt in range(5):
+                  if any(n.get('text')=='使用引导' for n in tree()):break
+                  swipe()
+              tap(find('使用引导'))
+              position=find('完成').get('bounds')
+              screen('guide')
+              swipe()
+              assert position==find('完成').get('bounds')
+              tap(find('完成'))
+              find('设置')
+              print('PASS fixed Android guide action',flush=True)
           tab_bounds=[]
           for name in ['传输','聊天','进度','设置','传输']:
               n=find(name)
