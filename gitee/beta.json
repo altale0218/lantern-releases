@@ -6,6 +6,12 @@
     "body": "闪传 Lantern 0.7.36 测试版\n\n- iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n- 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n- 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n- Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。\n- 统一三端卡片圆角与留白，重排首次连接引导、优化进度页与动效，取消 Windows 侧栏选中项左侧描边。\n- iPhone 和 iPad 启动时自动发现附近设备，iPad 配对支持双栏与键盘避让。新版在局域网内展示硬件型号和设备短编号。\n- Android versionCode 69，Windows 手动确认安装。\n\niPhone 和 iPad 使用 [AltStore Classic 测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json) 更新。备用方式需要手动选择下载，校验通过后可在“文件”中的闪传 Lantern / Updates 找到 IPA，在 AltStore 中重签安装。",
     "assets": [
       {
+        "name": "Lantern-Android.apk",
+        "size": 47107699,
+        "digest": "sha256:175b9fc6ff55f8aa9b4ec509ca70131c65f475c0d05e18f3c00e86c6e4574515",
+        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.36/Lantern-Android.apk"
+      },
+      {
         "name": "Lantern-Windows.zip",
         "size": 3432344,
         "digest": "sha256:4dc438c24394cfb5ed7a13c9f9a3f2f041a216aca435e8853d00925041b8f949",
