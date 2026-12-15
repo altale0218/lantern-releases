@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 1719b50320a73ade3db2c48bc12f69c726dfe431
+          ref: d36228b8f840a026b5905d8ab03fdee1cf838c6b
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -25,6 +25,9 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          # Substitute only the displayed test digits in the disposable emulator.
+          sed -i 's/Text=code\[i\].ToString()/Text="18370529"[i].ToString()/' src/Lantern.Android/NativePanels.cs
+          grep -Fq 'Text="18370529"[i]' src/Lantern.Android/NativePanels.cs
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
       - name: Check startup, device panel and switch
         shell: bash
@@ -120,7 +123,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 70 0.7.37
+          startup 71 0.7.38
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
           def call(*args):
@@ -156,6 +159,24 @@ jobs:
           done=find('完成')
           screen('info')
           tap(done)
+          tap(find('配对新设备'))
+          find('重新生成匹配码')
+          assert any(n.get('content-desc','').startswith('本机匹配码 ') for n in tree())
+          screen('pair')
+          tap(find('输入对方匹配码'))
+          assert len([n for n in tree() if n.get('class')=='android.widget.EditText']) == 3
+          screen('entry')
+          tap(find('关闭'))
+          tap(find('更新中心'))
+          find('备用方式')
+          screen('updates')
+          source=next(n for n in tree() if '手动切换更新源' in n.get('text',''))
+          tap(source)
+          tap(find('国内 · Gitee'))
+          tap(find('取消'))
+          assert any('自动选择' in n.get('text','') for n in tree())
+          tap(find('关闭'))
+          print('PASS native Android pairing display, three entry fields and update source cancellation')
           tap(find('设置'))
           screen('settings')
           def switch():
