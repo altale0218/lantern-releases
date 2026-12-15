@@ -74,6 +74,11 @@ foreach (string platform in new[] {"Windows","Android","iOS","iPadOS"})
 }
 Assert(LocalServiceIdentity.Parse("iphone-"+aid+" ") is null && LocalServiceIdentity.Parse("unknown-"+aid) is null &&
     LocalServiceIdentity.Parse("ipad-00000000000000000000000000000000") is null,"invalid Bonjour labels are ignored");
+var tabletModel = "iPad Pro 13 (M4)";
+var tabletRecord = LocalServiceIdentity.ModelRecord(tabletModel);
+Assert(LocalServiceIdentity.ReadModel(tabletRecord)==tabletModel && LocalServiceIdentity.ReadModel([0]) is null &&
+    LocalServiceIdentity.ReadModel(tabletRecord.AsSpan(0,tabletRecord.Length-1)) is null &&
+    LocalServiceIdentity.CleanModel("device\nverified") is null, "Model TXT round trip, legacy and malformed records");
 Assert(LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Parse("192.168.4.20"),53319)&&
     !LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Loopback,53319)&&
     !LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Parse("192.168.4.20"),80)&&

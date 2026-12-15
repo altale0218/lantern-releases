@@ -10,7 +10,6 @@ internal sealed class LanternTabs : UITabBarController
 {
     private static readonly string[] Routes = ["transfer", "progress", "history", "settings"];
     private const string Handler = "lantern";
-    private const string DiscoveryPreference = "lantern.discovery.requested";
     private readonly AppleHost host;
     private readonly AppController controller;
     private readonly BonjourDiscovery discovery;
@@ -27,7 +26,7 @@ internal sealed class LanternTabs : UITabBarController
     private UIView? webParent;
     private string? lastState;
     private string? contentSizeCategory;
-    private bool loaded, ready, polling, suspended, closing, discoveryRequested;
+    private bool loaded, ready, polling, suspended, closing;
     private bool showingWebModal;
     private string? lastInsets;
     private string? lastNavigation;
@@ -35,7 +34,6 @@ internal sealed class LanternTabs : UITabBarController
 
     public LanternTabs()
     {
-        discoveryRequested = NSUserDefaults.StandardUserDefaults.BoolForKey(DiscoveryPreference);
         host = new AppleHost(Presenter);
         controller = new AppController(host);
         discovery = new BonjourDiscovery(controller);
@@ -65,7 +63,7 @@ internal sealed class LanternTabs : UITabBarController
             CreateTab("聊天", "bubble.left.and.bubble.right", 2), CreateTab("设置", "gearshape", 3)];
         if (OperatingSystem.IsIOSVersionAtLeast(18) && host.Platform == "iPadOS")
         {
-            Mode = UITabBarControllerMode.TabSidebar;
+            Mode = UITabBarControllerMode.TabBar;
             SetTabs(tabs.Select((view, index) => new UITab(view.TabBarItem.Title!, view.TabBarItem.Image!, Routes[index], _ => view)).ToArray(), false);
             nativeSelection = new TabSelection(this);
             Delegate = nativeSelection;
@@ -85,13 +83,20 @@ internal sealed class LanternTabs : UITabBarController
         if (loaded) return;
         loaded = true;
         UpdateSystemAppearance();
-        initializing = Task.Run(() =>
+        initializing = InitializeServicesAsync();
+        using var resourceDirectory = NSUrl.FromFilename(Path.GetDirectoryName(appUrl.Path!)!);
+        web.LoadFileUrl(appUrl, resourceDirectory);
+    }
+
+    private async Task InitializeServicesAsync()
+    {
+        await Task.Run(() =>
         {
             host.PrepareDataDirectory();
             return controller.InitializeAsync();
         });
-        using var resourceDirectory = NSUrl.FromFilename(Path.GetDirectoryName(appUrl.Path!)!);
-        web.LoadFileUrl(appUrl, resourceDirectory);
+        // Start Bonjour on the first foreground launch, independently of WebKit readiness.
+        if (!closing && !suspended) discovery.Refresh();
     }
 
     private sealed class ContentPage(LanternTabs owner, string title) : UIViewController
@@ -102,6 +107,7 @@ internal sealed class LanternTabs : UITabBarController
             NavigationItem.Title = title;
             EdgesForExtendedLayout = UIRectEdge.All;
             ExtendedLayoutIncludesOpaqueBars = true;
+            View!.KeyboardLayoutGuide.FollowsUndockedKeyboard = true;
         }
 
         public override void ViewDidLayoutSubviews()
@@ -126,8 +132,12 @@ internal sealed class LanternTabs : UITabBarController
     {
         if (!ready || closing || view != webParent || view.Window is null) return;
         var safe = view.SafeAreaInsets;
+        var keyboard = view.KeyboardLayoutGuide.LayoutFrame;
+        bool visible = keyboard.Height > safe.Bottom + 1 && keyboard.Y < view.Bounds.Height;
         string value = JsonSerializer.Serialize(new { top = (double)safe.Top, bottom = (double)safe.Bottom,
-            left = (double)safe.Left, right = (double)safe.Right });
+            left = (double)safe.Left, right = (double)safe.Right, keyboardVisible = visible,
+            keyboardX = (double)keyboard.X, keyboardY = (double)keyboard.Y,
+            keyboardWidth = (double)keyboard.Width, keyboardHeight = (double)keyboard.Height });
         if (lastInsets == value) return;
         lastInsets = value;
         Evaluate("window.lantern?.setInsets(" + value + ")");
@@ -230,6 +240,7 @@ internal sealed class LanternTabs : UITabBarController
     public void Resume()
     {
         suspended = false;
+        if (!closing && initializing?.IsCompletedSuccessfully == true) discovery.Refresh(restart: true);
         if (ready)
         {
             StartTimer();
@@ -263,7 +274,7 @@ internal sealed class LanternTabs : UITabBarController
         try
         {
             UpdateSystemAppearance();
-            if (discoveryRequested) discovery.Refresh();
+            discovery.Refresh();
             var appearance = controller.ThemePreference switch
             {
                 "dark" => UIUserInterfaceStyle.Dark,
@@ -323,12 +334,7 @@ internal sealed class LanternTabs : UITabBarController
             }
             else if (id > 0 && ready)
             {
-                if (!discoveryRequested && type is ("refresh-devices" or "open-pairing" or "pair" or "reconnect-device"))
-                {
-                    discoveryRequested = true;
-                    NSUserDefaults.StandardUserDefaults.SetBool(true, DiscoveryPreference);
-                }
-                if (!suspended && discoveryRequested) discovery.Refresh(restart: type == "refresh-devices");
+                if (!suspended && type == "refresh-devices") discovery.Refresh(restart: true);
                 var result = await controller.DispatchAsync(command);
                 Evaluate($"window.lanternNativeResult?.({id},{JsonSerializer.Serialize(result, AppController.Json)})");
             }

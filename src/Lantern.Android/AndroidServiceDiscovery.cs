@@ -29,6 +29,7 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
             {
                 var info = new NsdServiceInfo { ServiceName = LocalServiceIdentity.InstanceName(controller.LocalIdentity),
                     ServiceType = LocalServiceIdentity.Type, Port = controller.ListeningPort };
+                if (controller.DiscoveryModel is { } model) info.SetAttribute(LocalServiceIdentity.ModelKey, model);
                 registration = new Registration(this);
                 if (!TryNsd(() => manager.RegisterService(info, NsdProtocol.DnsSd, registration))) registration = null;
             }
@@ -87,6 +88,8 @@ internal sealed class AndroidServiceDiscovery(Activity activity, AppController c
             string? address = addresses.FirstOrDefault(host => IPAddress.TryParse(host, out var ip) && LocalServiceIdentity.IsEndpoint(ip, info.Port));
             if (address is not null)
             {
+                if (info.Attributes?.TryGetValue(LocalServiceIdentity.ModelKey, out var bytes) == true && bytes is { Length: > 0 and <= 160 })
+                    identity = LocalServiceIdentity.WithModel(identity, System.Text.Encoding.UTF8.GetString(bytes));
                 routes[name] = new(identity, address, info.Port, DateTimeOffset.UtcNow);
                 controller.ObserveLocalService(identity, address, info.Port);
             }

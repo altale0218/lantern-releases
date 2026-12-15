@@ -24,6 +24,8 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
         {
             advertised = new NSNetService(LocalServiceIdentity.Domain, Type, LocalServiceIdentity.InstanceName(controller.LocalIdentity), controller.ListeningPort);
             advertised.PublishFailure += (sender, _) => { if (sender == advertised) Retry(); };
+            using var txt = NSData.FromArray(LocalServiceIdentity.ModelRecord(controller.DiscoveryModel));
+            advertised.SetTxtRecordData(txt);
             advertised.Publish(NSNetServiceOptions.NoAutoRename);
             browser = new NSNetServiceBrowser();
             browser.FoundService += (sender, found) => { if (sender == browser) Resolve(found.Service); };
@@ -54,8 +56,11 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
                 if (bytes.Length < 16 || bytes[1] != 2) continue;
                 var ip = new IPAddress(bytes.AsSpan(4, 4));
                 if (!LocalServiceIdentity.IsEndpoint(ip, (int)service.Port)) continue;
-                resolved[name] = new(identity, ip.ToString(), (int)service.Port, DateTimeOffset.UtcNow);
-                controller.ObserveLocalService(identity, ip.ToString(), (int)service.Port);
+                using var txt = service.GetTxtRecordData();
+                string? model = txt is null ? null : LocalServiceIdentity.ReadModel(txt.ToArray());
+                var candidate = LocalServiceIdentity.WithModel(identity, model);
+                resolved[name] = new(candidate, ip.ToString(), (int)service.Port, DateTimeOffset.UtcNow);
+                controller.ObserveLocalService(candidate, ip.ToString(), (int)service.Port);
                 break;
             }
         };

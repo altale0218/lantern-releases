@@ -722,7 +722,7 @@ function patchModalContent(html,type){
  const label={pair:'配对设备',send:'选择发送对象',release:'版本更新说明',network:'连接局域网',preview:'文件预览','first-guide':'使用引导','update-invite':'软件更新','ota-clear':'删除更新安装包'}[type]||'任务操作';
  const name=named?'aria-labelledby="lantern-dialog-title"':`aria-label="${label}"`;
  const content=named?html.replace(titlePattern,'<h2 id="lantern-dialog-title"'):html;
- const layout={preview:'file-preview-modal','first-guide':'guide-modal',send:'send-modal','chat-search':'chat-search-modal'}[type]||'';
+ const layout={pair:'pair-modal',preview:'file-preview-modal','first-guide':'guide-modal',send:'send-modal','chat-search':'chat-search-modal'}[type]||'';
  window.LanternDOM.patch(modal,`<section class="modal ${layout}" role="dialog" aria-modal="true" ${name}>${content}</section>`);
  return modal.querySelector('.modal');
 }
@@ -756,6 +756,45 @@ function isIPv4Address(address){
  return parts.length===4&&parts.every(part=>/^\d{1,3}$/.test(part)&&Number(part)<=255);
 }
 let pairEndpoint=null;
+let appleInsets={},pairLayoutFrame=0;
+function queuePairLayout(){
+ if(!window.LanternUIKit||modalType!=='pair'||pairLayoutFrame)return;
+ pairLayoutFrame=requestAnimationFrame(layoutPairDialog);
+}
+function layoutPairDialog(){
+ pairLayoutFrame=0;
+ const panel=modal.querySelector('.pair-modal');
+ if(!panel)return;
+ const view=window.visualViewport,insets=appleInsets;
+ const zoom=Number(document.documentElement.style.getPropertyValue('--ui-scale'))||1;
+ const offset=view?.offsetTop||0;
+ let top=Math.max(insets.top||0,offset);
+ let bottom=Math.min(innerHeight-(insets.bottom||0),offset+(view?.height||innerHeight));
+ const controls=panel.querySelector('.pair-controls').getBoundingClientRect();
+ if(insets.keyboardVisible&&insets.keyboardWidth>0&&insets.keyboardX<controls.right&&
+    insets.keyboardX+insets.keyboardWidth>controls.left){
+  const below=insets.keyboardY+insets.keyboardHeight;
+  if(bottom-below>insets.keyboardY-top)top=Math.max(top,below);
+  else bottom=Math.min(bottom,insets.keyboardY);
+ }
+ const visible=Math.max(90,(bottom-top)/zoom-16);
+ modal.style.setProperty('--pair-top',((top-offset)/zoom+8)+'px');
+ modal.style.setProperty('--pair-height',visible+'px');
+ panel.classList.toggle('short-pair',visible<405);
+ const active=document.activeElement;
+ if(active?.matches('#peer-address,#peer-code')&&panel.contains(active)){
+  const button=panel.querySelector('[data-action="connect-pair"]');
+  const end=button.getBoundingClientRect().bottom,start=active.getBoundingClientRect().top;
+  const bounds=panel.getBoundingClientRect();
+  const available=Math.max(0,start-bounds.top-8);
+  if(start<bounds.top+8)panel.scrollTop+=(start-bounds.top-8)/zoom;
+  else if(end>bounds.bottom-8)panel.scrollTop+=Math.min(available,end-bounds.bottom+8)/zoom;
+ }
+}
+window.visualViewport?.addEventListener('resize',queuePairLayout);
+window.visualViewport?.addEventListener('scroll',queuePairLayout);
+window.addEventListener('resize',queuePairLayout);
+modal.addEventListener('focusin',queuePairLayout);
 async function pairModal(tab='receive',discoveredDevice=null){
  pairTab=tab;
  pairEndpoint=tab==='send'&&isIPv4Address(discoveredDevice?.address)?
@@ -766,7 +805,30 @@ async function pairModal(tab='receive',discoveredDevice=null){
   code=result?.code||'';
   if(result?.expires)state.pairCode={code,expires:result.expires};
  }
-openModal(`${modalTop('lock')}<h2>配对设备</h2><p>${state.mode==='preview'?'交互预览：此处展示配对流程，不会建立网络连接。':(tab==='receive'?'在对方设备选择“输入对方匹配码”，再输入下方数字。':'在对方设备打开“显示本机匹配码”，把看到的 8 位数字输入这里。')}</p><div class="modal-tabs"><button class="${tab==='receive'?'active':''}" data-pair-tab="receive">显示本机匹配码</button><button class="${tab==='send'?'active':''}" data-pair-tab="send">输入对方匹配码</button></div>${tab==='receive'?`<div class="code">${(code||(state.mode==='preview'?'24681357':'--------')).split('').map((v,i)=>`${i===4?'<span class="space"></span>':''}<span>${v}</span>`).join('')}</div><div class="expiry">${state.mode==='preview'?'示例匹配码 · 实际配对码 90 秒内有效':code?'有效期至 '+new Date(state.pairCode?.expires||Date.now()+90000).toLocaleTimeString():'配对码生成失败，请重新打开'}</div><div class="connection-box">本机地址 &nbsp; <b>${esc(state.address||'等待网络')}</b><br>服务端口 &nbsp; ${state.port||53319}</div><button class="btn secondary full" data-action="refresh-code">${icon('refresh')}重新生成匹配码</button>`:`<label class="form-label" for="peer-address">对方局域网 IP</label><input class="form-input" id="peer-address" inputmode="decimal" placeholder="输入对方的局域网 IP 地址" value="${esc(pairEndpoint?.address||'')}"><label class="form-label" for="peer-code">8 位匹配码</label><input class="form-input code-input" id="peer-code" inputmode="numeric" autocomplete="off" maxlength="8" enterkeyhint="done" placeholder="00000000"><button class="btn primary full" data-action="connect-pair">${icon('lock')}发起配对请求</button>`}<div class="hint">${icon('shield')} 匹配码不直接发送。使用密码认证密钥交换；随后需要双方确认。错误尝试最多 5 次。请通过面对面或可信渠道获得匹配码。</div>`,'pair');
+ const receive=tab==='receive';
+ const prompt=state.mode==='preview'?'交互预览：此处展示配对流程，不会建立网络连接。':
+  receive?'在另一台设备上选择“输入对方匹配码”，输入这里的数字。':'在另一台设备上打开“显示本机匹配码”，输入对应的地址和数字。';
+ const digits=(code||(state.mode==='preview'?'24681357':'--------')).split('').map((v,i)=>
+  (i===4?'<span class="space"></span>':'')+'<span>'+esc(v)+'</span>').join('');
+ const expiry=state.mode==='preview'?'示例匹配码 · 实际配对码 90 秒内有效':code?
+  '有效期至 '+new Date(state.pairCode?.expires||Date.now()+90000).toLocaleTimeString():'配对码生成失败，请重新打开';
+ const details='<div class="connection-box">本机地址 &nbsp; <b>'+esc(state.address||'等待网络')+'</b><br>服务端口 &nbsp; '+(state.port||53319)+'</div>';
+ const controls=receive?
+  '<div class="code">'+digits+'</div><div class="expiry">'+expiry+'</div>'+details+
+  '<button class="btn secondary full" data-action="refresh-code">'+icon('refresh')+'重新生成匹配码</button>':
+  '<label class="form-label" for="peer-address">对方局域网 IP</label>'+
+  '<input class="form-input" id="peer-address" inputmode="decimal" autocomplete="off" placeholder="输入对方的局域网 IP 地址" value="'+esc(pairEndpoint?.address||'')+'">'+
+  '<label class="form-label" for="peer-code">8 位匹配码</label>'+
+  '<input class="form-input code-input" id="peer-code" inputmode="numeric" autocomplete="off" maxlength="8" enterkeyhint="done" placeholder="00000000">'+
+  '<button class="btn primary full" data-action="connect-pair">'+icon('lock')+'发起配对请求</button>';
+ const security='<div class="hint">'+icon('shield')+'配对前请在两端核对验证码。匹配码最多可尝试 5 次，请只与可信设备分享。</div>';
+ openModal(modalTop('lock')+'<div class="pair-layout"><div class="pair-intro"><h2>配对设备</h2><p>'+prompt+'</p>'+
+  (applePlatform(state.self.platform)?'<button class="text-btn pair-permission" data-action="open-network-settings">检查本地网络权限</button>':'')+
+  '</div><div class="pair-controls"><div class="modal-tabs">'+
+  '<button class="'+(receive?'active':'')+'" data-pair-tab="receive" aria-pressed="'+receive+'">显示本机匹配码</button>'+
+  '<button class="'+(!receive?'active':'')+'" data-pair-tab="send" aria-pressed="'+(!receive)+'">输入对方匹配码</button></div>'+
+  controls+'</div>'+security+'</div>','pair');
+ queuePairLayout();
  if(pairEndpoint)document.getElementById('peer-code')?.focus({preventScroll:true});
 }
 let sendQuery='',sendSubmitting=false,sendListSource=null,sendFileLimit=filePageSize;
@@ -1449,7 +1511,7 @@ function navigateBack(){
  openPrimaryPage('transfer');
  return true;
 }
-window.lantern={setInsets(insets){const root=document.documentElement;if(typeof insets.keyboardVisible==='boolean')root.dataset.keyboard=String(insets.keyboardVisible);for(const edge of ['left','top','right','bottom']){const value=Number(insets[edge]);if(Number.isFinite(value)&&value>=0){const px=value+'px';if(root.style.getPropertyValue('--native-'+edge)!==px)root.style.setProperty('--native-'+edge,px)}}queueChatResize()},showProgress(){leaveSpeedTest();closeModal();page='progress';render()},navigateBack,acceptDropped(result){if(result?.ok&&result.selection?.length){selection=result.selection;selectionId=result.selectionId||'';if(!dropAppending){selected='';sendTargets.clear();chatSendReturn='';}sendModal()}else toast(result?.message||'未能读取拖拽文件')},connectNative(ref){bridge=ref;},setState(next){state=next;refreshGuidePermission();if(next.connection?.lanAvailable)connectionBannerDismissed=false;if(recordSelection.size){const valid=new Set(state.tasks.filter(recordEligible).map(t=>t.id));for(const id of recordSelection)if(!valid.has(id))recordSelection.delete(id);}if(modalType!=='send'&&!state.devices.some(d=>d.id===selected&&d.online&&d.trusted))selected=state.devices.find(d=>d.online&&d.trusted)?.id||'';render();refreshSendDialog();updatePrompts(next);if(next.notice&&next.notice!==window.lastNotice){window.lastNotice=next.notice;toast(next.notice)}}};
+window.lantern={setInsets(insets){if(window.LanternUIKit){appleInsets=insets;queuePairLayout()}const root=document.documentElement;if(typeof insets.keyboardVisible==='boolean')root.dataset.keyboard=String(insets.keyboardVisible);for(const edge of ['left','top','right','bottom']){const value=Number(insets[edge]);if(Number.isFinite(value)&&value>=0){const px=value+'px';if(root.style.getPropertyValue('--native-'+edge)!==px)root.style.setProperty('--native-'+edge,px)}}queueChatResize()},showProgress(){leaveSpeedTest();closeModal();page='progress';render()},navigateBack,acceptDropped(result){if(result?.ok&&result.selection?.length){selection=result.selection;selectionId=result.selectionId||'';if(!dropAppending){selected='';sendTargets.clear();chatSendReturn='';}sendModal()}else toast(result?.message||'未能读取拖拽文件')},connectNative(ref){bridge=ref;},setState(next){state=next;refreshGuidePermission();if(next.connection?.lanAvailable)connectionBannerDismissed=false;if(recordSelection.size){const valid=new Set(state.tasks.filter(recordEligible).map(t=>t.id));for(const id of recordSelection)if(!valid.has(id))recordSelection.delete(id);}if(modalType!=='send'&&!state.devices.some(d=>d.id===selected&&d.online&&d.trusted))selected=state.devices.find(d=>d.online&&d.trusted)?.id||'';render();refreshSendDialog();updatePrompts(next);if(next.notice&&next.notice!==window.lastNotice){window.lastNotice=next.notice;toast(next.notice)}}};
 
 
 function closeFileMenu(restore=true){if(!fileMenu)return;fileMenu.remove();fileMenu=null;fileMenuScroll.clear();const origin=fileMenuOrigin;fileMenuOrigin=null;if(restore&&origin?.isConnected)origin.focus({preventScroll:true});}

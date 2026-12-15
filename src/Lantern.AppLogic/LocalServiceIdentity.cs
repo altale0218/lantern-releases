@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Lantern.Core;
 
 namespace Lantern.AppLogic;
@@ -10,6 +11,40 @@ public static class LocalServiceIdentity
     public const string Type = "_lantern._tcp";
     public const string Domain = "local.";
     public const string QualifiedType = Type + ".local";
+    public const string ModelKey = "model";
+
+    public static string? CleanModel(string? value)
+    {
+        value = value?.Trim();
+        if (value is not { Length: > 0 and <= 60 } || Encoding.UTF8.GetByteCount(value) > 160) return null;
+        return value.All(c => char.IsLetterOrDigit(c) || " .,+-()/_".Contains(c)) ? value : null;
+    }
+
+    public static DeviceIdentity WithModel(DeviceIdentity candidate, string? model)
+    {
+        string? label = CleanModel(model);
+        return label is null ? candidate : candidate with { Name = label + " · " + candidate.Id[^4..].ToUpperInvariant() };
+    }
+
+    public static byte[] ModelRecord(string? model)
+    {
+        if (CleanModel(model) is not { } label) return [0];
+        byte[] item = Encoding.UTF8.GetBytes(ModelKey + "=" + label);
+        return [(byte)item.Length, ..item];
+    }
+
+    public static string? ReadModel(ReadOnlySpan<byte> record)
+    {
+        while (!record.IsEmpty)
+        {
+            int length = record[0];
+            if (length >= record.Length) return null;
+            var item = record.Slice(1, length);
+            if (item.StartsWith("model="u8)) return CleanModel(Encoding.UTF8.GetString(item[6..]));
+            record = record[(length + 1)..];
+        }
+        return null;
+    }
 
     public static string InstanceName(DeviceIdentity identity) => identity.Platform switch
     {

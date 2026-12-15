@@ -14,14 +14,16 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
 {
     private bool picking;
     public string Platform { get; } = UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Pad ? "iPadOS" : "iOS";
-    public string DeviceName => Platform == "iPadOS" ? "iPad" : "iPhone";
+    public string DeviceModel { get; } = AppleModel.Read();
+    public string DeviceName => DeviceModel;
+    private string DeviceFamily => Platform == "iPadOS" ? "iPad" : "iPhone";
     public string SystemTheme { get; set; } = "light";
     public double SystemFontScale { get; set; } = 1;
     public bool UseUdpDiscovery => false;
     public string DataDirectory { get; } = Path.Combine(Folder(NSSearchPathDirectory.ApplicationSupportDirectory), "Lantern");
     private string Documents => Folder(NSSearchPathDirectory.DocumentDirectory);
     public string TransferInbox => Path.Combine(DataDirectory, "Incoming");
-    public string ReceiveLocation => "文件 App / 我的" + DeviceName + " / 闪传 Lantern / Received";
+    public string ReceiveLocation => "文件 App / 我的" + DeviceFamily + " / 闪传 Lantern / Received";
     private string Received => Path.Combine(Documents, "Received");
     public ISecretStore Secrets { get; } = new KeychainStore();
 
@@ -67,7 +69,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         string destination = Path.Combine(folder, name);
         if (File.Exists(destination) && IsLink(destination)) throw new IOException("更新文件位置不可用");
         File.Move(verifiedFile, destination, overwrite: true);
-        return $"“文件” → 我的{DeviceName} → 闪传 Lantern → Updates → {name}";
+        return $"“文件” → 我的{DeviceFamily} → 闪传 Lantern → Updates → {name}";
     }
 
     private static string Folder(NSSearchPathDirectory location) => NSFileManager.DefaultManager

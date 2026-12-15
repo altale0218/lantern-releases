@@ -33,7 +33,7 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
 
     private sealed class Entry(DeviceIdentity identity)
     {
-        public DeviceIdentity Identity { get; } = identity;
+        public DeviceIdentity Identity { get; set; } = identity;
         public IPAddress? Address;
         public int Port;
         public long ProbeAt, ExpiresAt, ResolveDeadline;
@@ -125,8 +125,7 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
         if (address is null) return;
         entry.Address = address;
         entry.Port = port;
-        entry.ProbeAt = Environment.TickCount64 + 25_000;
-        controller.ObserveLocalService(identity, address.ToString(), port);
+        controller.ObserveLocalService(entry.Identity, address.ToString(), port);
     }
 
     private void StartResolve(string name, Entry entry, long now)
@@ -138,10 +137,20 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
         pending = new((status, instance) =>
         {
             IPAddress? address = null;
+            string? model = null;
             int port = 0;
             if (status == 0 && instance != 0)
             {
                 var item = Marshal.PtrToStructure<DnsInstance>(instance);
+                if (item.Keys != 0 && item.Values != 0 && item.PropertyCount <= 64)
+                {
+                    for (int i=0; i<item.PropertyCount; i++)
+                    {
+                        if (Marshal.PtrToStringUni(Marshal.ReadIntPtr(item.Keys, i*IntPtr.Size)) != LocalServiceIdentity.ModelKey) continue;
+                        model = Marshal.PtrToStringUni(Marshal.ReadIntPtr(item.Values, i*IntPtr.Size));
+                        break;
+                    }
+                }
                 if (item.IPv4 != 0)
                 {
                     var bytes = new byte[4];
@@ -155,6 +164,7 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
                 if (!entries.TryGetValue(name, out var current) || current != entry || entry.Resolve is not { } active || active != pending) return;
                 active.Close();
                 entry.Resolve = null;
+                entry.Identity = LocalServiceIdentity.WithModel(entry.Identity, model);
                 if (address is null) return;
                 entry.Address = address;
                 entry.Port = port;
@@ -199,7 +209,7 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
             if (publications.TryGetValue(index, out var present) && present.IsRunning) continue;
             present?.Dispose();
             publications.Remove(index);
-            if (WindowsBonjourPublication.TryStart(index, address, controller.LocalIdentity, controller.ListeningPort) is { } publication)
+            if (WindowsBonjourPublication.TryStart(index, address, controller.LocalIdentity, controller.ListeningPort, controller.DiscoveryModel) is { } publication)
                 publications.Add(index, publication);
         }
     }
@@ -282,7 +292,9 @@ internal sealed class WindowsServiceDiscovery(AppController controller) : IDispo
     private struct DnsInstance
     {
         public nint Name, Host, IPv4, IPv6;
-        public ushort Port;
+        public ushort Port, Priority, Weight;
+        public uint PropertyCount;
+        public nint Keys, Values;
     }
 
     [DllImport("dnsapi.dll", ExactSpelling = true)] private static extern void DnsServiceFreeInstance(nint instance);

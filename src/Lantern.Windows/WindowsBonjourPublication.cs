@@ -19,6 +19,7 @@ internal sealed class WindowsBonjourPublication : IDisposable
     private readonly uint interfaceIndex;
     private readonly string name;
     private readonly string host;
+    private readonly byte[] txt;
     private readonly byte[] response, goodbye;
     private readonly Task worker;
     private readonly object sendGate = new();
@@ -27,19 +28,20 @@ internal sealed class WindowsBonjourPublication : IDisposable
     public IPAddress Address { get; }
     public bool IsRunning => !worker.IsCompleted;
 
-    private WindowsBonjourPublication(Socket socket, uint index, IPAddress address, DeviceIdentity identity, int port)
+    private WindowsBonjourPublication(Socket socket, uint index, IPAddress address, DeviceIdentity identity, int port, string? model)
     {
         this.socket = socket;
         interfaceIndex = index;
         Address = address;
         name = LocalServiceIdentity.InstanceName(identity) + "." + LocalServiceIdentity.QualifiedType;
         host = "lantern-" + identity.Id + ".local";
+        txt = LocalServiceIdentity.ModelRecord(model);
         response = MakeResponse(port, 120);
         goodbye = MakeResponse(port, 0);
         worker = Task.Run(ListenAsync);
     }
 
-    public static WindowsBonjourPublication? TryStart(uint index, IPAddress address, DeviceIdentity identity, int port)
+    public static WindowsBonjourPublication? TryStart(uint index, IPAddress address, DeviceIdentity identity, int port, string? model)
     {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = false };
         try
@@ -50,7 +52,7 @@ internal sealed class WindowsBonjourPublication : IDisposable
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, address.GetAddressBytes());
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.PacketInformation, true);
-            return new(socket, index, address, identity, port);
+            return new(socket, index, address, identity, port, model);
         }
         catch (SocketException) { socket.Dispose(); return null; }
     }
@@ -156,7 +158,7 @@ internal sealed class WindowsBonjourPublication : IDisposable
         }
         WriteRecord(LocalServiceIdentity.QualifiedType, PointerRecord, 0, HostName(name));
         WriteRecord(name, ServiceRecord, 0x80, new byte[] { 0, 0, 0, 0, (byte)(port >> 8), (byte)port }.Concat(HostName(host)));
-        WriteRecord(name, TextRecord, 0x80, [0]);
+        WriteRecord(name, TextRecord, 0x80, txt);
         WriteRecord(host, AddressRecord, 0x80, Address.GetAddressBytes());
         return bytes.ToArray();
     }

@@ -12,6 +12,7 @@ public interface IPlatformHost
     string Platform { get; }
     string DataDirectory { get; }
     string DeviceName { get; }
+    string? DeviceModel => null;
     string SystemTheme => "dark";
     double SystemFontScale => 1;
     Func<IReadOnlyList<LanInterface>>? NetworkInterfaces => null;
@@ -183,7 +184,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             catch (Exception ex) when (ex is IOException or JsonException) { }
         }
         await InitializeChatHistoryAsync();
-        service = new LanService(me, trust, host.NetworkInterfaces) { UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
+        DiscoveryModel = LocalServiceIdentity.CleanModel(host.DeviceModel);
+        var candidate = LocalServiceIdentity.Parse(LocalServiceIdentity.InstanceName(me))!;
+        service = new LanService(me, trust, host.NetworkInterfaces) { DiscoveryLabel=LocalServiceIdentity.WithModel(candidate,DiscoveryModel).Name,
+            UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
         service.Paired += _=>{pairCode=null;notice="双方已确认配对，设备密钥已安全保存";};
         service.Error += message => notice = message;
         service.PeerUnavailable += id=>
@@ -196,6 +200,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         StartStartupUpdateCheck();
     }
     public DeviceIdentity LocalIdentity => me;
+    public string? DiscoveryModel { get; private set; }
     public int ListeningPort => service.Port;
     public bool IsDiscoverable => settings.Discoverable;
     public void ObserveLocalService(DeviceIdentity identity,string address,int port) => service.Observe(new(identity,address,port,DateTimeOffset.UtcNow));

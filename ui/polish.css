@@ -870,6 +870,50 @@
 #home-devices.first-connection li>span{width:36px;height:36px;flex-basis:36px;border:0;border-radius:12px;background:var(--accent-soft)}
 #home-devices.first-connection li svg{width:19px;height:19px}
 #home-devices.first-connection>.btn{grid-row:1;grid-column:2;color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.pair-layout,.pair-intro,.pair-controls{min-width:0}
+.pair-intro .pair-permission{min-height:36px;font-size:calc(13px * var(--font-scale,1))}
+.pair-modal .modal-tabs button{flex:1;min-width:0;padding:11px 4px;overflow-wrap:anywhere}
+.pair-modal .hint{overflow-wrap:anywhere}
+:root[data-uikit] .modal-backdrop:has(.pair-modal){
+ padding-top:var(--pair-top,calc(var(--safe-top) + 8px));padding-bottom:0;align-items:flex-start
+}
+:root[data-uikit] .modal-backdrop .pair-modal{
+ --room:var(--pair-height,calc(100dvh / var(--ui-scale,1) - var(--safe-top) - var(--safe-bottom) - 16px));
+ max-height:var(--room);margin-top:calc(var(--room) / 2);translate:0 -50%;scroll-padding-block:10px;
+ background:var(--panel);padding:20px
+}
+:root[data-uikit] .pair-modal .modal-top{margin-bottom:8px}
+:root[data-uikit] .pair-modal .modal-tabs{margin:14px 0;background:var(--panel2);border:0;padding:4px;border-radius:14px;gap:4px}
+:root[data-uikit] .pair-modal .modal-tabs button{border:0;border-radius:11px;color:var(--muted)}
+:root[data-uikit] .pair-modal .modal-tabs button.active{background:var(--panel);color:var(--accent);box-shadow:0 1px 5px #0001}
+:root[data-uikit] .pair-modal .code>span:not(.space){border-radius:12px;background:var(--accent-soft);color:var(--accent);border:0}
+:root[data-uikit] .pair-modal .hint{color:var(--muted);background:var(--panel2);border:0;line-height:1.6}
+:root[data-uikit] .pair-modal .form-input{width:100%;min-height:44px;border-radius:14px;box-sizing:border-box}
+:root[data-uikit] .pair-modal .connection-box{background:var(--panel2);border:0;border-radius:14px}
+:root[data-uikit] .pair-modal.short-pair{padding:12px 18px}
+:root[data-uikit] .short-pair .pair-intro p,:root[data-uikit] .short-pair .hint,:root[data-uikit] .short-pair .pair-permission{display:none}
+:root[data-uikit] .short-pair .modal-top{position:absolute;top:8px;right:12px;z-index:1}
+:root[data-uikit] .short-pair .modal-top>svg{display:none}
+:root[data-uikit] .short-pair .pair-intro h2{font-size:18px;margin:0 44px 0 0}
+:root[data-uikit] .short-pair .modal-tabs{margin:10px 0 6px}
+:root[data-uikit] .short-pair .form-label{margin:6px 0 4px}
+:root[data-uikit] .short-pair .form-input{margin:0}
+:root[data-uikit] .short-pair .btn.full{margin-top:10px}
+@media(min-width:760px){
+ :root[data-platform="iPadOS"] .modal-backdrop .pair-modal{width:min(860px,94%);max-width:none;padding:24px 28px;border-radius:28px}
+ :root[data-platform="iPadOS"] .pair-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,1.4fr);gap:14px 28px;align-items:start}
+ :root[data-platform="iPadOS"] .pair-intro{grid-area:1/1}
+ :root[data-platform="iPadOS"] .pair-layout>.hint{grid-area:2/1;margin:0;align-self:end}
+ :root[data-platform="iPadOS"] .pair-controls{grid-area:1/2/3/3;align-self:center}
+ :root[data-platform="iPadOS"] .pair-controls .modal-tabs{margin-top:0}
+ :root[data-platform="iPadOS"] .pair-modal.short-pair{padding:14px 22px}
+ :root[data-platform="iPadOS"] .short-pair .modal-tabs button{padding-block:7px}
+ :root[data-platform="iPadOS"] .short-pair .form-input{padding-block:7px;height:44px}
+ :root[data-platform="iPadOS"] .short-pair .pair-permission{display:block}
+ :root[data-platform="iPadOS"] .short-pair .modal-top{left:18px;right:auto}
+ :root[data-platform="iPadOS"] .short-pair .pair-intro{padding-top:42px}
+ :root[data-platform="iPadOS"] .short-pair .pair-intro p{display:block}
+}
 @media(max-width:780px){
  #home-devices.first-connection,#home-devices.first-connection ol{grid-template-columns:minmax(0,1fr)}
  #home-devices.first-connection>.btn{grid-area:auto;min-height:44px}

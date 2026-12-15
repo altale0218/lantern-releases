@@ -9,7 +9,7 @@ public static class AppRelease
     public const string Version="0.7.36";
     public const int AndroidCode=69;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.36\n• iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n• 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n• 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n• Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。\n• 统一三端卡片圆角与留白，重排首次连接引导、优化进度页与动效，取消 Windows 侧栏选中项左侧描边。";
+    public const string Notes="0.7.36\n• iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n• 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n• 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n• Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。\n• 统一三端卡片圆角与留白，重排首次连接引导、优化进度页与动效，取消 Windows 侧栏选中项左侧描边。\n• iPhone 和 iPad 启动时自动发现附近设备，iPad 配对支持双栏与键盘避让。新版在局域网内展示硬件型号和设备短编号。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
