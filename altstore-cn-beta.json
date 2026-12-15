@@ -1,0 +1,35 @@
+{
+  "name": "闪传 Lantern · 国内测试源",
+  "identifier": "com.lantern.transfer.cn.beta",
+  "apps": [
+    {
+      "name": "闪传 Lantern",
+      "bundleIdentifier": "com.lantern.transfer",
+      "developerName": "Lantern Contributors",
+      "localizedDescription": "同一网络，文件轻松互传。与 iPhone、iPad、Android 和 Windows 设备配对，发送加密消息和文件。",
+      "iconURL": "https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/main/src/Lantern.iOS/Assets.xcassets/AppIcon.appiconset/Lantern.png",
+      "tintColor": "#00765C",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.7.36",
+          "buildVersion": "69",
+          "date": "2026-12-15",
+          "localizedDescription": "闪传 Lantern 0.7.36 测试版（69）\n- iPhone 和 iPad 改用系统导航栏，移除重复标题。页面延伸到状态栏和标签栏下方，按钮、输入框与弹窗避开安全区。\n- 设置的外观分组新增六种主题色，统一导航、开关、进度和主要操作，支持深浅模式。\n- 修复连续轻点时界面意外放大，保留滚动、双指缩放和原生文件预览。\n- Apple 更新默认使用 AltStore。仅手动选择备用方式时，才会下载 IPA、校验并存入“文件”。\n- 统一三端卡片圆角与留白，重排首次连接引导、优化进度页与动效，取消 Windows 侧栏选中项左侧描边。\n- iPhone 和 iPad 启动时自动发现附近设备，iPad 配对支持双栏与键盘避让。新版在局域网内展示硬件型号和设备短编号。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.36/Lantern-iOS.ipa",
+          "size": 17354473,
+          "minOSVersion": "17.0",
+          "sha256": "2d3e1db7a9f9b54e93d3319d96b4785ae2ca927d479bf0a7e4f116cf8260c8a3"
+        }
+      ],
+      "appPermissions": {
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "闪传需要查找同一局域网的设备，进行配对、加密传输和双向测速。"
+        },
+        "entitlements": []
+      },
+      "subtitle": "局域网文件互传 · Gitee 国内下载"
+    }
+  ],
+  "news": []
+}
