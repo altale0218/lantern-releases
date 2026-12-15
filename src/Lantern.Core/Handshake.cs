@@ -76,6 +76,10 @@ public static class Handshake
     public static async Task<AuthenticatedConnection> AcceptAsync(Stream stream, DeviceIdentity me, ITrustStore trust, PairingWindow window, CancellationToken ct,Func<PairingChallenge,CancellationToken,Task<bool>>? confirm=null)
     {
         var hello = await Wire.JsonAsync<Hello>(stream, ct);
+        return await AcceptHelloAsync(hello,stream,me,trust,window,ct,confirm);
+    }
+    internal static async Task<AuthenticatedConnection> AcceptHelloAsync(Hello hello,Stream stream,DeviceIdentity me,ITrustStore trust,PairingWindow window,CancellationToken ct,Func<PairingChallenge,CancellationToken,Task<bool>>? confirm)
+    {
         if (hello.Version != 1) throw new InvalidDataException("Unsupported protocol version");
         if (hello.Mode is "pair" or "pair-confirm")
         {

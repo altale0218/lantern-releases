@@ -101,7 +101,7 @@ jobs:
             if [[ -f "$phase" ]]; then cat "$phase"; fi
             return 1
           }
-          for scene in guide home pull info progress expanded chats thread settings options dark; do
+          for scene in guide home pull info progress expanded chats thread settings options dark success inbox; do
             wait_for_phase "$scene"
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
             touch "$data/tmp/native-captured-$scene"

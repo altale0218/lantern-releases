@@ -25,6 +25,39 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     public string TransferInbox => Path.Combine(DataDirectory, "Incoming");
     public string ReceiveLocation => "文件 App / 我的" + DeviceFamily + " / 闪传 Lantern / Received";
     private string Received => Path.Combine(Documents, "Received");
+    internal sealed record SavedItem(string Path,string Title,long Size,DateTime Written);
+    internal SavedItem[] ReadSavedItems()
+    {
+        // The public directory is authoritative, even when history is disabled or cleared.
+        // Never treat a partial batch in Application Support as a delivered file.
+        string root=Received;
+        if(!Directory.Exists(root))return [];
+        if(IsLink(root))throw new IOException("接收目录已移动");
+        var files=new List<SavedItem>();
+        foreach(string dir in Directory.EnumerateDirectories(root,"Transfer-*"))
+        {
+            if(!Guid.TryParseExact(Path.GetFileName(dir)[9..],"N",out _))continue;
+            try
+            {
+                if(IsLink(dir))continue;
+                foreach(string path in Directory.EnumerateFiles(BatchFolder(dir,root)))
+                {
+                    var f=new FileInfo(path);
+                    if(!f.Exists||f.Name.StartsWith('.')||IsLink(path))continue;
+                    var title=f.Name.Length>9&&f.Name[8]=='-'&&f.Name[..8].All(Uri.IsHexDigit)?f.Name[9..]:f.Name;
+                    files.Add(new(path,title,f.Length,f.LastWriteTimeUtc));
+                }
+            }
+            catch(DirectoryNotFoundException){}
+            catch(FileNotFoundException){}
+        }
+        return files.OrderByDescending(f=>f.Written).ThenBy(f=>f.Title).ToArray();
+    }
+    internal void ValidateSavedItem(SavedItem item)
+    {
+        var f=new FileInfo(ReceivedFile(item.Path));
+        if(f.Length!=item.Size||f.LastWriteTimeUtc!=item.Written)throw new IOException("文件已更改，请刷新后再操作");
+    }
     public ISecretStore Secrets { get; } = new KeychainStore();
 
     public void PrepareDataDirectory()

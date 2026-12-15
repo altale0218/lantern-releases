@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.40";
-    public const int AndroidCode=73;
+    public const string Version="0.7.41";
+    public const int AndroidCode=74;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.40\n• iPhone 和 iPad 持续监听附近设备的型号变化。设备短编号单独标注，未收到型号时给出提示。\n• 使用引导的完成按钮固定在底部安全区域，字号等单选页仅标记当前选择。\n• Android 和 iOS 传输进度恢复分类统计、剩余大小、预计时间、全部展开或合并和批量管理。\n• Android 将文件、状态和重试操作收进同一张任务卡，调整图标对齐和底部手势留白。";
+    public const string Notes="0.7.41\n• 点选附近设备可邀请对方在前台显示匹配码。双方仍需核对验证码并确认，旧版可手动显示匹配码。\n• 双方配对成功后各自显示独立完成页。尚无已配对设备时，发送文件先进入配对。\n• iPhone 和 iPad 新增独立接收文件页。可以搜索、打开、另存或删除文件，清除传输记录后仍能找到已保存的文件。\n• Android 传输首页增加接收文件入口。iOS 与 Android 的暂停、取消、重试和详情操作集中到任务卡内。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

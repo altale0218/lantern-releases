@@ -14,6 +14,24 @@ public sealed class PublicReceivedStorage(Activity activity)
     private string IndexPath=>Path.Combine(activity.FilesDir!.AbsolutePath,"received-public.json");
     private ISharedPreferences Preferences=>activity.GetSharedPreferences("lantern.storage",FileCreationMode.Private)!;
     private string? Tree=>Preferences.GetString("tree",null);
+    internal void Browse()
+    {
+        var target=Tree is {} value?Uri.Parse(value):null;
+        var folder=target==null
+            ?DocumentsContract.BuildDocumentUri("com.android.externalstorage.documents","primary:Download/Lantern")
+            :DocumentsContract.BuildDocumentUriUsingTree(target,DocumentsContract.GetTreeDocumentId(target));
+        try
+        {
+            var open=new Intent(Intent.ActionView);
+            open.SetDataAndType(folder,"vnd.android.document/directory");
+            activity.StartActivity(open);
+        }
+        catch(Exception e)when(e is ActivityNotFoundException or Java.Lang.SecurityException)
+        {
+            if(target!=null)throw;
+            activity.StartActivity(new Intent("android.intent.action.VIEW_DOWNLOADS"));
+        }
+    }
     public bool CanReceive=>Tree is {} tree?activity.ContentResolver!.PersistedUriPermissions.Any(p=>p.Uri?.ToString()==tree&&p.IsWritePermission):Android.OS.Build.VERSION.SdkInt>=Android.OS.BuildVersionCodes.Q;
     public string Location=>Tree is null?(CanReceive?"手机存储 / Download / Lantern":"请先选择手机接收文件夹"):"手机文件夹："+Uri.Decode(Tree);
     private Dictionary<string,List<Entry>> ReadIndex()=>File.Exists(IndexPath)?JsonSerializer.Deserialize<Dictionary<string,List<Entry>>>(File.ReadAllText(IndexPath))??new():new();

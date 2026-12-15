@@ -30,6 +30,21 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
     public Func<AuthenticatedConnection,CancellationToken,Task>? Incoming {get;set;}
     public Func<PairingChallenge,CancellationToken,Task<bool>>? ConfirmPairing {get;set;}
     public event Action<DeviceIdentity>? Paired;
+    public event Action? PairCodeRequested;
+    private const string InviteMode="display-code";
+
+    // Invitations are anonymous discovery hints. Neither the code nor a credential
+    // is ever sent as part of the hint. Only a live discovered endpoint can be used.
+    public async Task InviteAsync(string id,CancellationToken ct)
+    {
+        if(!Nearby.TryGetValue(id,out var peer)||Presence(id)=="offline"||id==me.Id)
+            throw new IOException("请刷新附近设备后重试");
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        using var client=new TcpClient();
+        await client.ConnectAsync(LocalNetwork.Parse(peer.Address),peer.Port,timeout.Token);
+        await Wire.JsonAsync(client.GetStream(),new Hello(1,InviteMode,me.Id,id,""),timeout.Token);
+    }
     private readonly CancellationTokenSource stop=new();
     // Reserve capacity for control/heartbeat sessions even while four file tasks run.
     private readonly SemaphoreSlim admissions=new(12),transfers=new(4),messages=new(4),speedTests=new(1),probeSlots=new(8),probePulse=new(0,1);
@@ -111,7 +126,17 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             Configure(client);using var handshakeTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(25));
             async Task<bool> ConfirmAsync(PairingChallenge challenge,CancellationToken token)
             {handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(95));return await ConfirmPairing!(challenge,token);}
-            var connection=await Handshake.AcceptAsync(client.GetStream(),me,trust,Pairing,handshakeTimeout.Token,ConfirmPairing is null?null:ConfirmAsync);authenticated=true;
+            var stream=client.GetStream();
+            var hello=await Wire.JsonAsync<Hello>(stream,handshakeTimeout.Token);
+            if(hello.Mode==InviteMode)
+            {
+                if(Discoverable&&hello.Version==1&&hello.Ephemeral==me.Id&&hello.Nonce==""&&
+                   Guid.TryParseExact(hello.Id,"N",out _)&&Nearby.TryGetValue(hello.Id,out var sender)&&
+                   sender.Address==((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString()&&Presence(hello.Id)=="discovered")
+                    PairCodeRequested?.Invoke();
+                return;
+            }
+            var connection=await Handshake.AcceptHelloAsync(hello,stream,me,trust,Pairing,handshakeTimeout.Token,ConfirmPairing is null?null:ConfirmAsync);authenticated=true;
             if(connection.NewlyPaired)Paired?.Invoke(connection.Peer);
             var ip=((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString();
             var current=Nearby.GetValueOrDefault(connection.Peer.Id);

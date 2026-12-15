@@ -149,6 +149,19 @@ Assert(LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Parse("192.168.4.20"
     !LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Loopback,53319)&&
     !LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Parse("192.168.4.20"),80)&&
     !LocalServiceIdentity.IsEndpoint(System.Net.IPAddress.Parse("203.0.113.1"),53319),"Bonjour endpoint hints stay on allowed local IPv4 routes");
+Service(a).Observe(new(new DeviceIdentity(bid,"Sample B","Android"),"127.0.0.1",Service(b).Port,DateTimeOffset.UtcNow));
+Service(b).Observe(new(new DeviceIdentity(aid,"Sample A","Windows"),"127.0.0.1",Service(a).Port,DateTimeOffset.UtcNow));
+var invitationResult=await Cmd(a,new{type="invite-pairing",id=bid});
+Assert(invitationResult.GetProperty("invited").GetBoolean()&&!invitationResult.TryGetProperty("code",out _),"Invitation sends no matching code back");
+await Until(async()=> (await State(b)).GetProperty("pairInvitation").ValueKind==JsonValueKind.String,"pending display invitation");
+var invitation=(await State(b)).GetProperty("pairInvitation").GetString();
+Assert((await State(b)).GetProperty("pairCode").ValueKind==JsonValueKind.Null,"A display request alone does not open a pairing window");
+var codeResult=await Cmd(b,new{type="open-pairing",invitation});
+Assert(codeResult.GetProperty("code").GetString()!.Length==8&&!(await Cmd(b,new{type="open-pairing",invitation})).GetProperty("ok").GetBoolean(),"Foreground accepts one invitation once");
+await Cmd(b,new{type="close-pairing"});
+await Cmd(a,new{type="invite-pairing",id=bid});
+await Task.Delay(100);
+Assert((await State(b)).GetProperty("pairInvitation").ValueKind==JsonValueKind.Null,"Repeated display invitations throttled");
 await Begin(a,b);
 var ar=(await Requests(a)).Single();var br=(await Requests(b)).Single();
 Assert(ar.GetProperty("verificationCode").GetString()==br.GetProperty("verificationCode").GetString(),"both PAKE-authenticated sessions show identical verification code");
@@ -160,12 +173,16 @@ Assert((await Requests(a)).Single().GetProperty("accepted").GetBoolean(),"local 
 await Decide(b,false);
 await Until(async()=> (await Requests(a)).Length==0&&(await Requests(b)).Length==0&&!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"rejection clears both requests");
 Assert(!await Trusted(a,bid)&&!await Trusted(b,aid),"rejected pairing leaves no trust on either endpoint");
+Assert((await State(a)).GetProperty("pairSuccess").ValueKind==JsonValueKind.Null&&(await State(b)).GetProperty("pairSuccess").ValueKind==JsonValueKind.Null,"No success screen after rejection");
 await Begin(a,b);await Decide(a,true);await Cmd(b,new{type="close-pairing"});
 await Until(async()=> (await Requests(a)).Length==0&&(await Requests(b)).Length==0&&!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"cancel after local approval");
 Assert(!await Trusted(a,bid)&&!await Trusted(b,aid),"receiver can cancel while waiting without persisting trust");
 Assert(!(await Cmd(a,new{type="pair-decision",id=ar.GetProperty("id").GetString(),accept=true})).GetProperty("ok").GetBoolean(),"stale approval commands rejected");
 await Complete(a,b);
 Assert(await Trusted(a,bid)&&await Trusted(b,aid),"trust saved only after both approvals");
+await Until(async()=> (await State(a)).GetProperty("pairSuccess").ValueKind==JsonValueKind.Object&&(await State(b)).GetProperty("pairSuccess").ValueKind==JsonValueKind.Object,"both completion events");
+Assert((await State(a)).GetProperty("pairSuccess").GetProperty("platform").GetString()=="Android"&&
+    (await State(b)).GetProperty("pairSuccess").GetProperty("platform").GetString()=="Windows","Independent completion events identify the opposite device");
 var oldSecret=await ah.Secrets.GetAsync("lantern.trust."+bid);
 await Begin(a,b);await Decide(a,false);
 await Until(async()=> (await Requests(a)).Length==0&&!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"re-pair rejection");

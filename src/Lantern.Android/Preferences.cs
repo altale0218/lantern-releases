@@ -70,6 +70,7 @@ internal sealed partial class NativeShell
             _=Call(new{type="reconnect-device",id=p.S("id"),address=ip.Text?.Trim()??"",port});
         });
     }
+    private string shownPairInvite="";
     private void Prompt()
     {
         if(disposed||owner.IsFinishing||!started||panels.Open||info.Open||picking)return;
@@ -87,6 +88,10 @@ internal sealed partial class NativeShell
             void Decide(bool accept){handled=id;_=Call(new{type="decision",id,accept});}
             Dialog("接收文件？",$"{p.S("peer")} · {p.N("count")} 个文件\n{Bytes(p.N("total"))}\n设备身份已验证，校验后保存到：\n{host.ReceiveLocation}",null,"接收",()=>Decide(true),"拒绝",()=>Decide(false));
             return;
+        }
+        if(state.S("pairInvitation") is {Length:>0} token&&token!=shownPairInvite&&owner.HasWindowFocus)
+        {
+            shownPairInvite=token;Pair(invitation:token);return;
         }
         if(!welcomed&&state.Get("releaseNotes").B("showOnStartup"))
         {
@@ -112,7 +117,7 @@ internal sealed partial class NativeShell
         if(!invited&&settings.B("transferNotifications")&&tasks.Any(t=>!t.Done()&&t.S("kind")!="text"))
         {invited=true;notifications.InvitePermission();}
         string notice=state.S("notice");
-        if(notice!=""&&notice!=lastNotice){lastNotice=notice;Notify(notice);}
+        if(notice!=""&&notice!=lastNotice){lastNotice=notice;if(!notice.StartsWith("双方已确认配对"))Notify(notice);}
     }
     private async void ChangeToggle(Switch sw,string name,bool value)
     {

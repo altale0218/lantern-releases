@@ -245,7 +245,8 @@ internal sealed partial class NativeShell:IDisposable
         UpdateDock();
     }
     private void Edit(){editing=!editing;chosen.Clear();Render();}
-    private void Pair(JsonElement p=default)=>_=ShowPanel(new{type="native-pair",input=p.S("address")!="",address=p.S("address"),port=p.N("port")>0?(int)p.N("port"):53319,tint=Tint});
+    private void Pair(JsonElement p=default,string? invitation=null)=>_=ShowPanel(new{type="native-pair",id=p.S("id"),invitation,
+        lastSuccess=state.Get("pairSuccess").S("id"),input=p.S("address")!="",address=p.S("address"),port=p.N("port")>0?(int)p.N("port"):53319,tint=Tint});
     private void Updates()
     {
         updateSeen.Add(state.Get("ota").Get("release").S("sha256"));
