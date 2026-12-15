@@ -128,7 +128,9 @@ jobs:
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
           startup 72 0.7.39
-          trap 'timeout 8 adb -s "$SERIAL" logcat -b crash -d | tail -135 || true; kill "$emu" 2>/dev/null || true' EXIT
+          device logcat -b all -c
+          trap 'timeout 8 adb -s "$SERIAL" logcat -b all -d | grep -E "Process: com.lantern|Abort message|hasReadColorBufferDma|Cmdline: system_server|Fatal signal|>>> system_server" | tail -20 || true; kill "$emu" 2>/dev/null || true' EXIT
+
           await_screen() {
             for trial in {1..6}; do
               if timeout 16 adb -s "$SERIAL" shell uiautomator dump /data/local/tmp/lantern-check.xml | grep -qi "dump"; then
@@ -168,8 +170,20 @@ jobs:
           sleep 6
           await_screen
           echo "PASS API 37 resizing and font scale"
-          device shell settings put system accelerometer_rotation 0
-          device shell settings put system user_rotation 1
+          device shell settings put global window_animation_scale 0
+          device shell settings put global transition_animation_scale 0
+          device shell settings put global animator_duration_scale 0
+          device shell input keyevent KEYCODE_HOME
+          sleep 3
+          device shell am start -W -n "$PACKAGE/.StartupActivity"
+          sleep 3
+          await_screen
+          device shell am force-stop "$PACKAGE"
+          device shell am start -W -n "$PACKAGE/.StartupActivity"
+          sleep 4
+          await_screen
+          echo "PASS API 37 foreground and cold restart"
+          device shell wm size 1700x900
           sleep 6
           await_screen
           python3 - "$RUNNER_TEMP/lantern-check.xml" <<'PY'
