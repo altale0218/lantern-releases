@@ -21,6 +21,7 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
     private TaskCompletionSource<Intent?>? folderPicker;
     private readonly PublicReceivedStorage storage=new(activity);
     public string ReceiveLocation=>storage.Location;
+    internal void BrowseReceived()=>storage.Browse();
     public bool CanReceive=>storage.CanReceive;
     public Task<string> PublishReceivedAsync(string folder,CancellationToken ct)=>storage.Publish(folder,ct);
     public Task DeleteReceivedAsync(string folder)=>storage.Delete(folder);

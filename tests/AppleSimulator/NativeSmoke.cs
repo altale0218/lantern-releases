@@ -147,6 +147,34 @@ internal sealed partial class LanternTabs
             await DismissViewControllerAsync(true);
             for(int i=0;i<40&&State.At("pairCode").S("code")!="";i++)await Task.Delay(200);
             Require(State.At("pairCode").S("code")=="","pair code still active after dismissal");
+            // A fictional completion without a local code exercises the initiator's path.
+            var priorState=State;
+            var completion=JsonNode.Parse(priorState.GetRawText())!;
+            completion["pairSuccess"]=JsonNode.Parse("""{"id":"example-complete","name":"示例平板","platform":"iPadOS"}""");
+            State=JsonSerializer.SerializeToElement(completion);
+            Prompts();
+            await Task.Delay(850);
+            Require(PresentedViewController is UINavigationController {TopViewController:PairSuccessPage},"missing independent completion sheet");
+            await Capture("success");
+            State=priorState;
+            await DismissViewControllerAsync(true);
+            var example=Path.Combine(Host.TransferInbox,"Transfer-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(example);
+            File.WriteAllText(Path.Combine(example,"01234567-旅行清单.txt"),"模拟器示例");
+            var saved=await Host.PublishReceivedAsync(example,CancellationToken.None);
+            Require(!Directory.Exists(example)&&Directory.Exists(saved),"expected a move without duplication");
+            var entry=Host.ReadSavedItems().Single(x=>x.Title=="旅行清单.txt");
+            Require(File.ReadAllText(entry.Path)=="模拟器示例"&&entry.Path.Contains("/Documents/Received/"),"saved contents or location");
+            Host.ValidateSavedItem(entry);
+            var inbox=new ReceivedPage(this);
+            stacks[0].PushViewController(inbox,true);
+            await Task.Delay(900);
+            await inbox.Reload();
+            await Capture("inbox");
+            Require(inbox.TableView.VisibleCells.Any(c=>c.AccessoryView is UIButton),"file without a task missing management menu");
+            await Host.DeleteLocalFileAsync(entry.Path);
+            Require(!Host.ReadSavedItems().Any(x=>x.Path==entry.Path),"saved file deletion failed");
+            stacks[0].PopViewController(false);
             Phase("passed");
         }
         catch(Exception ex){Phase("FAILED "+ex.GetType().Name+" "+ex.Message);}

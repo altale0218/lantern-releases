@@ -18,12 +18,14 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         NavigationItem.LeftBarButtonItem=new UIBarButtonItem(editing?"取消":"批量管理",UIBarButtonItemStyle.Plain,(_,_)=>{
             editing=!editing;chosen.Clear();Buttons();Render();
         });
-        NavigationItem.RightBarButtonItem=editing?Button("trash","删除选中记录",()=>Delete(App,chosen.ToArray(),()=>{chosen.Clear();editing=false;Buttons();Render();})):Updates();
+        NavigationItem.RightBarButtonItems=editing?
+            [Button("trash","删除选中记录",()=>Delete(App,chosen.ToArray(),()=>{chosen.Clear();editing=false;Buttons();Render();}))]:
+            [Updates(),Button("folder","接收文件",()=>Push(new ReceivedPage(App)))];
     }
     internal static void Delete(LanternTabs app,string[] ids,Action after)
     {
         if(ids.Length is 0 or >500){app.Message("请选择记录","一次可删除 1 至 500 条已结束的记录。");return;}
-        app.Message($"删除 {ids.Length} 条记录？","操作无法撤销。已保存的文件会保留。",async ()=>
+        app.Message($"删除 {ids.Length} 条记录？","记录无法恢复。已保存的文件仍可在「传输 → 接收文件」中管理。",async ()=>
         {
             if((await app.Call(new{type="delete-records",ids,confirmed=true})).B("ok"))after();
         },"删除记录",true);
@@ -82,6 +84,17 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             task.Bind(App,row.Transfer,row.Detail=="open",editing,row.Selected);
             return task;
         }
+        if(row.Symbol=="task-actions")
+        {
+            var job=visible.First(t=>t.S("id")==row.Title);
+            var options=Operations(App,job,false).ToList();
+            if(job.S("direction")=="receive"&&job.S("folder")!=""&&job.S("state")=="completed")
+                options.Add(new("","打开文件","",()=>_=App.Call(new{type="open-folder",id=row.Title})));
+            options.Add(new("",row.Detail,"",row.Tap));
+            var cell=tableView.DequeueReusableCell("action-bar") as ActionBarCell??new ActionBarCell();
+            cell.Bind(App,options);
+            return cell;
+        }
         return base.GetCell(tableView,indexPath);
     }
     protected override IEnumerable<Group> Build()
@@ -95,7 +108,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         yield return new("",[new("",wide?"wide":"compact",limit.ToString(),Selected:collapse,Summary:summary)]);
         if(editing)
         {
-            NavigationItem.RightBarButtonItem!.Enabled=chosen.Count>0;
+            if(NavigationItem.RightBarButtonItems?.FirstOrDefault() is {} delete)delete.Enabled=chosen.Count>0;
             yield return new("",[new("",$"已选 {chosen.Count} 条",chosen.Count>0?"取消全选":"选择已显示的结束任务（最多 500 条）",()=>
             {
                 if(chosen.Count>0)chosen.Clear();else foreach(var id in eligible.Take(500))chosen.Add(id);
@@ -122,11 +135,9 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             };
             if(!editing)
             {
-                if(!job.Done()||job.S("state")=="failed")rows.AddRange(Operations(App,job,false));
+                rows.Add(new("task-actions",id,open?"收起详情":"文件详情",rows[0].Tap));
                 if(open)
                 {
-                    if(job.S("direction")=="receive"&&job.S("folder")!=""&&job.S("state")=="completed")
-                        rows.Add(new("folder","查看接收文件","",()=>_=App.Call(new{type="open-folder",id})));
                     rows.AddRange(Files(App,job));
                     rows.AddRange(Deletion(App,job,()=>{expanded.Remove(id);Render();}));
                 }

@@ -29,6 +29,7 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
         var known=peers.Where(p=>p.B("trusted")).ToArray();
         var nearby=peers.Where(p=>!p.B("trusted")&&p.B("online")).ToArray();
         yield return new("",[new("paperplane.fill","选择文件")]);
+        yield return new("",[new("folder","接收文件","查看已保存的文件",()=>Push(new ReceivedPage(App)))]);
         var jobs=App.Tasks.Where(t=>t.S("kind")!="text"&&!t.Done()).ToArray();
         if(jobs.Length!=0)
             yield return new("",[new("arrow.up.arrow.down.circle.fill",$"{jobs.Length} 个传输任务",
@@ -69,9 +70,11 @@ internal sealed class PeerPage(LanternTabs app,JsonElement original):NativeList(
     }
 }
 
-internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(app,"配对设备")
+internal sealed class PairPage(LanternTabs app,JsonElement device,string? invitation=null):NativeList(app,"配对设备")
 {
-    private bool started,expired,closing;
+    private bool started,expired,closing,consumed;
+    internal void Finish()=>closing=true;
+    protected override bool ShowDisclosure=>false;
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
     {
         var pair=State.At("pairCode");
@@ -97,6 +100,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
         base.ViewDidAppear(animated);
         if(started)return;
         started=true;
+        if(device.S("id")!="")_=App.Call(new{type="invite-pairing",id=device.S("id")},false);
         Connect(App,device,false);
     }
     public override void ViewDidDisappear(bool animated)
@@ -113,7 +117,9 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
     private async Task NewCode()
     {
         expired=false;
-        var result=await App.Call(new{type="open-pairing"});
+        var token=consumed?null:invitation;
+        consumed=true;
+        var result=await App.Call(new{type="open-pairing",invitation=token});
         if(!closing&&result.B("ok"))Render();
     }
     internal static void Connect(LanternTabs app,JsonElement peer,bool reconnect)
@@ -150,8 +156,6 @@ internal sealed class PairPage(LanternTabs app,JsonElement device):NativeList(ap
         {
             if(code.Length==8)yield return new("本机匹配码",[new("key.fill",code[..4]+"  "+code[4..],
                 DateTimeOffset.TryParse(pair.S("expires"),out var end)?$"有效至 {end.ToLocalTime():HH:mm:ss}":"仅本次有效",Hero:true)]);
-            if(State.S("notice").StartsWith("双方")&&expired&&code=="")
-                yield return new("",[new("checkmark.seal.fill","双方已确认配对","点击完成返回传输中心",Close,Hero:true)]);
             yield return new("连接方式",[new("keyboard","输入对方匹配码",device.S("name"),()=>Connect(App,device,false)),
                 new("arrow.clockwise","生成新匹配码",expired&&code==""?"之前的匹配码已失效":"",()=>_=NewCode())],
                 "只向你信任的设备提供匹配码。对方发起连接后，请核对两端显示的验证码。");
@@ -171,6 +175,11 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
     internal static async Task Pick(LanternTabs app,string key="",string retry="")
     {
         if(picking||app.State.ValueKind!=JsonValueKind.Object)return;
+        if(retry==""&&!app.Peers.Any(p=>p.B("trusted")))
+        {
+            app.Sheet(new PairPage(app,default));
+            return;
+        }
         picking=true;
         try
         {

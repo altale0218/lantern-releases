@@ -255,6 +255,7 @@ internal sealed partial class LanternTabs : UITabBarController
         owner.PresentViewController(alert,true,null);
     }
 
+    private string completedPair="",shownInvite="";
     private void Prompts()
     {
         var pair=State.Items("pairingRequests").FirstOrDefault(x=>!x.B("answered"));
@@ -282,7 +283,28 @@ internal sealed partial class LanternTabs : UITabBarController
             owner.PresentViewController(alert,true,null);
             return;
         }
+        var result=State.At("pairSuccess");
+        if(result.S("id") is {Length:>0} eventId&&eventId!=completedPair)
+        {
+            if(owner!=this&&owner is not UINavigationController {TopViewController:PairPage})return;
+            var success=new PairSuccessPage(result.S("name"),Accent);
+            if(owner is UINavigationController {TopViewController:PairPage form} nav)
+            {
+                form.Finish();
+                nav.SetViewControllers([success],true);
+                nav.PreferredContentSize=new CGSize(420,330);
+            }
+            else Sheet(success);
+            completedPair=eventId;
+            return;
+        }
         if(owner!=this)return;
+        if(State.S("pairInvitation") is {Length:>0} token&&token!=shownInvite&&UIApplication.SharedApplication.ApplicationState==UIApplicationState.Active)
+        {
+            shownInvite=token;
+            Sheet(new PairPage(this,default,token));
+            return;
+        }
         if(State.At("releaseNotes").B("showOnStartup")&&!welcomed)
         {
             welcomed=true;
@@ -292,7 +314,7 @@ internal sealed partial class LanternTabs : UITabBarController
         if(State.S("notice") is {Length:>0} note && lastNotice!=note)
         {
             lastNotice=note;
-            if(note.StartsWith("配对")||note.StartsWith("双方"))Message("配对",note);
+            if(note.StartsWith("配对"))Message("配对",note);
         }
     }
     private bool welcomed;

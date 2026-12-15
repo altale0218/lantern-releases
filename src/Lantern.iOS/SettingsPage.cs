@@ -22,7 +22,7 @@ internal sealed class SettingsPage(LanternTabs app):NativeList(app,"设置")
         yield return new("接收与连接",[
             new("checkmark.shield","自动接收","仅限已验证密钥的配对设备",Toggle:"autoAccept"),
             new("antenna.radiowaves.left.and.right","局域网发现","允许附近的闪传设备找到我",Toggle:"discoverable"),
-            new("folder","接收文件夹",App.Host.ReceiveLocation),
+            new("folder","接收文件夹",App.Host.ReceiveLocation,()=>Push(new ReceivedPage(App))),
             new(App.Host.Platform=="iPadOS"?"ipad":"iphone","本机信息",App.Host.DeviceModel,App.PresentDeviceInfo)]);
         yield return new("软件更新",[new("arrow.down.circle","更新中心","当前版本 "+AppRelease.Version+" · AltStore Classic",()=>Push(new UpdatePage(App)))]);
         (string,string)[] sizes=[("90","90%"),("100","100%"),("110","110%"),("125","125%"),("150","150%")];

@@ -150,8 +150,13 @@ internal sealed partial class NativeShell
         }
         if(multi)
         {
+            if(row.Tap==null)
+            {
+                card.AddView(Text("任务结束后可选择",12,muted),new LP(-1,-2){TopMargin=Gap(5)});
+                return card;
+            }
             if(row.Marked)card.Background=Shape(soft,20);
-            Add(row.Marked?"已选择":"选择记录",row.Tap!);
+            Add(row.Marked?"取消选择":"选择记录",row.Tap);
         }
         else
         {

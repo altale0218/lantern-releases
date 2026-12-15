@@ -11,6 +11,52 @@ public sealed partial class AppController
     private readonly object pairingGate=new();
     private CancellationTokenSource? pairingCancel;
     private Task? pairingOperation;
+    private sealed record PairSuccess(string Id,string Name,string Platform);
+    private volatile PairSuccess? pairSuccess;
+    private string? invitation;
+    private DateTimeOffset inviteUntil,nextInvite;
+    private void OnPaired(DeviceIdentity peer)
+    {
+        lock(pairingGate)
+        {
+            invitation=null;pairCode=null;
+            pairSuccess=new(Guid.NewGuid().ToString("N"),peer.Name,peer.Platform);
+            notice="双方已确认配对，设备密钥已安全保存";
+        }
+    }
+    private bool PairBusy=>pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty;
+    private void RequestCodeDisplay()
+    {
+        lock(pairingGate)
+        {
+            var now=DateTimeOffset.UtcNow;
+            if(now<nextInvite||PairBusy||pairCode is {} p&&p.Expires>now||!IsDiscoverable)return;
+            invitation=Guid.NewGuid().ToString("N");
+            inviteUntil=now.AddSeconds(20);
+            nextInvite=now.AddMinutes(2);
+        }
+    }
+    private (string? Invite,object? Code,PairSuccess? Success) PairSnapshot()
+    {
+        lock(pairingGate)
+        {
+            var now=DateTimeOffset.UtcNow;
+            return (IsDiscoverable&&!PairBusy&&now<inviteUntil?invitation:null,
+                pairCode is {} p&&p.Expires>now?new{code=p.Code,expires=p.Expires}:null,pairSuccess);
+        }
+    }
+    private object OpenCode(string? token)
+    {
+        lock(pairingGate)
+        {
+            if(PairBusy||token!=null&&(!IsDiscoverable||token!=invitation||DateTimeOffset.UtcNow>=inviteUntil))
+                throw new IOException("邀请已失效或正在配对，请稍后再试");
+            invitation=null;
+            var p=service.Pairing.Open();
+            pairCode=p;
+            return new{ok=true,code=p.Code,expires=p.Expires};
+        }
+    }
 
     private async Task<bool> ConfirmPairingAsync(PairingChallenge challenge,CancellationToken ct)
     {
@@ -33,6 +79,8 @@ public sealed partial class AppController
         lock(pairingGate)
         {
             if(pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty)throw new IOException("已有配对请求，请先完成或取消");
+            invitation=null;
+            service.Pairing.Close();pairCode=null;
             pairingCancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             var cancel=pairingCancel;
             pairingOperation=Task.Run(async()=>
@@ -61,6 +109,7 @@ public sealed partial class AppController
     {
         lock(pairingGate)
         {
+            invitation=null;pairCode=null;
             try{pairingCancel?.Cancel();}catch(ObjectDisposedException){}
             foreach(var request in pairingRequests.Values)
             {
@@ -68,6 +117,6 @@ public sealed partial class AppController
                 try{request.Challenge.Cancel?.Invoke();}catch(ObjectDisposedException){}
             }
         }
-        service?.Pairing.Close();pairCode=null;
+        service?.Pairing.Close();
     }
 }

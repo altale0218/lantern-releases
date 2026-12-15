@@ -23,6 +23,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
     private bool dark,pairing,input,working,waiting,disposed;
     private int generation;
     private string address="",port="",rendered="";
+    private string lastSuccess="";
     private TextView? telemetry;
     private ProgressBar? progress;
     private int Dp(int n)=>(int)Math.Round(n*owner.Resources!.DisplayMetrics!.Density);
@@ -88,6 +89,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         pairing=Str(cmd,"type")=="native-pair";dark=isDark;
         tint=new Color(unchecked((int)0xff000000)|(cmd.GetProperty("tint").GetInt32()&0xffffff));
         input=Yes(cmd,"input");waiting=working=false;rendered="";
+        lastSuccess=Str(cmd,"lastSuccess");
         address=Str(cmd,"address");port=Str(cmd,"port");
         if(port=="")port="53319";
         generation++;
@@ -108,7 +110,13 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         dialog.DismissEvent+=(_,_)=>Shutdown(dialog);
         dialog.Show();
         dialog.GetButton((int)DialogButtonType.Negative)?.SetTextColor(tint);
-        if(pairing&&!input)await Execute(new{type="open-pairing"});
+        if(pairing&&!input)
+        {
+            var token=Str(cmd,"invitation");
+            await Execute(new{type="open-pairing",invitation=token==""?null:token});
+        }
+        if(pairing&&input&&Str(cmd,"id") is {Length:>0} peerId)
+            _=Execute(new{type="invite-pairing",id=peerId});
         await Refresh();
     }
     private void Shutdown(AlertDialog current)
@@ -161,6 +169,15 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
     }
     private void Pair(JsonElement state)
     {
+        var success=Get(state,"pairSuccess");
+        if(Str(success,"id") is {Length:>0} id&&id!=lastSuccess)
+        {
+            if(!Changed("success"+id))return;
+            panel?.SetTitle("双方已确认配对");
+            Label(Str(success,"name"),18,true,true);
+            if(panel?.GetButton((int)DialogButtonType.Negative) is {} done)done.Text="完成";
+            return;
+        }
         var challenges=Get(state,"pairingRequests");
         var challenge=challenges.ValueKind==JsonValueKind.Array&&challenges.GetArrayLength()>0?challenges[0]:default;
         string request=Str(challenge,"id");
@@ -182,7 +199,15 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
             if(Changed("waiting"))Label("正在等待双方确认，关闭将取消配对。",16,true);
             return;
         }
-        if(waiting){panel?.Dismiss();return;}
+        if(waiting)
+        {
+            if(Changed("result"))
+            {
+                Label("配对尚未完成，请检查另一台设备的确认结果。",15);
+                ActionButton("返回配对",async ()=>{waiting=false;await Refresh();});
+            }
+            return;
+        }
         if(input)
         {
             if(!Changed("enter"))return;

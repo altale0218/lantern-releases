@@ -188,7 +188,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         DiscoveryModel = LocalServiceIdentity.CleanModel(host.DeviceModel);
         service = new LanService(me, trust, host.NetworkInterfaces) { DiscoveryLabel=LocalServiceIdentity.WithModel(me,DiscoveryModel).Name,
             UseUdpDiscovery=host.UseUdpDiscovery, Discoverable = settings.Discoverable, Incoming = IncomingAsync, ConfirmPairing=ConfirmPairingAsync };
-        service.Paired += _=>{pairCode=null;notice="双方已确认配对，设备密钥已安全保存";};
+        service.Paired += OnPaired;
+        service.PairCodeRequested += RequestCodeDisplay;
         service.Error += message => notice = message;
         service.PeerUnavailable += id=>
         {
@@ -226,6 +227,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             return new { id, conversationKey = saved is null ? "" : ConversationKey(saved), name = identity.Name, platform = identity.Platform, address = found?.Address, port = found?.Port ?? LanService.DefaultPort,
                 online, status=transferring?"transferring":presence, trusted = saved is not null, pairedAt = saved?.PairedAt.ToLocalTime().ToString("yyyy-MM-dd"), fingerprint = id };
         }).OrderByDescending(d=>d.online).ThenBy(d=>d.name,StringComparer.OrdinalIgnoreCase).ThenBy(d=>d.id).ToArray();
+        var pairingState=PairSnapshot();
         UiTask[] snapshot = GetOrderedTasks();
         // Native source paths are persisted locally, never exposed through the page bridge.
         bool thumbnails = settings.Thumbnails;
@@ -236,7 +238,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             pending = pending.Select(p => new { id = p.Key, peer = p.Value.Offer.Sender.Name, count = p.Value.Offer.Files.Length, total = p.Value.Offer.Total }).ToArray(),
             pairingRequests=pairingRequests.Values.Select(p=>new{id=p.Id,peer=p.Challenge.Peer,verificationCode=p.Challenge.VerificationCode,outgoing=p.Challenge.Outgoing,expires=p.Expires,answered=p.Answer.Task.IsCompleted,accepted=p.Answer.Task.IsCompletedSuccessfully&&p.Answer.Task.Result}).ToArray(),
             pairingBusy=pairingOperation is {IsCompleted:false},
-            pairCode = pairCode is { } p && p.Expires>DateTimeOffset.UtcNow ? new { code = p.Code, expires = p.Expires } : null, notice };
+            pairCode=pairingState.Code,pairSuccess=pairingState.Success,pairInvitation=pairingState.Invite,notice };
     }
     // Created is assigned before a task is registered. Progress changes keep the same ordering.
     private UiTask[] GetOrderedTasks()
@@ -366,7 +368,12 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     lock (addressGate) addressSnapshot = default;
                     service.RefreshDiscovery();return new{ok=true,message="正在刷新附近设备与在线状态"};
                 case "ready": return new { ok = true };
-                case "open-pairing": pairCode = service.Pairing.Open(); return new { ok = true, code = pairCode.Value.Code, expires = pairCode.Value.Expires };
+                case "invite-pairing":
+                    try{await service.InviteAsync(Text("id"),life.Token);}
+                    catch(Exception ex)when(ex is IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+                    {return new{ok=true,invited=false};}
+                    return new{ok=true,invited=true};
+                case "open-pairing":return OpenCode(command.TryGetProperty("invitation",out var invite)?invite.GetString():null);
                 case "close-pairing": CancelPairing(); break;
                 case "pair-decision":return AnswerPairing(Text("id"),command.GetProperty("accept").GetBoolean());
                 case "pair":
@@ -460,7 +467,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     await receivedGate.WaitAsync(life.Token);
                     try{
                         if(!command.TryGetProperty("confirmed",out var confirmation)||!confirmation.GetBoolean())throw new IOException("删除文件需要确认");
-                        if(host.Platform!="Windows"||!tasks.TryGetValue(Text("id"),out var task)||task.Direction!="receive"||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("当前任务不能删除文件");
+                        if(host.Platform is not ("Windows" or "iOS" or "iPadOS")||!tasks.TryGetValue(Text("id"),out var task)||task.Direction!="receive"||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("当前任务不能删除文件");
                         var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException("文件不存在");
                         if(file.Deleted)throw new IOException("文件已删除");
                         await host.DeleteLocalFileAsync(ResolveLocalFile(task,file));file.Deleted=true;file.Preview=null;

@@ -172,7 +172,8 @@ internal sealed partial class NativeShell
         if(!chosen.Remove(id)&&chosen.Count<500)chosen.Add(id);
         Render();
     }
-    private Row Batch(JsonElement[] visible)=>new("check","已选择 "+chosen.Count+" 条","点击选择前 500 条已结束记录或取消全选",()=>
+    private Row Batch(JsonElement[] visible)=>new("","已选择 "+chosen.Count+" 条",
+        chosen.Count>0?"取消全选":"全选已显示的结束记录（最多 500 条）",()=>
     {
         if(chosen.Count>0)chosen.Clear();
         else foreach(var item in visible.Where(t=>t.Done()).Take(500))chosen.Add(item.S("id"));

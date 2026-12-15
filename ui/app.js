@@ -186,7 +186,7 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  const peerAvatar=page==='chat'&&current?.device?'<span class="conversation-avatar '+(current.device.online?'is-online':'')+'" aria-hidden="true">'+icon(deviceIcon(current.device.platform))+'</span>':'';
  const secondaryActions=page==='chat'?'<div class="chat-header-actions"><button class="icon-btn" data-action="chat-search" aria-label="查找聊天记录" title="查找聊天记录"'+(current?.items.length?'':' disabled')+'>'+icon('search')+'</button>'+
   '<button class="icon-btn" data-action="chat-record-menu" aria-label="聊天记录管理" aria-pressed="'+recordMode+'" title="'+(recordMode?'退出记录多选':'管理聊天记录')+'">'+icon('log')+'</button>'+updateButton+'</div>':updateButton;
- const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.40'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+((applePlatform(state.self.platform)||state.self.platform==='Android')&&page==='transfer'?'<button class="icon-btn info-entry" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
+ const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.41'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+((applePlatform(state.self.platform)||state.self.platform==='Android')&&page==='transfer'?'<button class="icon-btn info-entry" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
  const activeTransfers=secondary?0:state.tasks.reduce((count,task)=>count+(isActiveFileTask(task)?1:0),0);
  const sidebar=secondary?'':'<aside class="sidebar"><div class="brand"><div class="brand-icon">'+icon('bolt')+'</div><span>闪传<small>LANTERN</small></span></div><div class="nav-label">设备与传输</div><nav aria-label="主导航">'+navigationButtons(activeTransfers,false)+'</nav><div class="sidebar-foot">'+(state.settings.showSidebarSecurityHint?'<div class="secure-note">'+icon('shield','shield')+'<h3>只在你的设备之间</h3><p>密码认证配对 · 端到端加密<br>无需服务器，文件留在局域网。</p><button class="link" data-page="settings">查看安全设置 '+icon('arrow')+'</button></div>':'')+'<div class="self-device"><div class="self-avatar">'+icon(deviceIcon(state.self.platform))+'</div><div class="grow"><b>'+esc(state.self.name)+'</b><small>本机 · '+esc(state.self.platform)+'</small></div><button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button></div></div></aside>';
  const content=page==='transfer'?transferPage():page==='progress'?progressPage():page==='history'?historyPage():page==='chat'?chatPage(current):page==='updates'?updatesPage():page==='speed-test'?speedTestPage():settingsPage();
@@ -652,7 +652,7 @@ function sizingSettings(){return [['uiScale','界面缩放','调整整体控件�
 function updatesPage(){
  return '<div class="update-layout">'+updateSettings()+
   '<section class="settings-group current-release"><h2>'+icon('log')+'当前版本更新日志</h2><b class="update-version">Lantern '+
-  esc(state.version||'0.7.40')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
+  esc(state.version||'0.7.41')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
 }
 const updateServers={auto:'自动选择',github:'GitHub',gitee:'Gitee'};
 const updateChannels={stable:'稳定版',beta:'测试版'};
@@ -779,8 +779,8 @@ function settingsPage(){const windows=state.self.platform==='Windows',apple=appl
 <section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${accentChooser()}${sizingSettings()}</section>
 <section class="settings-group" data-render-key="settings-files"><h2>${icon('log')} 文件与记录</h2>${settingToggle('thumbnails','图片和视频缩略图','在本机生成预览；接收文件完成校验后才生成。')}${settingToggle('history','保存聊天与传输记录','文字、记录与缩略图加密保存在本机；关闭后仅保留当前会话。')}${windows?settingToggle('allowFileDrop','拖拽文件发送','拖入窗口任意位置，再选择一个或多个发送对象。'):''}<details class="advanced-settings" data-motion-disclosure><summary>高级传输选项</summary><div class="setting"><div class="grow"><b>发送速度上限</b><small>为其他应用预留带宽。</small></div><select data-setting="limitMiB" aria-label="发送速度上限">${[[0,'不限速'],[10,'10 MB/s'],[30,'30 MB/s'],[60,'60 MB/s']].map(([v,l])=>'<option value="'+v+'" '+(Number(state.settings.limitMiB)===v?'selected':'')+'>'+l+'</option>').join('')}</select></div></details></section>
 ${apple?'':`<section class="settings-group" data-render-key="settings-notifications"><h2>${icon('bell')} 通知</h2>${windows?settingToggle('windowsNotifications','系统传输通知','显示传输开始、完成与失败；点击通知返回应用。')+settingToggle('windowsTaskbarProgress','任务栏传输进度','在任务栏图标显示任务合并进度。'):settingToggle('transferNotifications','通知栏传输状态','合并显示进度、速度与结果；传输期间请保持应用运行。')}${settingToggle('notificationDetails','在通知中显示文件名','默认关闭，保护通知区域的内容隐私。')}${windows?'':'<div class="setting"><div class="grow"><b>系统通知权限</b><small>'+(status.enabled?'已允许系统通知，可在系统设置管理。':'需要系统授权才能显示通知栏传输状态。')+'</small></div><button class="btn secondary" data-action="'+(status.enabled?'notification-settings':'notification-permission')+'">'+(status.enabled?'系统设置':'允许通知')+'</button></div>'}</section>`}
-<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.40'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
-<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.40')}</span></h2></div><div class="about-actions">${!windows?'<button class="btn ghost" data-action="self">本机信息</button>':''}<button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
+<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.41'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
+<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.41')}</span></h2></div><div class="about-actions">${!windows?'<button class="btn ghost" data-action="self">本机信息</button>':''}<button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
 let modalOrigin=null,modalRevision=0;
 function patchModalContent(html,type){
  const titlePattern=/<h2(?=\s|>)(?![^>]*\bid=)/i;
@@ -811,7 +811,7 @@ function openModal(html,type){
   (first||surface.querySelector('input:not(:disabled),button:not(:disabled)'))?.focus({preventScroll:!first});
  }
 }
-function closeModal(){const wasConnection=modalType==='network';const resume=resumeSend&&['pair','pair-wait','pair-confirm'].includes(modalType);if(modalType==='send')sendPreview=null;resumeSend=false;if(!modal.hidden)sendNativePresentationState(false);modal.hidden=true;app.inert=false;window.LanternDOM.patch(modal,'');modalType=null;const origin=modalOrigin;modalOrigin=null;if(resume)sendModal();else if(origin?.isConnected)origin.focus({preventScroll:true});if(wasConnection)queueMicrotask(()=>updatePrompts(state));}
+function closeModal(){const wasConnection=modalType==='network';const resume=resumeSend&&['pair','pair-wait','pair-confirm','pair-success'].includes(modalType);if(modalType==='send')sendPreview=null;resumeSend=false;if(!modal.hidden)sendNativePresentationState(false);modal.hidden=true;app.inert=false;window.LanternDOM.patch(modal,'');modalType=null;const origin=modalOrigin;modalOrigin=null;if(resume)sendModal();else if(origin?.isConnected)origin.focus({preventScroll:true});if(wasConnection)queueMicrotask(()=>updatePrompts(state));}
 
 function sendNativePresentationState(open){
  if(window.LanternNativePlatform||window.LanternAndroidControls)window.LanternNative?.postMessage(JSON.stringify({id:0,command:{type:'modal-state',open}}));
@@ -861,18 +861,20 @@ window.visualViewport?.addEventListener('resize',queuePairLayout);
 window.visualViewport?.addEventListener('scroll',queuePairLayout);
 window.addEventListener('resize',queuePairLayout);
 modal.addEventListener('focusin',queuePairLayout);
-async function pairModal(tab='receive',discoveredDevice=null){
+async function pairModal(tab='receive',discoveredDevice=null,invitation=null){
  if(window.LanternAndroidPanels){
   resumeSend=false;
   await command('native-pair',{tint:applyAccent(),input:tab==='send',address:discoveredDevice?.address||'',port:discoveredDevice?.port||53319});
   return;
  }
  pairTab=tab;
+ if(tab==='send'&&discoveredDevice?.id&&state.mode==='native')void command('invite-pairing',{id:discoveredDevice.id});
  pairEndpoint=tab==='send'&&isIPv4Address(discoveredDevice?.address)?
   {address:discoveredDevice.address,port:discoveredDevice.port}:null;
  let code=state.pairCode?.code||'';
  if(tab==='receive'&&state.mode!=='preview'){
-  const result=await command('open-pairing');
+  const result=await command('open-pairing',invitation?{invitation}:{});
+  if(invitation&&(!result?.ok||modalType))return;
   code=result?.code||'';
   if(result?.expires)state.pairCode={code,expires:result.expires};
  }
@@ -1003,7 +1005,7 @@ async function submitSelection(){
   if(keyboard&&modalType==='send'&&selectionId===revision)modal.querySelector('[data-action="send-selection"]:enabled')?.focus();
  }
 }
-async function pickFiles(){if(state.mode!=='preview'){const result=await command('pick');if(result?.selection?.length){selection=result.selection;selectionId=result.selectionId||'';sendTargets=new Set(state.devices.some(d=>d.id===selected&&d.trusted&&d.online)?[selected]:[]);sendModal()}}else document.getElementById('file-picker').click()}
+async function pickFiles(){if(state.mode==='native'&&!state.devices.some(d=>d.trusted)){await pairModal();return}if(state.mode!=='preview'){const result=await command('pick');if(result?.selection?.length){selection=result.selection;selectionId=result.selectionId||'';sendTargets=new Set(state.devices.some(d=>d.id===selected&&d.trusted&&d.online)?[selected]:[]);sendModal()}}else document.getElementById('file-picker').click()}
 function localFiles(files){sendTargets.clear();selection=Array.from(files).map(f=>({id:gid(),name:f.name,size:f.size,mime:f.type||'application/octet-stream',completed:0,...(f.type.startsWith('image/')?{preview:URL.createObjectURL(f)}:f.type.startsWith('video/')?{videoUrl:URL.createObjectURL(f)}:{})}));sendModal()}
 function simulate(){
  const targets=state.devices.filter(d=>sendTargets.has(d.id)&&d.trusted&&d.online);
@@ -1561,10 +1563,19 @@ function showFirstWelcome(next){
  cover.addEventListener('animationend',e=>{if(e.target===cover)remove()});
  setTimeout(remove,1200);
 }
+let seenPairInvite='',seenPairSuccess='';
 function updatePrompts(next){
  if(welcomeCover)return;
  const request=next.pairingRequests?.[0];
  if(window.LanternAndroidPanels&&request)return;
+ if(next.pairSuccess?.id&&seenPairSuccess!==next.pairSuccess.id&&(!modalType||['pair','pair-wait','pair-confirm'].includes(modalType))){
+  seenPairSuccess=next.pairSuccess.id; if(suspendedModal?.type==='send'){resumeSend=true;suspendedModal=null}
+  openModal('<h2>双方已确认配对</h2><p>'+esc(next.pairSuccess.name)+'</p><button class="btn primary full" data-action="close-modal">完成</button>','pair-success');
+  return;
+ }
+ if(!request&&!modalType&&!document.hidden&&next.pairInvitation&&seenPairInvite!==next.pairInvitation){
+  seenPairInvite=next.pairInvitation;void pairModal('receive',null,seenPairInvite);return;
+ }
  if(request?.accepted){if(modalType!=='pair-wait')pairWaiting();return;}if(request?.answered)return;if(request&&modal.querySelector('[data-pair-request]')?.dataset.pairRequest!==request.id){pairConfirmation(request);return;}
  if(!request&&['pair-confirm','pair-wait'].includes(modalType)&&!next.pairingBusy){closeModal();if(suspendedModal){const saved=suspendedModal;suspendedModal=null;if(saved.type==='send')sendModal(false);else if(saved.html)openModal(saved.html,saved.type);}}
  if(next.pending?.length&&(!modalType||modalType==='first-guide')){const o=next.pending[0];openModal(modalTop('download')+'<h2>接收来自 '+esc(o.peer)+' 的文件？</h2><p>'+o.count+' 个文件 · '+bytes(o.total)+'<br>设备身份已认证，确认后保存到接收文件夹。</p><div class="modal-actions"><button class="btn secondary" data-decision="reject" data-offer="'+esc(o.id)+'">拒绝</button><button class="btn primary" data-decision="accept" data-offer="'+esc(o.id)+'">接收文件</button></div>','incoming');}

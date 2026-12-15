@@ -118,9 +118,40 @@ internal sealed class TransferCell : UITableViewCell
         amount.Text=item.Amount;percent.Text=$"{item.Ratio*100:0}%";
         note.Lines=open?0:2;
         note.Text=item.Note;note.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
-        expand.Text=editing?"":open?"收起":"详情";expand.TextColor=app.Accent;
+        expand.Text=editing&&item.State is not ("completed" or "cancelled" or "failed" or "rejected")?"任务结束后可选择":"";
+        expand.Hidden=expand.Text=="";
         Accessory=editing&&selected?UITableViewCellAccessory.Checkmark:UITableViewCellAccessory.None;
         AccessibilityLabel=string.Join("，",item.Name,item.Caption,item.Spec,item.Status,item.Amount,percent.Text,item.Note,expand.Text);
         IsAccessibilityElement=true;
+    }
+}
+
+internal sealed class ActionBarCell:UITableViewCell
+{
+    private readonly UIStackView strip=new(){Axis=UILayoutConstraintAxis.Horizontal,
+        Distribution=UIStackViewDistribution.FillEqually,TranslatesAutoresizingMaskIntoConstraints=false};
+    internal ActionBarCell():base(UITableViewCellStyle.Default,"action-bar")
+    {
+        SelectionStyle=UITableViewCellSelectionStyle.None;
+        ContentView.AddSubview(strip);
+        NSLayoutConstraint.ActivateConstraints([strip.LeadingAnchor.ConstraintEqualTo(ContentView.LeadingAnchor,6),
+            strip.TrailingAnchor.ConstraintEqualTo(ContentView.TrailingAnchor,-6),
+            strip.TopAnchor.ConstraintEqualTo(ContentView.TopAnchor),strip.BottomAnchor.ConstraintEqualTo(ContentView.BottomAnchor),
+            strip.HeightAnchor.ConstraintGreaterThanOrEqualTo(46)]);
+    }
+    internal void Bind(LanternTabs app,List<Row> options)
+    {
+        foreach(var old in strip.ArrangedSubviews){strip.RemoveArrangedSubview(old);old.RemoveFromSuperview();old.Dispose();}
+        foreach(var action in options)
+        {
+            var button=new UIButton(UIButtonType.System);
+            button.SetTitle(action.Title,UIControlState.Normal);
+            button.SetTitleColor(action.Danger?UIColor.SystemRed:app.Accent,UIControlState.Normal);
+            button.TitleLabel!.Font=UIFont.SystemFontOfSize(15*app.FontScale,UIFontWeight.Medium);
+            button.TitleLabel.AdjustsFontSizeToFitWidth=true;
+            button.TitleLabel.MinimumScaleFactor=.65f;
+            button.TouchUpInside+=(_,_)=>action.Tap?.Invoke();
+            strip.AddArrangedSubview(button);
+        }
     }
 }

@@ -18,6 +18,12 @@ internal sealed partial class NativeShell
     private IEnumerable<Row> Home()
     {
         yield return new("","","",Kind:"hero");
+        yield return new("folder","接收文件",host.ReceiveLocation,()=>
+        {
+            if(!host.CanReceive){_=Call(new{type="choose-receive-folder"});return;}
+            try{host.BrowseReceived();}
+            catch(Exception e)when(e is not OutOfMemoryException){Dialog("接收文件","请在系统文件管理器中打开\n"+host.ReceiveLocation);}
+        },"compact");
         if(state.Get("connection").B("needsConnection"))
             yield return new("wifi","请连接局域网","打开 Wi-Fi，或连接另一台设备的热点",()=>_=Call(new{type="open-network-settings"}));
         var active=tasks.Where(t=>!t.Done()&&t.S("kind")!="text").ToArray();
@@ -75,6 +81,7 @@ internal sealed partial class NativeShell
     private async Task Pick(string preferred="",string retry="")
     {
         if(picking)return;
+        if(retry==""&&!peers.Any(p=>p.B("trusted"))){Pair();return;}
         picking=true;
         try
         {
@@ -140,7 +147,7 @@ internal sealed partial class NativeShell
             bool open=!editing&&expanded.Contains(id);
             var card=ProgressItem.From(job,Bytes);
             var extra=open?Details(job).ToArray():[];
-            yield return new("",editing?"select":"task",extra.Length>0?"open":"closed",()=>
+            yield return new("",editing?"select":"task",extra.Length>0?"open":"closed",editing&&!job.Done()?null:()=>
             {
                 if(editing){Select(job);return;}
                 if(!expanded.Remove(id))expanded.Add(id);Render();
