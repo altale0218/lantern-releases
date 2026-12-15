@@ -43,9 +43,26 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         return UIApplication.SharedApplication.OpenUrlAsync(settings, new UIApplicationOpenUrlOptions());
     }
 
-    public async Task OpenAltStoreAsync(string? version)
+    public Task<bool> ConfirmAppleRouteAsync(string source)
     {
-        string target = version is null ? ServerUpdateClient.AltStoreSource : ServerUpdateClient.ApplePackage(version);
+        var owner = presenter();
+        if (owner is UIAlertController || owner.View?.Window is null) return Task.FromResult(false);
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var line = source == "gitee" ? "国内 · Gitee" : "国际 · GitHub";
+        var alert = UIAlertController.Create("使用" + line + "？",
+            "确认后，闪传将固定使用这条线路检查更新、打开订阅源和下载备用 IPA。以后无法在应用内更改。",
+            UIAlertControllerStyle.Alert);
+        alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, _ => result.TrySetResult(false)));
+        alert.AddAction(UIAlertAction.Create("确认并锁定", UIAlertActionStyle.Default, _ => result.TrySetResult(true)));
+        owner.PresentViewController(alert, true, null);
+        return result.Task;
+    }
+
+    public async Task OpenAltStoreAsync(string source, string? version, bool copyOnly = false)
+    {
+        var feed = ServerUpdateClient.AppleFeed(source);
+        if (copyOnly) { UIPasteboard.General.String = feed; return; }
+        string target = version is null ? feed : ServerUpdateClient.ApplePackage(version, source);
         string action = version is null ? "source" : "install";
         foreach (string scheme in new[] { "altstore-classic", "altstore" })
         {
@@ -55,7 +72,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         var alert = UIAlertController.Create("未能打开 AltStore Classic",
             "安装 AltStore Classic 后，可在「来源」中粘贴闪传测试源地址。", UIAlertControllerStyle.Alert);
         alert.AddAction(UIAlertAction.Create("复制订阅地址", UIAlertActionStyle.Default,
-            _ => UIPasteboard.General.String = ServerUpdateClient.AltStoreSource));
+            _ => UIPasteboard.General.String = feed));
         alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, null));
         presenter().PresentViewController(alert, true, null);
     }

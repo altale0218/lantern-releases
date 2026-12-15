@@ -22,7 +22,7 @@ public sealed record ServerRelease(string Version,string Platform,string Channel
     {
         bool origin = Platform switch
         {
-            "iOS" or "iPadOS" => Source=="altstore" && Channel=="beta" && VersionCode is null,
+            "iOS" or "iPadOS" => Source is "altstore" or "altstore-cn" && Channel=="beta" && VersionCode is null,
             "Android" or "Windows" => Source is "github" or "gitee" && Channel is "stable" or "beta" &&
                 (Platform=="Android" ? VersionCode is >0 : VersionCode is null),
             _ => false
@@ -94,29 +94,104 @@ public sealed class ServerUpdateClient : IDisposable
     }
 
     public const string AltStoreSource = "https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json";
-    public static string ApplePackage(string version) => Mirrors[0].Releases + "v" + version + "/Lantern-iOS.ipa";
+    public const string AltStoreChinaSource = "https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json";
+    public static string AppleFeed(string source) => source switch
+    {
+        "github" => AltStoreSource, "gitee" => AltStoreChinaSource,
+        _ => throw new InvalidDataException("请先确认更新线路")
+    };
+    public static string ApplePackage(string version, string source = "github") =>
+        Mirrors.Single(m => m.Id == source).Releases + "v" + version + "/Lantern-iOS.ipa";
     private record AppleVersion(string Version, string DownloadURL, long Size, string LocalizedDescription, string Sha256);
     private record AppleApp(string BundleIdentifier, AppleVersion[] Versions);
     private record AppleSource(AppleApp[] Apps);
 
-    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token)
+    internal record AppleProbe(string Id, long Milliseconds, OtaView Result,
+        int Attempts = 0, int Failures = 0, long BytesPerSecond = 0, int? Variation = null)
+    {
+        public bool Usable => Result.Release != null && Attempts > Failures;
+        // Prefer completed samples, then estimated transfer cost with a variation penalty.
+        public double Cost => !Usable ? double.PositiveInfinity :
+            Milliseconds / 1000d + Result.Release!.Size / (double)BytesPerSecond * (1 + (Variation ?? 100) / 100d);
+    }
+
+    internal async Task<AppleProbe[]> MeasureAppleFeedsAsync(string platform, CancellationToken token)
+    {
+        async Task<AppleProbe> Probe(string id)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var result = await CheckAltStoreAsync(platform, token, id, 6);
+            long latency = Math.Max(1, (long)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (result.Release is not {} release) return new(id, latency, result);
+            const int attempts = 3;
+            var rates = new List<double>(attempts);
+            // Never store probe data or reuse it for installation. Some CDNs ignore Range.
+            int length = (int)Math.Min(256 * 1024, release.Size / 4);
+            if (length == 0) return new(id, latency, result);
+            var mirror = Mirrors.Single(m => m.Id == id);
+            var url = new Uri(ApplePackage(release.Version, id));
+            byte[] buffer = new byte[Math.Min(length, 32768)];
+            for (int i = 0; i < attempts; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(TimeSpan.FromSeconds(4));
+                try
+                {
+                    long offset = i * length;
+                    start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    using var response = await RequestAsync(mirror, url, HttpMethod.Get, deadline.Token,
+                        sample: new RangeHeaderValue(offset, offset + length - 1));
+                    var headers = response.Content.Headers;
+                    if (response.StatusCode == HttpStatusCode.PartialContent)
+                    {
+                        var range = headers.ContentRange;
+                        if (range?.Unit != "bytes" || range.From != offset || range.To != offset + length - 1 ||
+                            range.Length != release.Size || headers.ContentLength is long size && size != length) continue;
+                    }
+                    else if (response.StatusCode != HttpStatusCode.OK || headers.ContentLength != release.Size) continue;
+                    await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+                    for (int left = length; left > 0;)
+                    {
+                        int read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(left, buffer.Length)), deadline.Token);
+                        if (read == 0) throw new EndOfStreamException();
+                        left -= read;
+                    }
+                    double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
+                    rates.Add(length / Math.Max(.001, seconds));
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException) { }
+            }
+            token.ThrowIfCancellationRequested();
+            var average = rates.Count == 0 ? 0 : rates.Average();
+            int? variation = rates.Count < 2 ? null :
+                (int)Math.Round(100 * Math.Sqrt(rates.Average(r => Math.Pow(r - average, 2))) / average);
+            return new(id, latency, result, attempts, attempts - rates.Count,
+                rates.Count == 0 ? 0 : Math.Max(1, (long)rates.Order().ElementAt((rates.Count - 1) / 2)), variation);
+        }
+        return await Task.WhenAll(Probe("github"), Probe("gitee"));
+    }
+
+    internal async Task<OtaView> CheckAltStoreAsync(string platform, CancellationToken token, string source = "github", int seconds = 12)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
         try
         {
-            var url = new Uri(AltStoreSource);
-            var data = await ReadAsync(Mirrors[0] with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
+            var url = new Uri(AppleFeed(source));
+            var mirror = Mirrors.Single(m => m.Id == source);
+            var data = await ReadAsync(mirror with { Hosts = [url.IdnHost] }, url, 128 * 1024, deadline.Token, noRedirect: true);
             var app = JsonSerializer.Deserialize<AppleSource>(data, Json)?.Apps?
                 .FirstOrDefault(item => item?.BundleIdentifier == AppRelease.PackageId);
             var entry = app?.Versions?.FirstOrDefault();
             if (entry is null || !TryVersion(entry.Version, out var version) ||
-                entry.DownloadURL != ApplePackage(entry.Version) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
+                entry.DownloadURL != ApplePackage(entry.Version, source) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
                 entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
                 entry.LocalizedDescription is not { Length: <= 6000 })
                 return new("failed", "AltStore 更新源信息无效，请稍后重试");
             var installed = Version.Parse(AppRelease.Version);
-            var release = new ServerRelease(entry.Version, platform, "beta", "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
+            var release = new ServerRelease(entry.Version, platform, "beta", source == "gitee" ? "altstore-cn" : "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
             if (version < installed) return new("current", "当前版本高于更新源版本");
             return version == installed ? new("current", "已是最新测试版", release)
                 : new("available", "在 AltStore Classic 中确认更新", release);
@@ -286,7 +361,8 @@ public sealed class ServerUpdateClient : IDisposable
     internal async Task DownloadAsync(ServerRelease release,string path,Action<long> progress,CancellationToken token)
     {
         if(!release.IsValid())throw new InvalidDataException("更新包清单无效");
-        var mirror=Mirrors.Single(m=>m.Id==(release.Source=="altstore"?"github":release.Source));
+        var origin = release.Source switch { "altstore" => "github", "altstore-cn" => "gitee", _ => release.Source };
+        var mirror=Mirrors.Single(m=>m.Id==origin);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
         var ct=deadline.Token;
@@ -315,13 +391,13 @@ public sealed class ServerUpdateClient : IDisposable
             throw new CryptographicException("下载文件的 SHA-256 校验失败");
     }
 
-    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false)
+    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false,RangeHeaderValue? sample=null)
     {
         for(int hop=0;hop<=5;hop++)
         {
             if(url.Scheme!=Uri.UriSchemeHttps||!url.IsDefaultPort||url.UserInfo.Length!=0||!mirror.Hosts.Contains(url.IdnHost,StringComparer.OrdinalIgnoreCase))
                 throw new InvalidDataException("更新服务器跳转地址无效");
-            var response=await SendWithRetryAsync(mirror,url,method,token);
+            var response=await SendWithRetryAsync(mirror,url,method,token,sample);
             if(response.IsSuccessStatusCode)return response;
             var status=response.StatusCode;
             var location=response.Headers.Location;
@@ -334,8 +410,16 @@ public sealed class ServerUpdateClient : IDisposable
         throw new InvalidDataException("更新服务器重定向过多");
     }
 
-    private async Task<HttpResponseMessage> SendWithRetryAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token)
+    private async Task<HttpResponseMessage> SendWithRetryAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,RangeHeaderValue? sample=null)
     {
+        if (sample != null)
+        {
+            // Count a failed sample as-is. Retrying would conceal intermittent errors.
+            using var probe = new HttpRequestMessage(method, url);
+            probe.Headers.Range = sample;
+            probe.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+            return await http.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead, token);
+        }
         for(int attempt=0;;attempt++)
         {
             try

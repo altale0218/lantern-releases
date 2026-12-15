@@ -34,6 +34,7 @@ public sealed class MainActivity : Activity
     private bool showProgress;
     private BackCallback? backCallback;
     private bool navigatingBack;
+    private NativeControls? controls;
     private string startupStage = "创建页面";
     protected override async void OnCreate(Bundle? savedInstanceState)
     {
@@ -108,7 +109,7 @@ public sealed class MainActivity : Activity
     {
         Android.Util.Log.Error("Lantern.Startup", startupStage+": "+ex);
         if(destroyed||IsFinishing)return;
-        string diagnostic=$"Lantern 0.7.36\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
+        string diagnostic=$"Lantern 0.7.37\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
         var panel=new Android.Widget.LinearLayout(this){Orientation=Android.Widget.Orientation.Vertical};
         panel.SetPadding(32,64,32,32);
         var text=new Android.Widget.TextView(this){Text="启动未完成，请复制下面的诊断信息。\n\n"+diagnostic};
@@ -160,15 +161,25 @@ public sealed class MainActivity : Activity
             using var doc=JsonDocument.Parse(message); int id=doc.RootElement.GetProperty("id").GetInt32();
             var command=doc.RootElement.GetProperty("command");
             object result;
+            if (ready && id == 0 && controls?.Handle(command) == true) return;
             switch(command.GetProperty("type").GetString())
             {
+                case "device-info" when ready && activityStarted && id > 0:
+                    controls?.ShowInfo(host,controller,appliedDark==true,command.GetProperty("tint").GetInt32());
+                    result=new{ok=true};break;
                 case "startup-notification-invite":transferNotifications?.InvitePermission();result=new{ok=true};break;
                 case "notification-permission":transferNotifications?.RequestPermission();result=new{ok=true};break;
                 case "notification-settings":transferNotifications?.OpenSettings();result=new{ok=true};break;
                 case "test-transfer-notification":result=new{ok=true,message=transferNotifications?.Preview(true)};break;
                 default:result=await controller.DispatchAsync(command);break;
             }
-            if(id==0){ready=true;ApplyTheme();string stateJson=JsonSerializer.Serialize(await controller.GetStateAsync(includeThumbnailData: false),AppController.Json);web.EvaluateJavascript("window.lantern?.setState("+stateJson+",true)",null);web.PostVisualStateCallback(0,new ReadyFrame(this));}
+            if(id==0){
+                ready=true;ApplyTheme();
+                string stateJson=JsonSerializer.Serialize(await controller.GetStateAsync(includeThumbnailData: false),AppController.Json);
+                controls??=new NativeControls(this,root,web);
+                web.EvaluateJavascript("window.LanternAndroidControls=true;window.lantern?.setState("+stateJson+",true)",null);
+                web.PostVisualStateCallback(0,new ReadyFrame(this));
+            }
             string json=JsonSerializer.Serialize(result,AppController.Json);
             if(!destroyed)web.EvaluateJavascript($"window.lanternNativeResult?.({id},{json})",null);
             if(ready&&showProgress){showProgress=false;web.EvaluateJavascript("window.lantern?.showProgress()",null);}
@@ -266,6 +277,7 @@ public sealed class MainActivity : Activity
             if(OperatingSystem.IsAndroidVersionAtLeast(33)&&backCallback is not null)
             {OnBackInvokedDispatcher.UnregisterOnBackInvokedCallback(backCallback);backCallback.Dispose();backCallback=null;}
             transferNotifications?.Close();
+            controls?.Dispose();
             try { if(multicast?.IsHeld==true)multicast.Release(); } catch(Exception ex){Android.Util.Log.Warn("Lantern.Cleanup",ex.Message);}
             try{web?.RemoveJavascriptInterface("LanternNative");web?.StopLoading();web?.Destroy();bridge?.Dispose();}
             catch(Exception ex){Android.Util.Log.Warn("Lantern.Cleanup",ex.ToString());}

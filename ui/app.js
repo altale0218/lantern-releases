@@ -126,6 +126,7 @@ function openUpdates(){
  leaveSpeedTest();
  page='updates';
  render();
+ if(window.LanternUIKit&&!appleRoute()&&(!state.ota?.phase||state.ota.phase==='idle'))void command('ota-check');
 }
 function backFromSecondary(){
  const previous=page==='chat'?chatReturnPage:page==='updates'?updatesReturnPage:page==='speed-test'?speedReturnPage:'';
@@ -165,7 +166,7 @@ function render(){
  ],{duration:detail?185:140,easing:motionEase});
  if(animation){
   routeEntry=animation;
-  animation.finished.then(()=>{if(routeEntry===animation)routeEntry=null},()=>{});
+  animation.finished.then(()=>{if(routeEntry===animation){routeEntry=null;queueSwitchLayout()}},()=>{});
  }
 }
 function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMenu();if(fileMenu){const task=state.tasks.find(t=>t.id===fileMenu.dataset.task),f=task?.files.find(f=>f.id===fileMenu.dataset.file);if(!task||!f||f.deleted||fileUsable(f,task)!==(fileMenu.dataset.usable==='true'))closeFileMenu();}
@@ -180,7 +181,7 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  const peerAvatar=page==='chat'&&current?.device?'<span class="conversation-avatar '+(current.device.online?'is-online':'')+'" aria-hidden="true">'+icon(deviceIcon(current.device.platform))+'</span>':'';
  const secondaryActions=page==='chat'?'<div class="chat-header-actions"><button class="icon-btn" data-action="chat-search" aria-label="查找聊天记录" title="查找聊天记录"'+(current?.items.length?'':' disabled')+'>'+icon('search')+'</button>'+
   '<button class="icon-btn" data-action="chat-record-menu" aria-label="聊天记录管理" aria-pressed="'+recordMode+'" title="'+(recordMode?'退出记录多选':'管理聊天记录')+'">'+icon('log')+'</button>'+updateButton+'</div>':updateButton;
- const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.36'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+(applePlatform(state.self.platform)&&page==='transfer'?'<button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
+ const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.37'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+((applePlatform(state.self.platform)||state.self.platform==='Android')&&page==='transfer'?'<button class="icon-btn info-entry" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
  const activeTransfers=secondary?0:state.tasks.reduce((count,task)=>count+(isActiveFileTask(task)?1:0),0);
  const sidebar=secondary?'':'<aside class="sidebar"><div class="brand"><div class="brand-icon">'+icon('bolt')+'</div><span>闪传<small>LANTERN</small></span></div><div class="nav-label">设备与传输</div><nav aria-label="主导航">'+navigationButtons(activeTransfers,false)+'</nav><div class="sidebar-foot">'+(state.settings.showSidebarSecurityHint?'<div class="secure-note">'+icon('shield','shield')+'<h3>只在你的设备之间</h3><p>密码认证配对 · 端到端加密<br>无需服务器，文件留在局域网。</p><button class="link" data-page="settings">查看安全设置 '+icon('arrow')+'</button></div>':'')+'<div class="self-device"><div class="self-avatar">'+icon(deviceIcon(state.self.platform))+'</div><div class="grow"><b>'+esc(state.self.name)+'</b><small>本机 · '+esc(state.self.platform)+'</small></div><button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button></div></div></aside>';
  const content=page==='transfer'?transferPage():page==='progress'?progressPage():page==='history'?historyPage():page==='chat'?chatPage(current):page==='updates'?updatesPage():page==='speed-test'?speedTestPage():settingsPage();
@@ -190,6 +191,7 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
   if(input&&input!==document.activeElement&&input.value!==draft)input.value=draft;
  }
  if(changed){scrollChat();watchThumbnailTiles();}
+ if(window.LanternUIKit||window.LanternAndroidControls)syncSwitchLayout(changed||sizingChanged);
  if(changed||sizingChanged)queueChatResize();
 }
 
@@ -590,6 +592,42 @@ function scrollChat(){
  updateChatScroll(log);
 }
 
+let observedSettings=null,switchObserver=null,switchFrame=0;
+function queueSwitchLayout(){
+ if(!(window.LanternUIKit||window.LanternAndroidControls)||page!=='settings'||switchFrame)return;
+ switchFrame=requestAnimationFrame(()=>{
+  switchFrame=0;
+  if(page!=='settings'||!observedSettings?.isConnected)return;
+  const transform=getComputedStyle(observedSettings.closest('.content')).transform;
+  const offset=transform==='none'?null:new DOMMatrixReadOnly(transform);
+  const items=[...observedSettings.querySelectorAll('[data-toggle]')].map(button=>{
+   const bounds=button.getBoundingClientRect();
+   return {key:button.dataset.toggle,x:bounds.left+bounds.width/2+scrollX-(offset?.e||0),y:bounds.top+bounds.height/2+scrollY-(offset?.f||0),
+    on:button.getAttribute('aria-checked')==='true',busy:button.disabled,label:button.getAttribute('aria-label'),
+    hint:document.getElementById(button.getAttribute('aria-describedby'))?.textContent||''};
+  });
+  const top=document.querySelector('.topbar')?.getBoundingClientRect().bottom||0;
+  const bottom=document.querySelector('.mobile-nav')?.getBoundingClientRect().height||0;
+  window.LanternNative.postMessage(JSON.stringify({id:0,command:{type:'switch-layout',items,top,bottom,tint:applyAccent()}}));
+ });
+}
+function syncSwitchLayout(changed){
+ const grid=page==='settings'?document.querySelector('.preferences-grid'):null;
+ if(grid!==observedSettings){
+  switchObserver?.disconnect();
+  observedSettings=grid;
+  if(!grid){
+   if(window.LanternAndroidControls)window.LanternNative.postMessage(JSON.stringify({id:0,command:{type:'switch-hide'}}));
+   return;
+  }
+  switchObserver??=new ResizeObserver(queueSwitchLayout);
+  for(const row of document.querySelectorAll('.settings-group,.setting-toggle,.settings-heading,.topbar,.mobile-nav'))switchObserver.observe(row);
+  changed=true;
+ }
+ if(changed)queueSwitchLayout();
+}
+window.visualViewport?.addEventListener('resize',queueSwitchLayout);
+window.addEventListener('resize',queueSwitchLayout);
 function settingToggle(key,title,desc){
  const enabled=Boolean(state.settings[key]),hint='setting-note-'+key;
  return `<div class="setting setting-toggle"><b>${esc(title)}</b><button class="toggle ${enabled?'on':''}" data-toggle="${key}" ${pendingSettings.has(key)?'disabled aria-busy="true"':''} role="switch" aria-checked="${enabled}" aria-label="${esc(title)}" aria-describedby="${hint}"></button><small id="${hint}">${esc(desc)}</small></div>`;
@@ -609,7 +647,7 @@ function sizingSettings(){return [['uiScale','界面缩放','调整整体控件�
 function updatesPage(){
  return '<div class="update-layout">'+updateSettings()+
   '<section class="settings-group current-release"><h2>'+icon('log')+'当前版本更新日志</h2><b class="update-version">Lantern '+
-  esc(state.version||'0.7.36')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
+  esc(state.version||'0.7.37')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
 }
 const updateServers={auto:'自动选择',github:'GitHub',gitee:'Gitee'};
 const updateChannels={stable:'稳定版',beta:'测试版'};
@@ -623,8 +661,30 @@ function updateReleaseLog(notes){
  return (excerpt?'<p class="update-note-preview">'+esc(excerpt)+'</p>':'')+
   '<details class="update-release-log" data-motion-disclosure><summary>查看完整更新日志</summary><pre class="release-notes">'+esc(notes)+'</pre></details>';
 }
+function appleRoute(){
+ const source=state.settings.updateSource;
+ return source==='gitee'?'国内 · Gitee':source==='github'?'国际 · GitHub':'';
+}
+function appleRoutePicker(update,checking){
+ const probes=Array.isArray(update.sources)?update.sources:[];
+ const options=['gitee','github'].map(id=>{
+  const probe=probes.find(p=>p.id===id),valid=Boolean(probe?.version);
+  const label=id==='gitee'?'国内 · Gitee':'国际 · GitHub';
+  const detail=valid?probe.milliseconds+' ms · v'+esc(probe.version):checking?'检测中…':update.phase==='idle'?'待检测':'暂不可用';
+  const stats=probe?.attempts?'<small>'+(valid?bytes(probe.bytesPerSecond)+'/s · '+(probe.variation==null?'波动待定':'波动 '+probe.variation+'%')+'<br>':'')+
+   '采样失败 '+probe.failures+' / '+probe.attempts+'</small>':'';
+  return '<button class="line-choice" data-line="'+id+'" '+(valid?'':'disabled')+'><span><b>'+label+
+   '</b><small>'+detail+'</small>'+stats+'</span>'+(probe?.recommended?'<strong>推荐</strong>':'')+(valid?icon('arrow'):'')+'</button>';
+ }).join('');
+ return '<section class="settings-group update-console" data-render-key="route-choice"><h2>'+icon('download')+' 选择 AltStore 更新线路</h2>'+
+  '<p class="update-help">同时检测两个订阅源，每条线路试读 3 次。每轮共读取最多 1.5 MiB 样本，无需定位，不保存文件。</p>'+
+  '<div class="line-choices">'+options+'</div><p class="update-status" role="status">'+esc(update.message||'正在准备检测…')+'</p>'+
+  '<p class="update-help">短时测速包含连接耗时。波动越小越稳定，采样失败不等于网络丢包。确认后无法在闪传内切换，请在常用网络下选择。</p>'+
+  '<button class="btn secondary" data-action="ota-check" '+(checking?'disabled':'')+'>'+icon('refresh')+(checking?'正在检测…':'重新检测')+'</button></section>';
+}
 function appleUpdateSettings(){
  const update=state.ota||{},checking=update.phase==='checking';
+ if(window.LanternUIKit&&!appleRoute())return appleRoutePicker(update,checking);
  const release=update.phase==='available'?update.release:null;
  const downloading=['downloading','verifying'].includes(update.phase);
  const file=update.release;
@@ -634,12 +694,13 @@ function appleUpdateSettings(){
  const progress=downloading&&file?'<div class="update-telemetry"><progress max="'+file.size+'" value="'+(update.completed||0)+'" aria-label="IPA 下载进度"></progress>'+
   '<p>'+bytes(update.completed||0)+' / '+bytes(file.size)+'</p><button class="btn secondary" data-action="ota-cancel">取消下载</button></div>':'';
  return '<section class="settings-group update-console" data-render-key="altstore"><h2>'+icon('download')+' AltStore Classic</h2>'+
-  '<p class="update-release-meta">测试版 · iPhone 和 iPad</p>'+
+  '<p class="update-release-meta">测试版 · '+(appleRoute()||'iPhone 和 iPad')+'</p>'+
   (release?'<h3>Lantern '+esc(release.version)+' · '+bytes(release.size)+'</h3>'+updateReleaseLog(release.notes):'')+
   '<p class="update-status" role="status">'+esc(update.message||'添加闪传测试源，后续版本可在 AltStore 中更新。')+'</p>'+
   progress+'<div class="update-actions">'+(release?'<button class="btn primary" data-action="altstore-install">通过 AltStore 更新</button>':'')+
   '<button class="btn secondary" data-action="ota-check" '+(checking||downloading?'disabled':'')+'>'+icon('refresh')+(checking?'正在检查…':'检查更新')+'</button>'+
-  '<button class="btn '+(release?'ghost':'primary')+'" data-action="altstore-source">添加测试源</button></div>'+
+  '<button class="btn '+(release?'ghost':'primary')+'" data-action="altstore-source">打开 AltStore 添加源</button>'+
+  '<button class="btn ghost" data-action="altstore-copy">'+icon('copy')+'复制订阅链接</button></div>'+
   '<p class="update-help">使用原 Apple 账户在 AltStore Classic 中重签并安装。请保持 AltServer 可连接。</p>'+
   (downloading?'':backup)+'</section>';
 }
@@ -713,8 +774,8 @@ function settingsPage(){const windows=state.self.platform==='Windows',apple=appl
 <section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${accentChooser()}${sizingSettings()}</section>
 <section class="settings-group" data-render-key="settings-files"><h2>${icon('log')} 文件与记录</h2>${settingToggle('thumbnails','图片和视频缩略图','在本机生成预览；接收文件完成校验后才生成。')}${settingToggle('history','保存聊天与传输记录','文字、记录与缩略图加密保存在本机；关闭后仅保留当前会话。')}${windows?settingToggle('allowFileDrop','拖拽文件发送','拖入窗口任意位置，再选择一个或多个发送对象。'):''}<details class="advanced-settings" data-motion-disclosure><summary>高级传输选项</summary><div class="setting"><div class="grow"><b>发送速度上限</b><small>为其他应用预留带宽。</small></div><select data-setting="limitMiB" aria-label="发送速度上限">${[[0,'不限速'],[10,'10 MB/s'],[30,'30 MB/s'],[60,'60 MB/s']].map(([v,l])=>'<option value="'+v+'" '+(Number(state.settings.limitMiB)===v?'selected':'')+'>'+l+'</option>').join('')}</select></div></details></section>
 ${apple?'':`<section class="settings-group" data-render-key="settings-notifications"><h2>${icon('bell')} 通知</h2>${windows?settingToggle('windowsNotifications','系统传输通知','显示传输开始、完成与失败；点击通知返回应用。')+settingToggle('windowsTaskbarProgress','任务栏传输进度','在任务栏图标显示任务合并进度。'):settingToggle('transferNotifications','通知栏传输状态','合并显示进度、速度与结果；传输期间请保持应用运行。')}${settingToggle('notificationDetails','在通知中显示文件名','默认关闭，保护通知区域的内容隐私。')}${windows?'':'<div class="setting"><div class="grow"><b>系统通知权限</b><small>'+(status.enabled?'已允许系统通知，可在系统设置管理。':'需要系统授权才能显示通知栏传输状态。')+'</small></div><button class="btn secondary" data-action="'+(status.enabled?'notification-settings':'notification-permission')+'">'+(status.enabled?'系统设置':'允许通知')+'</button></div>'}</section>`}
-<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.36'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
-<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.36')}</span></h2></div><div class="about-actions"><button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
+<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.37'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
+<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.37')}</span></h2></div><div class="about-actions">${!windows?'<button class="btn ghost" data-action="self">本机信息</button>':''}<button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
 let modalOrigin=null,modalRevision=0;
 function patchModalContent(html,type){
  const titlePattern=/<h2(?=\s|>)(?![^>]*\bid=)/i;
@@ -748,7 +809,7 @@ function openModal(html,type){
 function closeModal(){const wasConnection=modalType==='network';const resume=resumeSend&&['pair','pair-wait','pair-confirm'].includes(modalType);if(modalType==='send')sendPreview=null;resumeSend=false;if(!modal.hidden)sendNativePresentationState(false);modal.hidden=true;app.inert=false;window.LanternDOM.patch(modal,'');modalType=null;const origin=modalOrigin;modalOrigin=null;if(resume)sendModal();else if(origin?.isConnected)origin.focus({preventScroll:true});if(wasConnection)queueMicrotask(()=>updatePrompts(state));}
 
 function sendNativePresentationState(open){
- if(window.LanternNativePlatform)window.LanternNative?.postMessage(JSON.stringify({id:0,command:{type:'modal-state',open}}));
+ if(window.LanternNativePlatform||window.LanternAndroidControls)window.LanternNative?.postMessage(JSON.stringify({id:0,command:{type:'modal-state',open}}));
 }
 function modalTop(i){return`<div class="modal-top">${icon(i)}<button class="icon-btn" data-action="close-modal" aria-label="关闭">${icon('close')}</button></div>`}
 function isIPv4Address(address){
@@ -1165,7 +1226,11 @@ if(b.dataset.saveIpa){
  else toast('请在 iPhone 或 iPad 上下载');
  return;
 }
-if(b.dataset.action==='altstore-source'||b.dataset.action==='altstore-install'){
+if(b.dataset.line){
+ if(window.LanternUIKit&&!appleRoute())await command('altstore-choose',{source:b.dataset.line});
+ return;
+}
+if(['altstore-source','altstore-install','altstore-copy'].includes(b.dataset.action)){
  if(state.mode==='native')await command(b.dataset.action);
  else toast('请在 iPhone 或 iPad 上打开 AltStore Classic');
  return;
@@ -1349,7 +1414,7 @@ if(b.dataset.action==='diagnostics-save'||b.dataset.action==='diagnostics-upload
  return;
 }
 switch(b.dataset.action){case'speed-retry':await beginSpeedTest();break;case'speed-stop':await stopSpeedTest();break;case'connection-help':connectionHelp();break;case'help-manual-pair':closeModal();await pairModal('send');break;case'privacy-info':privacyInfo();break;case'dismiss-connection-banner':connectionBannerDismissed=true;render();break;case'clear-conversation-search':conversationSearch='';render();document.getElementById('conversation-search')?.focus({preventScroll:true});break;case'remove-offline-targets':sendTargets=new Set([...sendTargets].filter(id=>state.devices.some(d=>d.id===id&&d.online&&d.trusted)));refreshSendDialog();break;case'release-done':await acknowledgeRelease();closeModal();break;case'chat-back':case'secondary-back':backFromSecondary();break;case'view-update':closeModal();openUpdates();break;case'open-updates':openUpdates();break;case'chat-record-menu':case'chat-manage':toggleChatRecords();break;case'chat-more':{const log=document.getElementById('chat-log'),height=log?.scrollHeight||0,top=log?.scrollTop||0;chatLimit+=60;chatStick=false;render();const next=document.getElementById('chat-log');if(next)next.scrollTop=top+next.scrollHeight-height;break;}case'ota-check':if(state.mode==='preview')toast('请在客户端中检查服务器更新');else await command('ota-check');break;case'ota-download':case'ota-install':case'ota-cancel':case'ota-clear':await command(b.dataset.action);break;case'pair-from-send':resumeSend=true;await pairModal();break;case'record-mode':recordMode=!recordMode;recordSelection.clear();render();break;case'select-records':recordSelection=new Set(visibleRecords().filter(recordEligible).map(t=>t.id).slice(0,recordSelectionLimit));render();break;case'delete-records':if(recordSelection.size)openModal(`${modalTop('log')}<h2>删除 ${recordSelection.size} 条记录？</h2><p>仅删除所选已结束任务的记录，源文件和接收文件都会保留。</p><div class="modal-actions"><button class="btn secondary" data-action="close-modal">取消</button><button class="btn danger" data-action="confirm-records">仅删除记录</button></div>`,'delete-records');break;case'confirm-records':{b.disabled=true;const ids=[...recordSelection];const result=state.mode==='preview'?{ok:true}:await command('delete-records',{ids,confirmed:true});if(result?.ok){if(state.mode==='preview')state.tasks=state.tasks.filter(t=>!recordSelection.has(t.id));recordSelection.clear();recordMode=false;closeModal();render()}else b.disabled=false;break;}case'reset-receive-folder':case'test-windows-notification':if(state.mode==='preview')toast('请在 Windows 客户端使用此功能');else await command(b.dataset.action);break;case'test-transfer-notification':case'notification-permission':case'notification-settings':if(state.mode==='preview')toast('请在安卓客户端测试系统通知');else await command(b.dataset.action);break;case'refresh-devices':await refreshDevices();break;case'manual-address':await pairModal('send');break;case'choose-receive-folder':await command('choose-receive-folder');break;case'pair':await pairModal();break;case'close-modal':{const revision=modalRevision;if(['pair','pair-confirm','pair-wait'].includes(modalType)&&state.mode!=='preview')await command('close-pairing');if(modalType==='release')await acknowledgeRelease();if(revision===modalRevision&&!modal.hidden)closeModal();break;}case'pick':chatSendReturn='';await pickFiles();break;case'collapse':{const tasks=shownProgressTasks().filter(t=>t.files.length),collapse=expandedIn(tasks);for(const task of tasks){if(collapse)expanded.delete(task.id);else expanded.add(task.id)}render();break;}case'send-selection':await submitSelection();break;case'refresh-code':if(state.mode!=='preview'){state.pairCode=null;await command('close-pairing')}await pairModal('receive');break;case'connect-pair':{const address=document.getElementById('peer-address').value.trim(),code=document.getElementById('peer-code').value.trim();if(!/^\d{8}$/.test(code)){toast('请输入 8 位数字匹配码');break}if(!isIPv4Address(address)){toast('请输入对方的局域网 IPv4 地址');break}if(state.mode==='preview'){toast('这是配对流程预览，请在原生应用中建立连接');break}b.disabled=true;b.textContent='正在验证匹配码…';const endpoint=pairEndpoint?.address===address&&Number.isInteger(pairEndpoint.port)&&pairEndpoint.port>0&&pairEndpoint.port<=65535?{port:pairEndpoint.port}:{};
-const r=await command('pair',{address,code,...endpoint});if(r?.ok)pairWaiting();else{b.disabled=false;b.textContent='验证并配对'}break}case'clear-history':openModal(`${modalTop('trash')}<h2>清空传输记录？</h2><p>将移除已结束任务的记录。已接收的文件仍保留在接收目录。</p><div class="modal-actions"><button class="btn secondary" data-action="close-modal">取消</button><button class="btn danger" data-action="confirm-clear">清空记录</button></div>`,'clear');break;case'confirm-clear':{b.disabled=true;if(state.mode==='preview'){state.tasks=state.tasks.filter(t=>!['completed','failed','cancelled','rejected'].includes(t.state));render()}else{const r=await command('clear-history');if(!r?.ok){b.disabled=false;break;}}closeModal();toast('已清空任务记录');break;}case'self':openModal(`${modalTop('monitor')}<h2>${esc(state.self.name)}</h2><p>平台：${esc(state.self.platform)}<br>局域网地址：${esc(state.address)}<br>传输端口：${state.port||53319}<br>${state.mode==='preview'?'示例设备信息':'收到文件保存在接收文件夹，可在任务中打开。'}</p>`,'info');break}});
+const r=await command('pair',{address,code,...endpoint});if(r?.ok)pairWaiting();else{b.disabled=false;b.textContent='验证并配对'}break}case'clear-history':openModal(`${modalTop('trash')}<h2>清空传输记录？</h2><p>将移除已结束任务的记录。已接收的文件仍保留在接收目录。</p><div class="modal-actions"><button class="btn secondary" data-action="close-modal">取消</button><button class="btn danger" data-action="confirm-clear">清空记录</button></div>`,'clear');break;case'confirm-clear':{b.disabled=true;if(state.mode==='preview'){state.tasks=state.tasks.filter(t=>!['completed','failed','cancelled','rejected'].includes(t.state));render()}else{const r=await command('clear-history');if(!r?.ok){b.disabled=false;break;}}closeModal();toast('已清空任务记录');break;}case'self':if(window.LanternAndroidControls||window.LanternUIKit){await command('device-info',{tint:applyAccent()});break}openModal(`${modalTop(deviceIcon(state.self.platform))}<h2>${esc(state.self.name)}</h2><p>平台：${esc(state.self.platform)}<br>局域网地址：${esc(state.address)}<br>传输端口：${state.port||53319}<br>${state.mode==='preview'?'示例设备信息':'收到文件保存在接收文件夹，可在任务中打开。'}</p>`,'info');break}});
 document.addEventListener('input',e=>{
  if(e.target.id==='send-device-search'){sendQuery=e.target.value;refreshSendDialog();return;}
  if(e.target.id==='conversation-search'){conversationSearch=e.target.value;render();return;}
@@ -1547,6 +1612,13 @@ window.addEventListener('resize',()=>closeFileMenu());window.addEventListener('b
 
 // Native hosts expose only a message bridge. No file paths or secrets enter JavaScript.
 const nativePost=window.LanternNative?m=>window.LanternNative.postMessage(m):window.chrome?.webview?m=>window.chrome.webview.postMessage(m):null;
+window.lantern.refreshSwitches=queueSwitchLayout;
+window.lantern.nativeSwitch=(key,value)=>{
+ if(!(window.LanternUIKit||window.LanternAndroidControls)||page!=='settings'||modalType||!['discoverable','autoAccept','history','thumbnails','transferNotifications','notificationDetails'].includes(key))return;
+ const button=document.querySelector('[data-toggle="'+key+'"]');
+ if(button&&!button.disabled&&Boolean(state.settings[key])!==value)button.click();
+ queueSwitchLayout();
+};
 window.lantern.nativeAction=action=>{
  if(modalType||welcomeCover)return;
  if(action==='pair'){pairModal();return;}

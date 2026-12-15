@@ -426,7 +426,7 @@ async function checkTouch(p,label){
    const card=getComputedStyle(document.querySelector('.release-send-card'));
    return document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.documentElement).backgroundColor==='rgb(13, 16, 22)'&&
     (document.documentElement.dataset.platform==='Android'
-     ?drop.backgroundColor==='rgba(0, 0, 0, 0)'&&card.backgroundImage.includes('linear-gradient')&&card.backgroundImage.includes('22, 29, 39')
+     ?drop.backgroundColor==='rgba(0, 0, 0, 0)'&&card.backgroundImage.includes('radial-gradient')&&card.backgroundColor==='rgb(22, 29, 39)'
      :drop.backgroundColor==='rgb(13, 16, 22)');
   }),platform+' theme colors switch atomically without a light flash')}
   for(const theme of ['light','dark']){
@@ -451,6 +451,53 @@ async function checkTouch(p,label){
   await p.locator('button[data-page="history"]:visible').first().click();await route(p,'history');await p.locator('#conversation-search').fill('可选择文字');
   check(await p.locator('#conversation-search').evaluate(e=>{e.setSelectionRange(0,e.value.length);return e.selectionEnd===e.value.length&&getComputedStyle(e).userSelect!=='none'}),platform+' text selection remains enabled');
   check(errors.length===0,platform+' no script errors');await p.close();
+ }
+ // Bridge contract only. Native rendering and platform dialogs require device/simulator checks.
+ for(const platform of ['Android','iOS','iPadOS']){
+  const p=await browser.newPage({viewport:platform==='iPadOS'?{width:1024,height:768}:{width:390,height:844}});
+  p.setDefaultTimeout(6000);
+  await p.addInitScript(platform=>{
+   window.commands=[];
+   if(platform==='Android')window.LanternAndroidControls=true;
+   else {window.LanternUIKit=true;window.LanternNativePlatform=platform}
+   localStorage.setItem('lantern.guide.v1','done');localStorage.setItem('lantern.welcome.v1','done');
+   window.LanternNative={postMessage(json){
+    const {id,command}=JSON.parse(json);
+    commands.push(command);
+    if(id)setTimeout(()=>window.lanternNativeResult(id,{ok:true}),20);
+   }};
+  },platform);
+  await p.goto('http://127.0.0.1:'+server.address().port);
+  await p.evaluate(s=>{window.fixture=s;window.lantern.setState(s)},fixture(platform));
+  await p.locator('.topbar [data-action=self]').evaluate(b=>b.click());
+  check(await p.evaluate(()=>commands.some(c=>c.type==='device-info')&&document.querySelector('#modal').hidden),platform+' requests native device panel only');
+  await p.evaluate(()=>window.lantern.openTab('settings'));
+  await route(p,'settings');
+  await p.waitForFunction(()=>commands.some(c=>c.type==='switch-layout'));
+  const layout=await p.evaluate(()=>commands.filter(c=>c.type==='switch-layout').at(-1));
+  check(layout.items.length===(platform==='Android'?6:4)&&layout.items.every(i=>i.label&&i.x>0&&i.y>0),platform+' native switch anchors');
+  await p.evaluate(()=>{window.lantern.nativeSwitch('history',false);window.lantern.nativeSwitch('history',false)});
+  check(await p.evaluate(()=>commands.filter(c=>c.type==='setting'&&c.key==='history').length===1),platform+' single setting write');
+  await p.evaluate(()=>window.lantern.nativeAction('open-updates'));
+  await route(p,'updates');
+  if(platform==='Android'){
+   check(await p.evaluate(()=>commands.some(c=>c.type==='switch-hide')),'Android removes switches on navigation');
+  }else{
+   check(await p.evaluate(()=>commands.some(c=>c.type==='ota-check')),'first visit checks routes');
+   await p.evaluate(()=>{fixture.ota={phase:'choosing',sources:[{id:'gitee',milliseconds:50,version:'1.0.0',bytesPerSecond:65536,variation:15,attempts:3,failures:1,recommended:true},{id:'github'}]};window.lantern.setState(fixture)});
+   const reading=await p.locator('[data-line=gitee]').innerText();
+   check(reading.includes('波动 15%')&&reading.includes('采样失败 1 / 3')&&reading.includes('/s'),'short download metrics labeled');
+   check(await p.locator('[data-line=github]').isDisabled()&&await p.locator('[data-line=gitee] strong').isVisible(),'failed source disabled and recommendation displayed');
+   await p.locator('[data-line=gitee]').click();
+   check(await p.evaluate(()=>commands.some(c=>c.type==='altstore-choose'&&c.source==='gitee')),'request selected line');
+   await p.evaluate(()=>{fixture.settings.updateSource='gitee';fixture.ota={phase:'current'};window.lantern.setState(fixture)});
+   check(await p.locator('[data-line]').count()===0,'no route edits after native confirmation');
+   for(const type of ['altstore-copy','altstore-source']){
+    await p.locator('[data-action='+type+']').click();
+    check(await p.evaluate(type=>commands.some(c=>c.type===type),type),'handoff '+type);
+   }
+  }
+  await p.close();
  }
  fs.writeFileSync(path.join(output,'product-result.json'),JSON.stringify({success:true,checks},null,2));console.log('PASS '+checks+' public-preview UX and safe interaction checks');
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});

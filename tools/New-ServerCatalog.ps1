@@ -64,7 +64,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         localizedDescription=$notes;downloadURL=$origins.github+"v$Version/Lantern-iOS.ipa"
         size=$ipa.Length;minOSVersion=$info.minimum;sha256=(Get-FileHash -LiteralPath $ipa.FullName).Hash.ToLowerInvariant()
     }
-    $sourceFile=Join-Path $output "altstore-$Channel.json"
+    foreach($provider in @('github','gitee')){
+    if($provider -notin $Sources){continue}
+    $china=$provider -eq 'gitee'
+    $entry.downloadURL=$origins[$provider]+"v$Version/Lantern-iOS.ipa"
+    $fileName=if($china){"altstore-cn-$Channel.json"}else{"altstore-$Channel.json"}
+    $sourceFile=Join-Path $output $fileName
     $versions=@($entry)
     if(Test-Path -LiteralPath $sourceFile){
         $previous=(Get-Content -LiteralPath $sourceFile -Raw|ConvertFrom-Json).apps[0].versions
@@ -78,13 +83,21 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             name='闪传 Lantern';bundleIdentifier=$info.bundle;developerName='Lantern Contributors'
             localizedDescription='同一网络，文件轻松互传。与 iPhone、iPad、Android 和 Windows 设备配对，发送加密消息和文件。'
             iconURL='https://raw.githubusercontent.com/altale0218/lantern-releases/main/src/Lantern.iOS/Assets.xcassets/AppIcon.appiconset/Lantern.png'
-            tintColor='#567B24';category='utilities';versions=$versions
+            tintColor='#00765C';category='utilities';versions=$versions
             appPermissions=@{entitlements=@();privacy=$info.privacy}
         })
         news=@()
     }
+    if($china){
+        $label=if($Channel -eq 'beta'){'国内测试源'}else{'国内稳定源'}
+        $source.name="闪传 Lantern · $label"
+        $source.identifier="com.lantern.transfer.cn.$Channel"
+        $source.apps[0].iconURL='https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/main/src/Lantern.iOS/Assets.xcassets/AppIcon.appiconset/Lantern.png'
+        $source.apps[0].subtitle='局域网文件互传 · Gitee 国内下载'
+    }
     $null=New-Item -ItemType Directory -Path $output -Force
     [IO.File]::WriteAllText($sourceFile,($source|ConvertTo-Json -Depth 10)+[Environment]::NewLine,$encoding)
+    }
 }
 foreach($source in $origins.Keys){
     if($source -notin $Sources){continue}

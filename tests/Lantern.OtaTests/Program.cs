@@ -35,9 +35,40 @@ foreach(string platform in new[]{"iOS","iPadOS"})
 {
     var appleFeed=new FakeServers();
     var appleHost=new Host(platform,Path.Combine(root,platform));
-    await using var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed));
+    await using (var apple=new AppController(appleHost,new ServerUpdateClient(appleFeed)))
+    {
     await apple.InitializeAsync(0);
+    string line=platform=="iOS"?"gitee":"github";
+    var choose=new{type="altstore-choose",source=line};
+    Assert(!Ok(await Cmd(apple,choose))&&!Ok(await Cmd(apple,new{type="altstore-source"})),"No implicit route");
+    appleFeed.ConflictingHashes=true;
+    Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,choose)),"Conflicting Apple catalogs cannot be selected");
+    appleFeed.ConflictingHashes=false;
+    appleFeed.FailGitee=true;
+    Assert(Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-choose",source="gitee"})),"Unavailable route blocked");
+    appleFeed.FailGitee=false;
+    appleFeed.BadRanges=true;
+    Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,choose)),"Wrong range metadata and short responses cannot be selected");
+    appleFeed.BadRanges=false;
+    appleFeed.DropSample=true;
+    appleFeed.Requests.Clear();
     Assert(Ok(await Cmd(apple,check)),"AltStore source is readable");
+    await WaitPhase(apple,"choosing");
+    var lines=(await Update(apple)).GetProperty("sources").EnumerateArray().ToArray();
+    Assert(lines.Length==2&&lines.Count(l=>l.GetProperty("recommended").GetBoolean())==1,"Measure both and recommend one");
+    Assert(appleFeed.Requests.Count(u=>u.EndsWith(".ipa"))==6&&lines.All(l=>l.GetProperty("attempts").GetInt32()==3&&
+        l.GetProperty("bytesPerSecond").GetInt64()>0&&l.GetProperty("variation").GetInt32()>=0),"Bounded sampling, speed and variability");
+    Assert(lines.Single(l=>l.GetProperty("id").GetString()=="gitee").GetProperty("failures").GetInt32()==1&&
+        lines.Single(l=>l.GetProperty("id").GetString()=="github").GetProperty("recommended").GetBoolean(),"Prefer reliable samples");
+    Assert(appleHost.SavedIpa==null,"Measurement samples never saved");
+    Assert(!Ok(await Cmd(apple,choose)),"Cancellation leaves choice open");
+    appleHost.ConfirmLine=true;
+    Assert(Ok(await Cmd(apple,choose)),"Confirm route");
+    Assert(!Ok(await Cmd(apple,new{type="altstore-choose",source=line=="gitee"?"github":"gitee"})),"Immutable after confirmation");
+    Assert(!Ok(await Cmd(apple,new{type="ota-options",channel="beta",source="auto"})),"Desktop API cannot reset route");
+    Assert(Ok(await Cmd(apple,new{type="altstore-copy"}))&&appleHost.CopiedSource==ServerUpdateClient.AppleFeed(line),"Copy selected feed");
+    appleFeed.Requests.Clear();
+    Assert(Ok(await Cmd(apple,check))&&appleFeed.Requests.Single()==ServerUpdateClient.AppleFeed(line),"Recheck only locked route");
     await WaitPhase(apple,"available");
     Assert(Ok(await Cmd(apple,new{type="altstore-install"}))&&appleHost.AltStoreVersion!=null,"Manual AltStore handoff");
     Assert(!Ok(await Cmd(apple,download)),"Apple package is handled exclusively by AltStore");
@@ -53,8 +84,15 @@ foreach(string platform in new[]{"iOS","iPadOS"})
     Assert(Ok(await Cmd(apple,backup)),"Retry manual export");
     await WaitPhase(apple,"available");
     Assert(appleHost.SavedIpa is [1,3,3,7],"Only the verified IPA reaches Files");
+    Assert(appleFeed.Requests.Where(u=>u.EndsWith(".ipa")).All(u=>u==ServerUpdateClient.ApplePackage(appleHost.AltStoreVersion!,line)),"Manual file uses same route");
     appleFeed.ExternalRedirect=true;
     Assert(!Ok(await Cmd(apple,check))&&!Ok(await Cmd(apple,new{type="altstore-install"})),"Untrusted IPA links block installation");
+    }
+    var freshFeed=new FakeServers();
+    await using var restarted=new AppController(appleHost,new ServerUpdateClient(freshFeed));
+    await restarted.InitializeAsync(0);
+    await WaitPhase(restarted,"available");
+    Assert(freshFeed.Requests.Single()==ServerUpdateClient.AppleFeed(platform=="iOS"?"gitee":"github"),"Cold launch checks only the previously selected feed");
 }
 
 Assert(Ok(await Cmd(phone,check)),"Stable channel reports only stable releases");
@@ -244,7 +282,11 @@ sealed class Host(string platform,string directory):IPlatformHost
     public string? AltStoreVersion;
     public byte[]? SavedIpa;
     public string SaveApplePackage(string path,string version){SavedIpa=File.ReadAllBytes(path);return "Updates";}
-    public Task OpenAltStoreAsync(string? version){AltStoreVersion=version;return Task.CompletedTask;}
+    public bool ConfirmLine;
+    public string? CopiedSource;
+    public Task<bool> ConfirmAppleRouteAsync(string source)=>Task.FromResult(ConfirmLine);
+    public Task OpenAltStoreAsync(string source,string? version,bool copyOnly=false)
+    {if(copyOnly)CopiedSource=ServerUpdateClient.AppleFeed(source);else AltStoreVersion=version;return Task.CompletedTask;}
     public int Validations,Installs,PermissionRequests;
     public Task OpenUpdatePermissionAsync(){PermissionRequests++;return Task.CompletedTask;}
     public Task ValidateUpdateAsync(string file,ServerRelease manifest)
@@ -282,6 +324,7 @@ sealed class FakeServers : HttpMessageHandler
     private static readonly byte[] Payload=[1,3,3,7];
     private static readonly string Checksum=Convert.ToHexString(SHA256.HashData(Payload)).ToLowerInvariant();
     public bool FailGitHub,FailGitee,BadPayload,ConflictingHashes,LowAndroidCode,ExternalRedirect,OversizedCatalog;
+    public bool DropSample,BadRanges;
     public bool BlockReleaseApi,PublishStaticCatalog,StaticCatalogRedirect,StaleReleaseApi,OnlySourceReleaseFirst;
     public int GitHubServiceFailures,GitHubTransportFailures,LeadingBetaPages;
     public System.Collections.Concurrent.ConcurrentQueue<string> Requests {get;}=new();
@@ -291,14 +334,26 @@ sealed class FakeServers : HttpMessageHandler
         var url=request.RequestUri!;
         string route=url.AbsolutePath;
         Requests.Enqueue(url.AbsoluteUri);
-        if(url.AbsoluteUri==ServerUpdateClient.AltStoreSource)
+        if(url.AbsoluteUri is ServerUpdateClient.AltStoreSource or ServerUpdateClient.AltStoreChinaSource)
         {
-            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=Checksum,localizedDescription="测试更新",
-                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString())};
+            bool china=url.AbsoluteUri==ServerUpdateClient.AltStoreChinaSource;
+            if(china?FailGitee:FailGitHub)return Reply(HttpStatusCode.Forbidden);
+            var version=new{version=NextVersion.ToString(),size=Payload.Length,sha256=china&&ConflictingHashes?new string('a',64):Checksum,localizedDescription="测试更新",
+                downloadURL=ExternalRedirect?"https://example.invalid/other.ipa":ServerUpdateClient.ApplePackage(NextVersion.ToString(),china?"gitee":"github")};
             var catalog=new{apps=new[]{new{bundleIdentifier=AppRelease.PackageId,versions=new[]{version}}}};
             return Reply(HttpStatusCode.OK,new StringContent(JsonSerializer.Serialize(catalog)));
         }
         bool github=url.Host is "api.github.com" or "github.com" or "raw.githubusercontent.com";
+        if(route.EndsWith(".ipa") && request.Headers.Range is {} requested)
+        {
+            var range=requested.Ranges.Single();
+            if(range.To!=range.From || range.From is <0 or >=3)throw new Exception("Probe requested too many bytes");
+            if(!github&&DropSample&&range.From==1)return Reply(HttpStatusCode.ServiceUnavailable);
+            if(!github)return Reply(HttpStatusCode.OK,new ByteArrayContent(BadRanges?[]:Payload));
+            var chunk=new ByteArrayContent([1]);
+            chunk.Headers.ContentRange=new System.Net.Http.Headers.ContentRangeHeaderValue(range.From!.Value,range.To!.Value,BadRanges?8:Payload.Length);
+            return Reply(HttpStatusCode.PartialContent,chunk);
+        }
         string releases=github?"https://github.com/altale0218/lantern-releases/releases/download/":"https://gitee.com/altalatic/lantern-releases/releases/download/";
         object Entry(string tag,bool prerelease,bool withPackages=true)=>new
         {
