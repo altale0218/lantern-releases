@@ -1,6 +1,6 @@
 # 闪传 Lantern · iPhone 和 iPad
 
-`Lantern.iOS.csproj` 是一个 iPhone 和 iPad 通用目标。它和 Windows、Android 共享配对、文件校验、聊天与测速代码，并且打包使用同一套界面资源。iPad 使用系统标签栏，宽屏聊天保留会话列表。使用 Xcode 26 SDK 构建后，iOS 26、iPadOS 26 会为系统控件应用 Liquid Glass。
+`Lantern.iOS.csproj` 是一个 iPhone 和 iPad 通用目标。它和 Windows、Android 共享配对、文件校验、聊天与测速代码，界面全部使用 UIKit 原生控制器，不打包网页资源。下拉回弹由系统列表绘制，文档和图片预览由 Quick Look 管理。iPad 使用系统标签栏，宽屏聊天保留会话列表。使用 Xcode 26 SDK 构建后，iOS 26、iPadOS 26 会为系统控件应用 Liquid Glass。
 
 ## 在 Mac 上构建
 
@@ -29,7 +29,7 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 
 更新中心默认从 AltStore Classic 测试源获取版本和更新日志。只有展开「备用方式」并点击下载后，闪传才会下载 IPA，核对文件大小及 SHA-256，保存到「文件」App 中的「我的 iPhone/iPad / 闪传 Lantern / Updates」。随后可在 AltStore 中选择该文件重新签名安装。
 
-- 双方打开闪传并接入同一局域网。首次启动会自动浏览 Bonjour 服务。请在系统提示时允许本地网络访问，拒绝后可在配对面板打开系统设置。iPhone、iPad 和 0.7.5 起的 Windows、Android 客户端可以通过同一项 Bonjour 服务交换发现地址。列表仍为空时，可以查看目标设备的局域网 IPv4 地址和端口，手动输入匹配码并在双方确认。
+- 双方打开闪传并接入同一局域网。首次启动会自动浏览 Bonjour 服务。请在系统提示时允许本地网络访问，拒绝后请在系统设置中重新允许本地网络访问。iPhone、iPad 和 0.7.5 起的 Windows、Android 客户端可以通过同一项 Bonjour 服务交换发现地址。列表仍为空时，可以查看目标设备的局域网 IPv4 地址和端口，手动输入匹配码并在双方确认。
 - 发现记录只提供连接地址。未配对的条目显示机型和设备短编号，旧版设备回退到平台和短编号，配对完成后显示已认证设备的名称。已记住的设备地址发生变化时，可使用「我的设备」中的手动连接，连接仍需通过已保存密钥验证。
 - 接收文件在完成解密和完整性校验后保存到「文件」App 中的「我的 iPhone/iPad / 闪传 Lantern / Received」。聊天记录与设置位于私有容器，身份与密钥保存在本机钥匙串。接收过程中请保持 App 在前台。
 - 使用系统文件选择器发送附件，接收、重试、多目标发送、设备聊天、记录管理和双向测速走共享逻辑。闪传内支持指定 Office 与文本格式预览，常用视频可生成系统缩略图，其它格式可尝试通过 Quick Look 打开。

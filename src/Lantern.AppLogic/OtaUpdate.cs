@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.37";
-    public const int AndroidCode=70;
+    public const string Version="0.7.38";
+    public const int AndroidCode=71;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.37\n• iPhone 和 iPad 设置页接入原生 UISwitch，开关随系统外观和主题色变化。\n• 稍微缩小 iPhone 底部标签图标，保留系统点击区域。\n• iOS 26 起采用系统柔和滚动边缘，改善导航栏下方的过渡，聊天内容可滚入顶部安全区。\n• 本机信息改用 iOS 系统表单和 Android 系统对话框，按手机、平板显示图标，改进遮罩和开合动画。\n• Android 设置接入系统开关，调整移动端卡片层次、图标与切页反馈。\n• 首次进入 Apple 更新中心时对比 Gitee、GitHub 的订阅响应、下载采样速度、波动和失败次数。确认后固定线路，支持跳转 AltStore 和复制订阅链接。";
+    public const string Notes="0.7.38\n• iPhone 和 iPad 的传输、进度、聊天、设置及更新中心改用 UIKit 原生页面，移除内嵌网页与脚本。\n• 统一页面和下拉回弹背景，主界面不再随双指缩放。系统预览保留图片和文档缩放。\n• 重新设计发送卡片、配对表单、聊天输入栏与任务详情。宽屏 iPad 支持会话列表和消息并排查看。\n• 设置改为原生分组列表，移除设置跳转入口。保留主题色、字体与界面间距选项。\n• 继续使用设备密钥认证、双端确认和加密传输，保留 AltStore 线路与更新设置。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

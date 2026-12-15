@@ -37,12 +37,6 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
             System.Diagnostics.Trace.TraceWarning("Could not exclude the private Lantern directory from device backup.");
     }
 
-    public Task OpenNetworkSettingsAsync()
-    {
-        using var settings = new NSUrl(UIApplication.OpenSettingsUrlString);
-        return UIApplication.SharedApplication.OpenUrlAsync(settings, new UIApplicationOpenUrlOptions());
-    }
-
     public Task<bool> ConfirmAppleRouteAsync(string source)
     {
         var owner = presenter();
