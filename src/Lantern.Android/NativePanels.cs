@@ -7,15 +7,16 @@ using Android.Views;
 using Android.Widget;
 using Lantern.AppLogic;
 using System.Text.Json;
-using WebView = Android.Webkit.WebView;
+
 using View = Android.Views.View;
 
 namespace Lantern.AndroidApp;
 
 // Dialog content is owned by the activity. Code entry never crosses the page bridge.
-internal sealed class NativePanels(Activity owner,AppController controller,WebView web) : IDisposable
+internal sealed class NativePanels(Activity owner,AppController controller) : IDisposable
 {
     private AlertDialog? panel;
+    internal bool Open=>panel?.IsShowing==true;
     private LinearLayout body=null!;
     private Context context=null!;
     private Color tint;
@@ -116,14 +117,9 @@ internal sealed class NativePanels(Activity owner,AppController controller,WebVi
         panel=null;generation++;telemetry=null;progress=null;
         if(disposed)return;
         if(pairing)_=Execute(new{type="close-pairing"});
-        else web.EvaluateJavascript("window.lanternUpdatePanel=false",null);
+
     }
-    public void Update(string json)
-    {
-        if(panel==null||disposed)return;
-        using var document=JsonDocument.Parse(json);
-        Draw(document.RootElement);
-    }
+    public void Update(JsonElement state){if(!disposed&&Open)Draw(state);}
     private void Draw(JsonElement state)
     {
         if(pairing)Pair(state);else Updates(state);
