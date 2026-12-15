@@ -4,6 +4,8 @@ using Foundation;
 using UIKit;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Lantern.iOS;
 
@@ -49,6 +51,9 @@ internal sealed partial class LanternTabs
             File.WriteAllText(TestPath("first"),id);
             await Task.Delay(1300);
             Require(PresentedViewController is UINavigationController {TopViewController:WelcomePage},"missing native welcome");
+            var welcome=(WelcomePage)((UINavigationController)PresentedViewController!).TopViewController!;
+            await Capture("guide");
+            Require(Math.Abs(welcome.View!.SafeAreaLayoutGuide.LayoutFrame.Bottom-welcome.DoneButton.Frame.Bottom-12)<2,"guide action outside bottom safe area");
             await DismissViewControllerAsync(true);
             await Task.Delay(500);
             var home=(HomePage)stacks[0].TopViewController!;
@@ -70,7 +75,31 @@ internal sealed partial class LanternTabs
                 var list=(NativeList)stacks[i].TopViewController!;
                 Require(list.TableView.Window!=null&&list.TableView.VisibleCells.Length>0,"missing native tab "+i);
                 Require(list.TableView.MaximumZoomScale==1&&list.TableView.MinimumZoomScale==1,"unexpected tab zoom");
-                if(i==1)await Capture("progress");
+                if(i==1)
+                {
+                    var progress=(ProgressPage)list;
+                    var original=State;
+                    var fixture=JsonNode.Parse(State.GetRawText())!;
+                    fixture["tasks"]=JsonNode.Parse("""
+[
+ {"id":"test-a","kind":"files","name":"设计提案与素材.zip","direction":"receive","peer":"示例电脑","created":"2026-09-05 13:12","state":"completed","total":10485760,"completed":10485760,"speed":0,"files":[{"name":"设计提案与素材.zip","size":10485760,"id":"one"}]},
+ {"id":"test-b","kind":"files","name":"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg","direction":"send","peer":"示例平板","created":"2026-09-05 13:14","state":"transferring","total":83886080,"completed":25165824,"speed":4194304,"files":[{"name":"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg","size":83886080,"id":"two","completed":25165824}]},
+ {"id":"test-c","kind":"files","name":"项目说明.docx","direction":"send","peer":"示例手机","created":"2026-09-05 13:11","state":"failed","message":"Unable to read beyond the end of the stream.","total":245760,"completed":0,"speed":0,"files":[{"name":"项目说明.docx","size":245760,"id":"doc"}]}
+]
+""");
+                    State=JsonSerializer.SerializeToElement(fixture);
+                    progress.Render();
+                    await Capture("progress");
+                    Require(progress.TableView.NumberOfSections()==4,"expected overview plus three sample tasks");
+                    progress.FilterBy(2);
+                    Require(progress.TableView.NumberOfSections()==2,"receive filter");
+                    progress.FilterBy(0);progress.ExpandAll();
+                    await Capture("expanded");
+                    Require(progress.TableView.NumberOfRowsInSection(1)>2,"file details missing");
+                    progress.ExpandAll();
+                    State=original;
+                    progress.Render();
+                }
                 if(i==2)
                 {
                     await Capture("chats");
@@ -82,6 +111,15 @@ internal sealed partial class LanternTabs
             }
             var settings=(SettingsPage)stacks[3].TopViewController!;
             await Capture("settings");
+            var choices=new OptionsPage(this,"字体大小","fontScale",[("90","90%"),("100","100%"),("110","110%"),("125","125%"),("150","150%")],true);
+            stacks[3].PushViewController(choices,true);
+            await Task.Delay(850);
+            await Capture("options");
+            var options=choices.TableView.VisibleCells;
+            Require(options.Count(c=>c.Accessory==UITableViewCellAccessory.Checkmark)==1&&
+                options.All(c=>c.Accessory!=UITableViewCellAccessory.DisclosureIndicator),"single-selection accessory");
+            stacks[3].PopViewController(false);
+            await Task.Delay(700);
             var toggle=settings.TableView.VisibleCells.Select(c=>c.AccessoryView).OfType<UISwitch>().First(t=>t.AccessibilityLabel=="自动接收");
             var previous=toggle.On;
             toggle.SetState(!previous,true);

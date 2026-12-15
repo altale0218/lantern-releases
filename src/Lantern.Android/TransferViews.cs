@@ -32,7 +32,11 @@ internal sealed partial class NativeShell
         if(known.Length==0)
             yield return new("plus","配对新设备","输入对方匹配码，或显示本机匹配码",()=>Pair());
         yield return new("","附近待配对",nearby.Length+" 台",Kind:"section");
-        foreach(var p in nearby)yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  点击配对",()=>Pair(p));
+        foreach(var p in nearby)
+        {
+            var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
+            yield return new(p.Icon(),label.Title,label.Detail+"  ·  点击配对",()=>Pair(p));
+        }
         if(nearby.Length==0)
             yield return new("radio",settings.B("discoverable")?"暂未发现附近设备":"设备发现已关闭",
                 settings.B("discoverable")?"在另一台设备打开闪传，连接同一局域网。":"前往设置开启局域网发现",settings.B("discoverable")?RefreshPeers:()=>Tab("settings"));
@@ -116,57 +120,50 @@ internal sealed partial class NativeShell
         if(disposed||revision!=selection.S("selectionId"))return;
         if(sent.B("ok"))ShowProgress();else UpdateDock();
     }
-    private View Stats()
-    {
-        var jobs=tasks.Where(t=>t.S("kind")!="text").ToArray();
-        var live=jobs.Where(t=>!t.Done()).ToArray();
-        var stats=Column();
-        LinearLayout band=null!;
-        void Tile(string label,string value,bool first)
-        {
-            if(first){band=Line();stats.AddView(band,new LP(-1,-2){BottomMargin=Gap(6)});}
-            var tile=Column();tile.Background=Shape(first?soft:surface,20);
-            tile.SetPadding(Gap(13),Gap(14),Gap(13),Gap(14));
-            tile.AddView(Text(label,13,muted));var number=Text(value,20,first?accent:ink,true);
-            number.SetPadding(0,Gap(6),0,0);number.SetSingleLine(true);
-            number.SetAutoSizeTextTypeUniformWithConfiguration(11,(int)(22*font),1,(int)Android.Util.ComplexUnitType.Sp);
-            tile.AddView(number,new LP(-1,Gap(32)));
-            band.AddView(tile,new LP(0,-2,1){LeftMargin=first?0:Dp(4),RightMargin=first?Dp(4):0});
-        }
-        Tile("传输总量",Bytes(jobs.Sum(t=>t.N("total"))),true);
-        Tile("已传输",Bytes(jobs.Sum(t=>t.N("completed"))),false);
-        Tile("实时速度",Bytes(live.Sum(t=>t.N("speed")))+"/s",true);
-        Tile("进行中",live.Length+" 项",false);return stats;
-    }
+    private int progressLimit=ProgressSummary.PageSize;
     private IEnumerable<Row> Progress()
     {
-        var all=tasks.Where(t=>t.S("kind")!="text").ToArray();
-        var visible=all.Where(t=>filter==""||t.S("direction")==filter).OrderBy(t=>t.Done()).ToArray();
-        if(!editing)
+        var jobs=ProgressSummary.Filtered(tasks,filter);
+        var visible=jobs.Take(progressLimit).ToArray();
+        chosen.IntersectWith(visible.Where(t=>t.Done()).Select(t=>t.S("id")));
+        if(!editing)yield return new("","","",Summary:ProgressSummary.From(jobs,filter));
+        bool collapse=visible.Any(t=>expanded.Contains(t.S("id")));
+        yield return new("",jobs.Length.ToString(),filter,Kind:"filters",Marked:collapse,
+            TaskId:(editing?"select":"browse")+progressLimit);
+        if(editing)yield return Batch(visible);
+        if(visible.Length==0)yield return new("folder","暂无传输任务",filter==""?"去选择文件":"查看全部任务",()=>{
+            if(filter=="")Tab("transfer");else FilterProgress("");
+        });
+        foreach(var job in visible)
         {
-            yield return new("",$"{all.Length}:{all.Sum(t=>t.N("total"))}:{all.Sum(t=>t.N("completed"))}:{all.Sum(t=>t.N("speed"))}:{all.Count(t=>!t.Done())}",Kind:"stats");
-            yield return new("progress","传输任务  ·  "+visible.Length,filter switch{"send"=>"仅发送","receive"=>"仅接收",_=>"全部任务"},()=>
-                Choose("筛选任务",["全部","发送","接收"],i=>{filter=new[]{"","send","receive"}[i];Render();}),"compact");
+            string id=job.S("id");
+            bool open=!editing&&expanded.Contains(id);
+            var card=ProgressItem.From(job,Bytes);
+            var extra=open?Details(job).ToArray():[];
+            yield return new("",editing?"select":"task",extra.Length>0?"open":"closed",()=>
+            {
+                if(editing){Select(job);return;}
+                if(!expanded.Remove(id))expanded.Add(id);Render();
+            },Kind:"task",Marked:editing&&chosen.Contains(id),Transfer:card);
+            for(int i=0;i<extra.Length;i++)yield return extra[i] with{Nested=true,Last=i==extra.Length-1};
         }
-        else yield return Batch(visible);
-        if(visible.Length==0)yield return new("folder","暂无任务","发送与接收的文件将在这里显示。");
+        if(jobs.Length>visible.Length)yield return new("","加载更多任务",$"剩余 {jobs.Length-visible.Length} 项",()=>{progressLimit+=ProgressSummary.PageSize;Render();});
+    }
+    private void FilterProgress(string direction)
+    {
+        filter=direction;chosen.Clear();progressLimit=ProgressSummary.PageSize;Render();
+    }
+    private void ExpandTasks()
+    {
+        var visible=ProgressSummary.Filtered(tasks,filter).Take(progressLimit).ToArray();
+        bool collapse=visible.Any(t=>expanded.Contains(t.S("id")));
         foreach(var t in visible)
         {
-            string id=t.S("id");
-            bool done=t.Done(),open=expanded.Contains(id);
-            double ratio=t.N("completed")/Math.Max(1,t.N("total"));
-            string status=(t.S("direction")=="send"?"发给 ":"来自 ")+t.S("peer")+"  ·  "+t.Time()+"\n"+t.Status()+" · "+Bytes(t.N("completed"))+" / "+Bytes(t.N("total"));
-            if(!done)status+=$"  ·  {ratio:P0}  {Bytes(t.N("speed"))}/s";
-            if(t.S("state")=="failed")status+="\n"+t.S("message");
-            yield return new("transfer",t.S("name"),status,()=>{
-                if(editing){Select(t);return;}
-                if(!expanded.Remove(id))expanded.Add(id);Render();
-            },Marked:editing?chosen.Contains(id):open,Ratio:done?null:ratio);
-            if(editing)continue;
-            foreach(var action in Operations(t))yield return action;
-            if(open)foreach(var row in Details(t))yield return row;
+            if(collapse)expanded.Remove(t.S("id"));else expanded.Add(t.S("id"));
         }
+        Render();
     }
+
     private IEnumerable<Row> Operations(JsonElement t)
     {
         string id=t.S("id");
@@ -202,7 +199,7 @@ internal sealed partial class NativeShell
         string? preview=picked&&settings.B("thumbnails")?f.S("preview"):null;
         bool thumb=f.B("hasPreview")||!string.IsNullOrEmpty(preview);
         bool ready=picked||t.Done()&&!f.B("deleted");
-        string label=f.B("deleted")?"已删除":Bytes(f.N("size"));
+        string label=f.B("deleted")?"已删除":!picked&&!t.Done()?Bytes(f.N("completed"))+" / "+Bytes(f.N("size")):Bytes(f.N("size"));
         if(ready&&(thumb||doc))label+=thumb?" · 缩略图":" · 预览";
         return new(image?"photo":"file",name,label,ready&&(thumb||doc)?()=>_=Preview(f,t,picked,thumb):null,"compact",
             Preview:preview,File:f.B("hasPreview")?f.S("id"):null,TaskId:t.S("id"));

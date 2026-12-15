@@ -22,11 +22,24 @@ public static class LocalServiceIdentity
 
     public static DeviceIdentity WithModel(DeviceIdentity candidate, string? model)
     {
+        if(candidate.Platform=="Android" && CleanModel(model) is "2509FPN0BC" or "Xiaomi 2509FPN0BC")
+            model="Xiaomi 17 Pro Max";
         string label = CleanModel(model) ?? candidate.Platform switch
         {
             "iOS" => "iPhone", "iPadOS" => "iPad", "Android" => "Android", "Windows" => "Windows", _ => "设备"
         };
         return candidate with { Name = label + " · " + candidate.Id[^4..].ToUpperInvariant() };
+    }
+
+    public static (string Title,string Detail) NearbyLabel(string name,string platform,string id)
+    {
+        if (!Guid.TryParseExact(id,"N",out _)) return (name,platform);
+        string number=id[^4..].ToUpperInvariant();
+        string suffix=" · "+number;
+        string model=name.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)?name[..^suffix.Length]:name;
+        if (platform=="Android" && (model==""||model.Equals("Android",StringComparison.OrdinalIgnoreCase)))
+            return ("Android 设备","未收到型号  ·  编号 "+number);
+        return (model,platform+"  ·  编号 "+number);
     }
 
     public static byte[] ModelRecord(string? model)
@@ -43,7 +56,8 @@ public static class LocalServiceIdentity
             int length = record[0];
             if (length >= record.Length) return null;
             var item = record.Slice(1, length);
-            if (item.StartsWith("model="u8)) return CleanModel(Encoding.UTF8.GetString(item[6..]));
+            if (item.Length>=6 && Encoding.ASCII.GetString(item[..6]).Equals("model=",StringComparison.OrdinalIgnoreCase))
+                return CleanModel(Encoding.UTF8.GetString(item[6..]));
             record = record[(length + 1)..];
         }
         return null;

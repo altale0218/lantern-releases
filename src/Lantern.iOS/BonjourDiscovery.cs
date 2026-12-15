@@ -9,8 +9,8 @@ namespace Lantern.iOS;
 internal sealed class BonjourDiscovery(AppController controller) : IDisposable
 {
     private const string Type = LocalServiceIdentity.Type + ".";
-    private readonly Dictionary<string, NSNetService> services = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, NearbyDevice> resolved = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NSNetService> services = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, NearbyDevice> resolved = new(StringComparer.OrdinalIgnoreCase);
     private NSNetServiceBrowser? browser;
     private NSNetService? advertised;
     private long retryAt, nextObservation;
@@ -46,9 +46,22 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
         if (services.Count >= 100 || services.ContainsKey(name)) return;
         if (LocalServiceIdentity.Parse(name) is not { } identity || identity.Id == controller.LocalIdentity.Id) return;
         services.Add(name, service);
+        // Address and TXT delivery can occur in either order. Keep the most recent valid
+        // model only for this discovery instance, never as a credential.
+        string? model=null;
+        bool Current()=>services.TryGetValue(name,out var observed)&&ReferenceEquals(observed,service);
+        service.UpdatedTxtRecordData+=(_,update)=>
+        {
+            if(!Current()||update.Data is null||LocalServiceIdentity.ReadModel(update.Data.ToArray()) is not {} label)return;
+            model=label;
+            if(!resolved.TryGetValue(name,out var route))return;
+            var candidate=LocalServiceIdentity.WithModel(identity,label);
+            resolved[name]=route with{Identity=candidate};
+            controller.ObserveLocalService(candidate,route.Address,route.Port);
+        };
         service.AddressResolved += (_, _) =>
         {
-            if (!services.TryGetValue(name, out var observed) || !ReferenceEquals(observed, service)) return;
+            if(!Current())return;
             foreach (var endpoint in service.Addresses ?? [])
             {
                 byte[] bytes = endpoint.ToArray();
@@ -57,7 +70,7 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
                 var ip = new IPAddress(bytes.AsSpan(4, 4));
                 if (!LocalServiceIdentity.IsEndpoint(ip, (int)service.Port)) continue;
                 using var txt = service.GetTxtRecordData();
-                string? model = txt is null ? null : LocalServiceIdentity.ReadModel(txt.ToArray());
+                if(txt!=null)model??=LocalServiceIdentity.ReadModel(txt.ToArray());
                 var candidate = LocalServiceIdentity.WithModel(identity, model);
                 resolved[name] = new(candidate, ip.ToString(), (int)service.Port, DateTimeOffset.UtcNow);
                 controller.ObserveLocalService(candidate, ip.ToString(), (int)service.Port);
@@ -70,13 +83,18 @@ internal sealed class BonjourDiscovery(AppController controller) : IDisposable
             Remove(name);
             Retry();
         };
+        service.StartMonitoring();
         service.Resolve(5);
     }
 
     private void Remove(string name)
     {
         resolved.Remove(name);
-        if (services.Remove(name, out var service)) service.Stop();
+        if (services.Remove(name, out var service))
+        {
+            service.StopMonitoring();
+            service.Stop();
+        }
     }
 
     public void Stop()

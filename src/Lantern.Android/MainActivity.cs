@@ -121,7 +121,7 @@ public sealed class MainActivity : Activity
     {
         Android.Util.Log.Error("Lantern.Startup", startupStage+": "+ex);
         if(destroyed||IsFinishing)return;
-        string diagnostic=$"Lantern 0.7.39\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
+        string diagnostic=$"Lantern 0.7.40\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
         var panel=new Android.Widget.LinearLayout(this){Orientation=Android.Widget.Orientation.Vertical};
         panel.SetPadding(32,64,32,32);
         var text=new Android.Widget.TextView(this){Text="启动未完成，请复制下面的诊断信息。\n\n"+diagnostic};
@@ -275,8 +275,11 @@ public sealed class MainActivity : Activity
             if(OperatingSystem.IsAndroidVersionAtLeast(30))
             {
                 int types=Android.Views.WindowInsets.Type.SystemBars()|Android.Views.WindowInsets.Type.DisplayCutout();
-                var bars=insets.GetInsets(types);
-                var ime=insets.GetInsets(Android.Views.WindowInsets.Type.Ime());activity.UpdateInsets(bars.Left,bars.Top,bars.Right,Math.Max(bars.Bottom,ime.Bottom),ime.Bottom>bars.Bottom);
+                var bars=insets.GetInsetsIgnoringVisibility(types);
+                var gestures=insets.GetInsets(Android.Views.WindowInsets.Type.MandatorySystemGestures());
+                var ime=insets.GetInsets(Android.Views.WindowInsets.Type.Ime());
+                int safe=Math.Max(bars.Bottom,gestures.Bottom);
+                activity.UpdateInsets(bars.Left,bars.Top,bars.Right,Math.Max(safe,ime.Bottom),ime.Bottom>safe);
                 // Native surfaces extend to the screen edges, controls stay clear of system bars.
                 view.SetPadding(0,0,0,0);
                 return new Android.Views.WindowInsets.Builder(insets).SetInsets(types,Android.Graphics.Insets.None!).SetInsetsIgnoringVisibility(types,Android.Graphics.Insets.None!).Build();
@@ -286,7 +289,7 @@ public sealed class MainActivity : Activity
             {left=Math.Max(left,cutout.SafeInsetLeft);top=Math.Max(top,cutout.SafeInsetTop);right=Math.Max(right,cutout.SafeInsetRight);bottom=Math.Max(bottom,cutout.SafeInsetBottom);}
             int stableBottom=insets.StableInsetBottom;
             bool keyboard=bottom>stableBottom+100*(activity.Resources?.DisplayMetrics?.Density??1);
-            activity.UpdateInsets(left,top,right,keyboard?0:bottom,keyboard);view.SetPadding(0,0,0,0);
+            activity.UpdateInsets(left,top,right,keyboard?0:Math.Max(stableBottom,bottom),keyboard);view.SetPadding(0,0,0,0);
             return insets.ReplaceSystemWindowInsets(0,0,0,0);
         }
     }
