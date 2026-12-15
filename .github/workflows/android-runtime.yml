@@ -246,8 +246,12 @@ jobs:
           tap(find('关闭'))
           tap(find('更新中心'))
           find('备用方式')
+          for attempt in range(25):
+              source=next((n for n in tree() if '手动切换更新源' in n.get('text','')),None)
+              if source is not None:break
+              time.sleep(1)
           screen('updates')
-          source=next(n for n in tree() if '手动切换更新源' in n.get('text',''))
+          assert source is not None, 'OTA source option unavailable after waiting'
           tap(source)
           tap(find('国内 · Gitee'))
           tap(find('取消'))
