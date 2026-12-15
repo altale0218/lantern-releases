@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.40",
+          "buildVersion": "73",
+          "date": "2026-12-15",
+          "localizedDescription": "闪传 Lantern 0.7.40 测试版\n\n- iPhone 和 iPad 持续监听附近设备的型号变化。设备短编号单独标注，未收到型号时给出提示。\n- 使用引导的完成按钮固定在底部安全区域，字号等单选页仅标记当前选择。\n- Android 和 iOS 传输进度恢复分类统计、剩余大小、预计时间、全部展开或合并和批量管理。\n- Android 将文件、状态和重试操作收进同一张任务卡，调整图标对齐和底部手势留白。\n- Android versionCode 73，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.40/Lantern-iOS.ipa",
+          "size": 17903630,
+          "minOSVersion": "17.0",
+          "sha256": "81e775833697a7247a7eaa0a37fd9e6dd49f131e0f2db880ec1105617770957b"
+        },
+        {
           "version": "0.7.39",
           "buildVersion": "72",
           "date": "2026-12-15",
