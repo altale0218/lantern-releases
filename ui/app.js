@@ -671,13 +671,15 @@ function appleRoutePicker(update,checking){
   const probe=probes.find(p=>p.id===id),valid=Boolean(probe?.version);
   const label=id==='gitee'?'国内 · Gitee':'国际 · GitHub';
   const detail=valid?probe.milliseconds+' ms · v'+esc(probe.version):checking?'检测中…':update.phase==='idle'?'待检测':'暂不可用';
+  const stats=probe?.attempts?'<small>'+(valid?bytes(probe.bytesPerSecond)+'/s · '+(probe.variation==null?'波动待定':'波动 '+probe.variation+'%')+'<br>':'')+
+   '采样失败 '+probe.failures+' / '+probe.attempts+'</small>':'';
   return '<button class="line-choice" data-line="'+id+'" '+(valid?'':'disabled')+'><span><b>'+label+
-   '</b><small>'+detail+'</small></span>'+(probe?.recommended?'<strong>推荐</strong>':'')+(valid?icon('arrow'):'')+'</button>';
+   '</b><small>'+detail+'</small>'+stats+'</span>'+(probe?.recommended?'<strong>推荐</strong>':'')+(valid?icon('arrow'):'')+'</button>';
  }).join('');
  return '<section class="settings-group update-console" data-render-key="route-choice"><h2>'+icon('download')+' 选择 AltStore 更新线路</h2>'+
-  '<p class="update-help">首次使用会同时读取两个公开订阅源，比较响应时间。无需定位，不下载安装包。</p>'+
+  '<p class="update-help">同时检测两个订阅源，每条线路试读 3 次。每轮共读取最多 1.5 MiB 样本，无需定位，不保存文件。</p>'+
   '<div class="line-choices">'+options+'</div><p class="update-status" role="status">'+esc(update.message||'正在准备检测…')+'</p>'+
-  '<p class="update-help">确认后，闪传将固定使用所选线路，不能在应用内切换。请在常用网络下选择。</p>'+
+  '<p class="update-help">短时测速包含连接耗时。波动越小越稳定，采样失败不等于网络丢包。确认后无法在闪传内切换，请在常用网络下选择。</p>'+
   '<button class="btn secondary" data-action="ota-check" '+(checking?'disabled':'')+'>'+icon('refresh')+(checking?'正在检测…':'重新检测')+'</button></section>';
 }
 function appleUpdateSettings(){

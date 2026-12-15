@@ -17,7 +17,9 @@ dotnet build src/Lantern.iOS/Lantern.iOS.csproj -c Debug -r iossimulator-arm64 -
 
 ## AltStore Classic 测试版
 
-首次进入更新中心时，闪传同时读取 [Gitee 国内测试源](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json) 和 [GitHub 国际测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)，先比较版本，再比较响应时间。两家服务会收到正常网络请求，闪传无需定位，也不发送设备名称或聊天记录。检测只读取订阅清单，响应时间不代表 IPA 下载速度。
+首次进入更新中心时，闪传同时读取 [Gitee 国内测试源](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json) 和 [GitHub 国际测试源](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)。两家服务会收到正常网络请求，闪传无需定位，也不发送设备名称或聊天记录。每条有效线路试读 3 次，每次最多读取 256 KiB，不落盘。两线共读取最多 1.5 MiB 样本，实际网络用量还包括清单、协议和缓冲开销。
+
+优先选择版本较新、失败次数少的源，再比较订阅响应时间和考虑波动的预计下载耗时。速率包含连接和跳转开销，取成功样本的中位值（偶数取较低值）。波动是样本速率的标准差除以平均值。短时采样不能预测完整下载速度，HTTPS 请求失败率也不能代表底层丢包率。
 
 请在常用网络下确认线路。确认前可重测或取消，确认后本机应用将固定使用该线路。点击「打开 AltStore 添加源」并在 AltStore Classic 中确认，或复制链接在来源页添加。若已订阅，请选与现有订阅相同的线路。闪传不能代替用户管理 AltStore 中已有的订阅。保持 AltServer 可连接，使用原 Apple 账户重签。手动下载 IPA 是备用方式，校验后保存到“文件”。测试版与稳定版分开发布。
 

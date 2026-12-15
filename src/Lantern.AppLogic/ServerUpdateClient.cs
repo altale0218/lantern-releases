@@ -106,7 +106,14 @@ public sealed class ServerUpdateClient : IDisposable
     private record AppleApp(string BundleIdentifier, AppleVersion[] Versions);
     private record AppleSource(AppleApp[] Apps);
 
-    internal record AppleProbe(string Id, long Milliseconds, OtaView Result);
+    internal record AppleProbe(string Id, long Milliseconds, OtaView Result,
+        int Attempts = 0, int Failures = 0, long BytesPerSecond = 0, int? Variation = null)
+    {
+        public bool Usable => Result.Release != null && Attempts > Failures;
+        // Prefer completed samples, then estimated transfer cost with a variation penalty.
+        public double Cost => !Usable ? double.PositiveInfinity :
+            Milliseconds / 1000d + Result.Release!.Size / (double)BytesPerSecond * (1 + (Variation ?? 100) / 100d);
+    }
 
     internal async Task<AppleProbe[]> MeasureAppleFeedsAsync(string platform, CancellationToken token)
     {
@@ -114,7 +121,54 @@ public sealed class ServerUpdateClient : IDisposable
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             var result = await CheckAltStoreAsync(platform, token, id, 6);
-            return new(id, Math.Max(1, (long)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds), result);
+            long latency = Math.Max(1, (long)System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (result.Release is not {} release) return new(id, latency, result);
+            const int attempts = 3;
+            var rates = new List<double>(attempts);
+            // Never store probe data or reuse it for installation. Some CDNs ignore Range.
+            int length = (int)Math.Min(256 * 1024, release.Size / 4);
+            if (length == 0) return new(id, latency, result);
+            var mirror = Mirrors.Single(m => m.Id == id);
+            var url = new Uri(ApplePackage(release.Version, id));
+            byte[] buffer = new byte[Math.Min(length, 32768)];
+            for (int i = 0; i < attempts; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(TimeSpan.FromSeconds(4));
+                try
+                {
+                    long offset = i * length;
+                    start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    using var response = await RequestAsync(mirror, url, HttpMethod.Get, deadline.Token,
+                        sample: new RangeHeaderValue(offset, offset + length - 1));
+                    var headers = response.Content.Headers;
+                    if (response.StatusCode == HttpStatusCode.PartialContent)
+                    {
+                        var range = headers.ContentRange;
+                        if (range?.Unit != "bytes" || range.From != offset || range.To != offset + length - 1 ||
+                            range.Length != release.Size || headers.ContentLength is long size && size != length) continue;
+                    }
+                    else if (response.StatusCode != HttpStatusCode.OK || headers.ContentLength != release.Size) continue;
+                    await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+                    for (int left = length; left > 0;)
+                    {
+                        int read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(left, buffer.Length)), deadline.Token);
+                        if (read == 0) throw new EndOfStreamException();
+                        left -= read;
+                    }
+                    double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
+                    rates.Add(length / Math.Max(.001, seconds));
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException) { }
+            }
+            token.ThrowIfCancellationRequested();
+            var average = rates.Count == 0 ? 0 : rates.Average();
+            int? variation = rates.Count < 2 ? null :
+                (int)Math.Round(100 * Math.Sqrt(rates.Average(r => Math.Pow(r - average, 2))) / average);
+            return new(id, latency, result, attempts, attempts - rates.Count,
+                rates.Count == 0 ? 0 : Math.Max(1, (long)rates.Order().ElementAt((rates.Count - 1) / 2)), variation);
         }
         return await Task.WhenAll(Probe("github"), Probe("gitee"));
     }
@@ -337,13 +391,13 @@ public sealed class ServerUpdateClient : IDisposable
             throw new CryptographicException("下载文件的 SHA-256 校验失败");
     }
 
-    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false)
+    private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false,RangeHeaderValue? sample=null)
     {
         for(int hop=0;hop<=5;hop++)
         {
             if(url.Scheme!=Uri.UriSchemeHttps||!url.IsDefaultPort||url.UserInfo.Length!=0||!mirror.Hosts.Contains(url.IdnHost,StringComparer.OrdinalIgnoreCase))
                 throw new InvalidDataException("更新服务器跳转地址无效");
-            var response=await SendWithRetryAsync(mirror,url,method,token);
+            var response=await SendWithRetryAsync(mirror,url,method,token,sample);
             if(response.IsSuccessStatusCode)return response;
             var status=response.StatusCode;
             var location=response.Headers.Location;
@@ -356,8 +410,16 @@ public sealed class ServerUpdateClient : IDisposable
         throw new InvalidDataException("更新服务器重定向过多");
     }
 
-    private async Task<HttpResponseMessage> SendWithRetryAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token)
+    private async Task<HttpResponseMessage> SendWithRetryAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,RangeHeaderValue? sample=null)
     {
+        if (sample != null)
+        {
+            // Count a failed sample as-is. Retrying would conceal intermittent errors.
+            using var probe = new HttpRequestMessage(method, url);
+            probe.Headers.Range = sample;
+            probe.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+            return await http.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead, token);
+        }
         for(int attempt=0;;attempt++)
         {
             try

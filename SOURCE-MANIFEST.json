@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 17087,
-      "sha256": "2326d9a8513de73956d98ec3784b210588e5ace5e1d11fec4c1213bdeb044f46"
+      "bytes": 17138,
+      "sha256": "a1d38bae8ff42ff4bc867cf9ecf94035e42cc0863cf78ec488c4886bc06c4490"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -358,8 +358,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 16597,
-      "sha256": "b56804cfc9fe5ed56d18c8dcf0c4f106d2c6ccc7758a280e9356c4cb7c416673"
+      "bytes": 16817,
+      "sha256": "5abb1933ab7988bd09d981c2bdadef50b3cddfd7de6e52e4cd1b4c63ef919a6a"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
@@ -373,8 +373,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/ServerUpdateClient.cs",
-      "bytes": 22587,
-      "sha256": "47f8bc0aa23915314ed95c2d4f26ca418fc3eb69e4aa2c30538f3616137e3ee5"
+      "bytes": 26651,
+      "sha256": "ef22a6847195a3da8a64eb0ce11beb022bdd6a385f2c18b0fdb8e9c0de23125b"
     },
     {
       "path": "src/Lantern.AppLogic/SpeedTest.cs",
@@ -513,8 +513,8 @@
     },
     {
       "path": "src/Lantern.iOS/README.md",
-      "bytes": 6821,
-      "sha256": "1c7a6febbfc54644c88760b2726113dc748917b0b145e4ef4a0ff5d51d6c2b3e"
+      "bytes": 7240,
+      "sha256": "62e2e8e99a7c8e1651c316cacac346930a59520ed91d987bbc8c56bd8e23a784"
     },
     {
       "path": "src/Lantern.Windows/app.manifest",
@@ -628,8 +628,8 @@
     },
     {
       "path": "tests/Lantern.OtaTests/Program.cs",
-      "bytes": 27708,
-      "sha256": "bb4d04710805ed1dfac377efefd286fe86da4cb0d497d049df5b2d099d676cee"
+      "bytes": 29304,
+      "sha256": "ac204b6c1cffa80ccf91a25eea6c872d56c3f343713bf4ca0ed2bf7b73555ff3"
     },
     {
       "path": "tests/Lantern.PairingTests/Lantern.PairingTests.csproj",
@@ -778,8 +778,8 @@
     },
     {
       "path": "tests/ui/public-preview.cjs",
-      "bytes": 43440,
-      "sha256": "df71576e9c1a1ba87d3d2269bbf658660160e8170ed20b62946e11704c20d046"
+      "bytes": 46846,
+      "sha256": "e3434f7a76535e597e4e95b8744a01f3662d75c212a1a5818a82146cabe1ca07"
     },
     {
       "path": "tests/ui/speed-test.cjs",
@@ -833,8 +833,8 @@
     },
     {
       "path": "ui/app.js",
-      "bytes": 162247,
-      "sha256": "e4cdd2d6d901ba3fa53e174cf758b3a9abfc352ec8ad075dd942fb74e563ed7e"
+      "bytes": 162566,
+      "sha256": "3612bb3948ab1cff803a79105914c1bfd01037c26132a0209556c0924a687f6e"
     },
     {
       "path": "ui/coast.svg",
