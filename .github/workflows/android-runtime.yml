@@ -143,8 +143,18 @@ jobs:
                   assert data.startswith(bytes.fromhex('89504e47')), data[:100]
                   f.write(data)
           def tree():
-              call('shell','uiautomator','dump','/sdcard/ui.xml')
-              return list(ET.fromstring(call('exec-out','cat','/sdcard/ui.xml')).iter('node'))
+              for attempt in range(6):
+                  location='/data/local/tmp/view-'+str(time.monotonic_ns())+'.xml'
+                  status=call('shell','uiautomator','dump',location)
+                  raw=call('exec-out','cat',location)
+                  try:
+                      root=ET.fromstring(raw)
+                      return list(root.iter('node'))
+                  except ET.ParseError:
+                      print('Transient dump failure',str(status[:100]),str(raw[:90]),flush=True)
+                      time.sleep(2)
+              print(call('logcat','-b','crash','-d').decode(errors='ignore')[-2400:])
+              raise RuntimeError('UI snapshot unavailable after rotation')
           def tap(n):
               a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
               call('shell','input','tap',str((a+c)//2),str((b+d)//2))
@@ -227,13 +237,15 @@ jobs:
           screen('compact')
           call('shell','settings','put','system','accelerometer_rotation','0')
           call('shell','settings','put','system','user_rotation','1')
-          time.sleep(3)
+          time.sleep(6)
           find('传输中心')
+          dims=call('shell','dumpsys','window','displays').decode(errors='ignore')
+          print('Rotation geometry',re.findall(r'cur=\d+x\d+',dims)[:1],flush=True)
           screen('landscape')
           call('shell','input','keyevent','KEYCODE_HOME')
           time.sleep(2)
           call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
-          time.sleep(3)
+          time.sleep(6)
           find('传输中心')
           assert os.environ['PACKAGE'] not in call('logcat','-b','crash','-d').decode(errors='ignore')
           print('PASS rapid tabs, night mode, font scale, display resize, rotation, background/foreground')
@@ -241,7 +253,7 @@ jobs:
       - name: Report isolated startup failure
         if: failure()
         run: |
-          adb -s "$SERIAL" logcat -b crash -d | tail -45 || true
+          "$ANDROID_HOME/platform-tools/adb" -s "$SERIAL" logcat -b crash -d | tail -45 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
