@@ -111,6 +111,13 @@ internal abstract class NativeList : UITableViewController
         {
             int i=index.Section,j=index.Row;
             var a=old[i].Rows[j];var b=next[i].Rows[j];
+            if(a.Transfer is {} current&&b.Transfer is {State:"transferring"} tick&&
+                current with{Amount=tick.Amount,Ratio=tick.Ratio,Note=tick.Note}==tick&&
+                (a with{Tap=null,Transfer=tick})==(b with{Tap=null})&&TableView.CellAt(index) is TransferCell cell)
+            {
+                if(current!=tick)cell.UpdateMeter(tick,true);
+                continue;
+            }
             if((a with{Tap=null})!=(b with{Tap=null}))paths.Add(index);
         }
         if(paths.Count!=0)UIView.PerformWithoutAnimation(()=>TableView.ReloadRows(paths.ToArray(),UITableViewRowAnimation.None));

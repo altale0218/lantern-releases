@@ -125,6 +125,7 @@ internal sealed partial class NativeShell:IDisposable
             Update(JsonSerializer.Deserialize<JsonElement>(bytes));
             previous=bytes;
         }
+        else if(panels.Open)panels.Update(state);
         Prompt();
     }
     private byte[]? previous;

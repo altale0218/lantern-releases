@@ -59,6 +59,17 @@ internal sealed partial class LanternTabs
             var home=(HomePage)stacks[0].TopViewController!;
             Require(home.TableView.Window!=null&&home.TableView.VisibleCells.Any(c=>c is SendCard),"missing send card");
             await Capture("home");
+            var homeState=State;
+            var devices=JsonNode.Parse(State.GetRawText())!;
+            devices["devices"]=JsonNode.Parse("""
+[{"id":"sample-one","name":"示例电脑","platform":"Windows","trusted":true,"online":true,"status":"online","connectionLabel":"在线 · 已验证","conversationKey":"sample-desktop"},{"id":"sample-two","name":"示例手机","platform":"Android","trusted":true,"online":false,"status":"checking","connectionLabel":"正在验证身份","conversationKey":"sample-phone"},{"id":"sample-three","name":"示例平板","platform":"iPadOS","trusted":true,"online":false,"status":"offline","connectionLabel":"离线","conversationKey":"sample-tablet"}]
+""");
+            State=JsonSerializer.SerializeToElement(devices);
+            home.Render();
+            await Capture("devices");
+            Require(home.TableView.VisibleCells.OfType<ActionBarCell>().Any(),"missing paired quick actions");
+            State=homeState;
+            home.Render();
             home.TableView.SetContentOffset(new CGPoint(0,-home.TableView.AdjustedContentInset.Top-48),false);
             Require(home.TableView.BackgroundColor!.IsEqual(UIColor.SystemGroupedBackground),"different overscroll background");
             await Capture("pull");
@@ -91,6 +102,11 @@ internal sealed partial class LanternTabs
                     progress.Render();
                     await Capture("progress");
                     Require(progress.TableView.NumberOfSections()==4,"expected overview plus three sample tasks");
+                    var live=progress.TableView.VisibleCells.OfType<TransferCell>().First();
+                    fixture["tasks"]![1]!["completed"]=33554432;
+                    State=JsonSerializer.SerializeToElement(fixture);
+                    progress.Render();
+                    Require(ReferenceEquals(live,progress.TableView.VisibleCells.OfType<TransferCell>().First()),"replaced live task during byte update");
                     progress.FilterBy(2);
                     Require(progress.TableView.NumberOfSections()==2,"receive filter");
                     progress.FilterBy(0);progress.ExpandAll();

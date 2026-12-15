@@ -8,6 +8,7 @@ public static class LocalNetwork
 {
     public static bool IsPrivate(IPAddress ip)
     {
+        if(ip.AddressFamily!=AddressFamily.InterNetwork)return false;
         if (IPAddress.IsLoopback(ip)) return true;
         byte[] b = ip.GetAddressBytes();
         return b.Length == 4 && (b[0] == 10 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31 || b[0] == 169 && b[1] == 254);
@@ -80,7 +81,9 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         // A broadcast cannot redirect a recently authenticated live endpoint.
         if(candidates.TryGetValue(device.Identity.Id,out var previous)&&health.TryGetValue(device.Identity.Id,out var h)&&h.Online&&DateTimeOffset.UtcNow-h.CheckedAt<DiscoveryLifetime&&
             (previous.Address!=device.Address||previous.Port!=device.Port))return;
-        candidates[device.Identity.Id]=device;Nearby[device.Identity.Id]=device;Changed?.Invoke();
+        candidates[device.Identity.Id]=device;Nearby[device.Identity.Id]=device;
+        if(previous==null||previous.Address!=device.Address||previous.Port!=device.Port)WakeProbes();
+        Changed?.Invoke();
     }
     private void Authenticated(DeviceIdentity peer,string address,int port)
     {
@@ -95,10 +98,17 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         }
         return Nearby.TryGetValue(id,out var d)&&DateTimeOffset.UtcNow-d.SeenAt<DiscoveryLifetime?"discovered":"offline";
     }
-    public void RefreshDiscovery()
+    public void ForgetPresence(string id)
     {
-        discovery?.Refresh();if(probePulse.CurrentCount==0)try{probePulse.Release();}catch(SemaphoreFullException){}
+        health.TryRemove(id,out _);candidates.TryRemove(id,out _);Nearby.TryRemove(id,out _);
     }
+    private void WakeProbes()
+    {
+        if(Volatile.Read(ref disposed)!=0)return;
+        try{if(probePulse.CurrentCount==0)probePulse.Release();}
+        catch(Exception e)when(e is SemaphoreFullException or ObjectDisposedException){}
+    }
+    public void RefreshDiscovery(){discovery?.Refresh();WakeProbes();}
     private static void Configure(TcpClient client)
     {
         client.NoDelay=true;
@@ -182,13 +192,14 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         await probeSlots.WaitAsync(ct);try
         {
             var before=health.GetValueOrDefault(id);
-            if(before is {Online:true,Failures:0}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromSeconds(2))return;
+            if(before is {Online:true,Failures:0}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromMilliseconds(1500))return;
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(2));
             try
             {
                 var connection=await ConnectAsync(device.Address,device.Port,null,id,deadline.Token,observe:false);
                 await using(connection.Channel)await connection.Channel.SendJsonAsync(new{PairOnly=true},deadline.Token);
-                Authenticated(connection.Peer,device.Address,device.Port);
+                if(candidates.TryGetValue(id,out var latest)&&latest.Address==device.Address&&latest.Port==device.Port&&
+                    await trust.FindAsync(id) is not null)Authenticated(connection.Peer,device.Address,device.Port);
             }
             catch(Exception ex) when(ex is not OutOfMemoryException)
             {
@@ -196,6 +207,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
                 var failed=new Health(before is {Online:true,Failures:0},DateTimeOffset.UtcNow,(before?.Failures??0)+1);
                 // A slow probe may finish after a transfer authenticated the same device.
                 if(!(before is null?health.TryAdd(id,failed):health.TryUpdate(id,failed,before)))return;
+                if(failed is {Online:true,Failures:1})WakeProbes();
                 if(!failed.Online&&Nearby.TryGetValue(id,out var nearby)&&nearby.SeenAt<=failed.CheckedAt)
                     Nearby.TryRemove(new KeyValuePair<string,NearbyDevice>(id,nearby));
                 if(failed.Failures==2)PeerUnavailable?.Invoke(id);
@@ -220,7 +232,10 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch(Exception ex) when(ex is not OutOfMemoryException){Error?.Invoke("设备状态检查暂不可用，将自动重试");System.Diagnostics.Trace.TraceWarning("Presence retry: {0}",ex.Message);}
-            await probePulse.WaitAsync(TimeSpan.FromSeconds(2),ct);
+            // A failed probe already spent up to two seconds waiting for a reply.
+            // Confirm once promptly rather than adding another full idle interval.
+            if(await probePulse.WaitAsync(TimeSpan.FromSeconds(2),ct))
+                await Task.Delay(180,ct);
         }}catch(OperationCanceledException){}
     }
     public async ValueTask DisposeAsync()

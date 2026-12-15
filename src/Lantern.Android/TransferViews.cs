@@ -34,7 +34,8 @@ internal sealed partial class NativeShell
         var nearby=peers.Where(p=>!p.B("trusted")&&p.B("online")).ToArray();
         yield return new("refresh","我的设备",known.Count(p=>p.B("online"))+" 台在线",RefreshPeers,"section");
         foreach(var p in known)
-            yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+(p.B("online")?"在线":"离线"),()=>Open("device",p.S("conversationKey")));
+            yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),
+                ()=>Open("device",p.S("conversationKey")),"peer",Marked:p.B("online"),TaskId:p.S("conversationKey"));
         if(known.Length==0)
             yield return new("plus","配对新设备","输入对方匹配码，或显示本机匹配码",()=>Pair());
         yield return new("","附近待配对",nearby.Length+" 台",Kind:"section");
@@ -48,13 +49,42 @@ internal sealed partial class NativeShell
                 settings.B("discoverable")?"在另一台设备打开闪传，连接同一局域网。":"前往设置开启局域网发现",settings.B("discoverable")?RefreshPeers:()=>Tab("settings"));
         if(known.Length==0)yield return new("info","连接帮助","查看配对与接收步骤",()=>Open("guide"),"compact");
     }
+    private View PeerCard(Row row)
+    {
+        string id=row.TaskId!;
+        var card=Column();card.Background=Shape(surface,21,true);
+        card.SetPadding(Gap(14),Gap(12),Gap(14),Gap(9));
+        var top=Line();
+        var avatar=new FrameLayout(owner){Background=Shape(row.Marked?soft:background,14)};
+        avatar.AddView(new Glyph(owner,row.Icon,row.Marked?accent:muted),new FrameLayout.LayoutParams(Dp(23),Dp(23),GravityFlags.Center));
+        top.AddView(avatar,new LP(Dp(42),Dp(42)){RightMargin=Dp(12)});
+        var copy=Column();
+        copy.AddView(Text(row.Title,16,ink,true));
+        copy.AddView(Text(row.Detail,13,row.Marked?accent:muted),new LP(-1,-2){TopMargin=Dp(4)});
+        top.AddView(copy,new LP(0,-2,1));
+        Tappable(top,row.Tap!,row.Title+"，"+row.Detail+"，设备详情",false);
+        card.AddView(top,new LP(-1,-2));
+        var actions=Line();actions.BaselineAligned=false;
+        var send=Control(row.Marked?"发送文件":"重新连接",()=>
+        {
+            var p=Peer(id);
+            if(!p.B("trusted")){Notify("设备配对已失效");return;}
+            if(p.B("online"))_=Pick(id);else Reconnect(p);
+        });
+        send.Background=Shape(soft,13);
+        actions.AddView(send,new LP(0,Dp(44),1));
+        actions.AddView(Control("聊天",()=>Open("chat",id)),new LP(0,Dp(44),1));
+        actions.AddView(Control("详情",row.Tap!),new LP(0,Dp(44),1));
+        card.AddView(actions,new LP(-1,-2){TopMargin=Gap(9)});
+        return card;
+    }
     private IEnumerable<Row> Device()
     {
         var p=Peer(key);
         if(!p.B("trusted")){yield return new("lock","配对关系已失效");yield break;}
         string id=p.S("id"),address=p.S("address");
         bool online=p.B("online");
-        yield return new(p.Icon(),p.S("name"),p.S("platform")+" · "+(online?"在线":"离线")+"\n配对于 "+p.S("pairedAt"));
+        yield return new(p.Icon(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel")+"\n配对于 "+p.S("pairedAt"));
         yield return new("plane","发送文件",online?"":"等待设备上线",online?()=>_=Pick(key):null,online?"primary":"card");
         yield return new("chat","聊天与记录","",()=>Open("chat",key));
         yield return new("speed","双向测速",online?"自动测试上传和下载速度":"仅在线时可用",online?()=>{Open("speed",key);_=Call(new{type="speed-test-start",peerId=id});}:null);
@@ -102,7 +132,7 @@ internal sealed partial class NativeShell
         foreach(var p in trusted)
         {
             string k=p.S("conversationKey");
-            yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+(p.B("online")?"在线":"已离线"),()=>{
+            yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),()=>{
                 if(!targets.Remove(k)&&p.B("online"))
                 {
                     if(targets.Count>=state.N("sendTargetLimit")){Notify("已达到单次发送设备上限");return;}

@@ -72,9 +72,11 @@ public sealed partial class AppController
         try{return await request.Answer.Task.WaitAsync(TimeSpan.FromSeconds(90),ct);}
         catch{pairingRequests.TryRemove(request.Id,out _);throw;}
     }
-    private object BeginPairing(string address,string code,int port)
+    private object BeginPairing(string address,string code,int port,string? expectedId)
     {
         LocalNetwork.Parse(address);
+        if(expectedId is {Length:>0}&&(!Guid.TryParseExact(expectedId,"N",out var target)||target==Guid.Empty||expectedId==me.Id))
+            throw new IOException("所选设备已失效，请刷新后重试");
         if(code.Length!=8||!code.All(char.IsAsciiDigit)||port is <1024 or >65535)throw new IOException("请输入有效的局域网地址和 8 位匹配码");
         lock(pairingGate)
         {
@@ -87,7 +89,7 @@ public sealed partial class AppController
             {
                 try
                 {
-                    var connection=await service.ConnectAsync(address,port,code,null,cancel.Token);
+                    var connection=await service.ConnectAsync(address,port,code,expectedId,cancel.Token);
                     await using(connection.Channel)await connection.Channel.SendJsonAsync(new{PairOnly=true},cancel.Token);
                     notice="双方已确认配对，设备密钥已安全保存";
                 }

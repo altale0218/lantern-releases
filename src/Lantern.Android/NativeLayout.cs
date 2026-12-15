@@ -21,6 +21,7 @@ internal sealed partial class NativeShell
     {
         internal Row? Item;
         internal int Revision;
+        internal Action<ProgressItem>? UpdateProgress;
     }
     private sealed class Feed(NativeShell screen):BaseAdapter<Row>
     {
@@ -45,7 +46,14 @@ internal sealed partial class NativeShell
             var box=convertView as Holder??new Holder(screen.owner);
             var item=data[position];
             if(box.Revision==revision&&box.Item is {} current&&Same(current,item))return box;
-            box.RemoveAllViews();box.Item=item;box.Revision=revision;
+            if(box.Revision==revision&&box.UpdateProgress!=null&&box.Item is {Transfer:{} prior} old&&
+                item.Transfer is {State:"transferring"} update&&Same(old,item with{Transfer=prior})&&
+                prior with{Amount=update.Amount,Ratio=update.Ratio,Note=update.Note}==update)
+            {
+                box.UpdateProgress(update);box.Item=item;
+                return box;
+            }
+            box.UpdateProgress=null;box.RemoveAllViews();box.Item=item;box.Revision=revision;
             bool dense=item.Kind is "message" or "outgoing" or "compact";
             var width=screen.owner.Resources!.Configuration!.ScreenWidthDp;
             int gutter=screen.Dp(Math.Max(width<355?12:16,(width-730)/2));
@@ -184,7 +192,8 @@ internal sealed partial class NativeShell
         if(r.Kind=="hero")return Hero();
         if(r.Summary!=null)return Stats(r.Summary);
         if(r.Kind=="filters")return TaskTools(r);
-        if(r.Transfer!=null)return TaskCard(r);
+        if(r.Transfer!=null)return TaskCard(r,holder);
+        if(r.Kind=="peer")return PeerCard(r);
         if(r.Kind=="section")
         {
             var band=Line();

@@ -23,7 +23,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
     private bool dark,pairing,input,working,waiting,disposed;
     private int generation;
     private string address="",port="",rendered="";
-    private string lastSuccess="";
+    private string lastSuccess="",expectedId="";
     private TextView? telemetry;
     private ProgressBar? progress;
     private int Dp(int n)=>(int)Math.Round(n*owner.Resources!.DisplayMetrics!.Density);
@@ -90,6 +90,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         tint=new Color(unchecked((int)0xff000000)|(cmd.GetProperty("tint").GetInt32()&0xffffff));
         input=Yes(cmd,"input");waiting=working=false;rendered="";
         lastSuccess=Str(cmd,"lastSuccess");
+        expectedId=Str(cmd,"id");
         address=Str(cmd,"address");port=Str(cmd,"port");
         if(port=="")port="53319";
         generation++;
@@ -220,7 +221,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
             {
                 address=ip.Text?.Trim()??"";port=endpoint.Text??"";
                 int.TryParse(port,out var number);
-                var started=await Execute(new{type="pair",address,port=number,code=pin.Text??""});
+                var started=await Execute(new{type="pair",address,port=number,code=pin.Text??"",expectedId});
                 if(Yes(started,"ok")){waiting=true;await Refresh();}
             },true);
             ActionButton("显示本机匹配码",async ()=>{input=false;await Execute(new{type="open-pairing"});await Refresh();});

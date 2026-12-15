@@ -12,6 +12,18 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
     protected override bool Refreshable=>true;
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
     {
+        var row=RowAt(indexPath);
+        if(row.Symbol=="peer-actions")
+        {
+            var key=row.Title;
+            var device=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key);
+            var strip=tableView.DequeueReusableCell("action-bar") as ActionBarCell??new ActionBarCell();
+            strip.Bind(App,[
+                device.B("online")?new("","发送文件","",()=>_=SendPage.Pick(App,key)):new("","重新连接","",()=>PairPage.Connect(App,device,true)),
+                new("","聊天","",()=>App.Conversation(key)),
+                new("","详情","",()=>Push(new PeerPage(App,device)))]);
+            return strip;
+        }
         if(indexPath.Section!=0)return base.GetCell(tableView,indexPath);
         var card=tableView.DequeueReusableCell("send-card") as SendCard??new SendCard(App);
         card.StyleCard(App);
@@ -34,9 +46,14 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
         if(jobs.Length!=0)
             yield return new("",[new("arrow.up.arrow.down.circle.fill",$"{jobs.Length} 个传输任务",
                 $"{Bytes(jobs.Sum(t=>t.N("completed")))} / {Bytes(jobs.Sum(t=>t.N("total")))}   ·   {Bytes(jobs.Sum(t=>t.N("speed")))}/s",()=>App.Select(1))]);
-        if(known.Length!=0)
-            yield return new($"我的设备   {known.Count(p=>p.B("online"))} 台在线",known.Select(p=>new Row(p.Device(),p.S("name"),
-                (p.B("online")?"在线":"离线")+"  ·  "+p.S("platform"),()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel)).ToArray());
+        var heading=$"我的设备   {known.Count(p=>p.B("online"))} 台在线";
+        foreach(var p in known)
+        {
+            yield return new(heading,[
+                new(p.Device(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel),
+                new("peer-actions",p.S("conversationKey"),p.S("status")+" "+p.S("address"))]);
+            heading="";
+        }
         var found=nearby.Select(p=>{
             var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
             return new Row(p.Device(),label.Title,label.Detail+"  ·  点击配对",()=>Pair(p));
@@ -58,7 +75,7 @@ internal sealed class PeerPage(LanternTabs app,JsonElement original):NativeList(
         if(!peer.B("trusted")){yield return new("",[new("lock.slash","此设备的配对关系已失效")]);yield break;}
         string id=peer.S("id"),key=peer.S("conversationKey");
         bool online=peer.B("online");
-        yield return new("",[new(peer.Device(),peer.S("name"),peer.S("platform")+"  ·  "+(online?"在线":"离线"),Hero:true),
+        yield return new("",[new(peer.Device(),peer.S("name"),peer.S("platform")+"  ·  "+peer.S("connectionLabel"),Hero:true),
             new("bubble.left.and.bubble.right","聊天与记录","",()=>App.Conversation(key)),
             new("paperplane","发送文件",online?"":"当前离线",online?()=>_=SendPage.Pick(App,key):null),
             new("speedometer","双向测速","测试上传与下载速度",online?()=>Push(new SpeedPage(App,peer)):null)]);
@@ -141,7 +158,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
             string code=reconnect?"":fields[2].Text?.Trim()??"";
             await Task.Delay(400);
             if(reconnect)await app.Call(new{type="reconnect-device",id=peer.S("id"),address,port});
-            else await app.Call(new{type="pair",address,port,code});
+            else await app.Call(new{type="pair",address,port,code,expectedId=peer.S("id")});
         }));
         owner.PresentViewController(prompt,true,null);
     }
@@ -227,7 +244,7 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
         {
             var key=p.S("conversationKey");
             bool online=p.B("online");
-            return new Row(p.Device(),p.S("name"),online?p.S("platform")+" · 在线":"离线",()=>
+            return new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),()=>
             {
                 if(busy)return;
                 if(!selected.Remove(key)&&online)selected.Add(key);

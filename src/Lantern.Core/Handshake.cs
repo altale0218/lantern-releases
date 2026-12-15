@@ -62,7 +62,7 @@ public static class Handshake
         {
             await Wire.JsonAsync(stream, new Hello(1, confirm is null?"pair":"pair-confirm", "", "", ""), ct);
             var material = await PairKeyAsync(stream, code, true, ct);
-            return await FinishPairAsync(stream, me, trust, material, true, ct,confirm);
+            return await FinishPairAsync(stream, me, trust, material, true, ct,confirm,expectedPeerId);
         }
         var peer = await trust.FindAsync(expectedPeerId ?? "") ?? throw new UnauthorizedAccessException("Device not paired");
         using var ephemeral = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -108,7 +108,9 @@ public static class Handshake
         if (hello.Version != 1 || !Guid.TryParseExact(hello.Id, "N", out _) || hello.Ephemeral.Length > 200 || Convert.FromBase64String(hello.Nonce).Length != 32)
             throw new InvalidDataException("Malformed handshake");
     }
-    private static async Task<AuthenticatedConnection> FinishPairAsync(Stream stream, DeviceIdentity me, ITrustStore trust, byte[] material, bool client, CancellationToken ct,Func<PairingChallenge,CancellationToken,Task<bool>>? confirm)
+    private static bool ValidLabel(string? value,int limit)=>!string.IsNullOrWhiteSpace(value)&&value.Length<=limit&&
+        !value.Any(c=>char.IsControl(c)||c is '\u2028' or '\u2029' or >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069');
+    private static async Task<AuthenticatedConnection> FinishPairAsync(Stream stream, DeviceIdentity me, ITrustStore trust, byte[] material, bool client, CancellationToken ct,Func<PairingChallenge,CancellationToken,Task<bool>>? confirm,string? expectedId=null)
     {
         var channel = new SecureChannel(stream, material, client);
         byte[] secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, material, 32, info: "Lantern/v1/trust"u8.ToArray());
@@ -117,8 +119,11 @@ public static class Handshake
         {
             await channel.SendJsonAsync(me, ct);
             var peer = await channel.ReceiveJsonAsync<DeviceIdentity>(ct);
-            if (!Guid.TryParseExact(peer.Id, "N", out _) || peer.Id == me.Id || peer.Name is null || peer.Name.Length is < 1 or > 80 || peer.Platform is null || peer.Platform.Length is <1 or >24)
+            if (!Guid.TryParseExact(peer.Id, "N", out var id) || id==Guid.Empty || string.Equals(peer.Id,me.Id,StringComparison.OrdinalIgnoreCase) ||
+                !ValidLabel(peer.Name,80)||!ValidLabel(peer.Platform,24))
                 throw new InvalidDataException("Invalid identity");
+            if(expectedId is {Length:>0} && peer.Id!=expectedId)
+                throw new UnauthorizedAccessException("设备与选择的目标不一致，请刷新后重试");
             if(confirm is not null)
             {
                 // Display a session-bound code only after the PAKE-authenticated channel
