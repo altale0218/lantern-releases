@@ -28,6 +28,20 @@ jobs:
         with:
           ref: 32db7dedbdae8333569569239ad7ee744334bb5e
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: verified-android
+          persist-credentials: false
+          sparse-checkout: |
+            src/Lantern.Android/ConversationViews.cs
+            src/Lantern.Android/Preferences.cs
+            src/Lantern.Android/TransferViews.cs
+          sparse-checkout-cone-mode: false
+      - name: Include the last reviewed Android sources
+        run: |
+          for file in ConversationViews.cs Preferences.cs TransferViews.cs; do
+            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
+          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -358,6 +372,7 @@ jobs:
               screen('thread')
               tap(find('hi'))
               find('未能送达')
+              find('仅从本机移除')
               screen('failure')
               back()
               find('hi')

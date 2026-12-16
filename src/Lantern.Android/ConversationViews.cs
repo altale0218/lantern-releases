@@ -49,7 +49,7 @@ internal sealed partial class NativeShell
         dock.AddView(add);
         var editor=new EditText(owner)
         {
-            Hint="输入消息",TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(background,18),
+            Hint="输入消息",TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(surface,19,true),
             Gravity=GravityFlags.CenterVertical,InputType=Android.Text.InputTypes.ClassText|Android.Text.InputTypes.TextFlagMultiLine|Android.Text.InputTypes.TextFlagCapSentences
         };
         editor.SetPadding(Dp(13),Dp(9),Dp(13),Dp(9));editor.SetTextColor(ink);editor.SetHintTextColor(muted);
@@ -198,7 +198,7 @@ internal sealed partial class NativeShell
         var t=tasks.FirstOrDefault(t=>t.S("id")==key);
         if(t.S("id")==""){yield return new("file","记录已移除");yield break;}
         bool text=t.S("kind")=="text";
-        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),t.S("peer")+"  ·  "+t.Time()+"  ·  "+t.Status());
+        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),string.Join("  ·  ",new[]{t.S("peer"),t.Time(),t.Status()}.Where(x=>x!="")));
         if(text)yield return new("file","复制消息","",()=>{
             ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText("消息",t.S("chatText"));
             Notify("已复制消息");
@@ -226,7 +226,8 @@ internal sealed partial class NativeShell
     private void Delete(string[] ids)
     {
         if(ids.Length is 0 or >500)return;
-        Confirm($"删除 {ids.Length} 条记录？","删除后无法恢复，已保存的文件会保留。","删除记录",async ()=>
+        bool files=tasks.Any(t=>ids.Contains(t.S("id"))&&t.S("kind")!="text");
+        Confirm($"删除 {ids.Length} 条记录？",files?"删除后无法恢复，已保存的文件会保留。":"只删除本机消息，删除后无法恢复。","删除记录",async ()=>
         {
             if(!(await Call(new{type="delete-records",ids,confirmed=true})).B("ok")||disposed)return;
             foreach(var id in ids)expanded.Remove(id);
