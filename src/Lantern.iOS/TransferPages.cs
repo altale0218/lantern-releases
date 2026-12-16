@@ -186,6 +186,7 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
 {
     private readonly HashSet<string> selected=preferred.Length==0?[]:[preferred];
     private bool busy;
+    protected override bool ShowDisclosure=>false;
     protected override bool Refreshable=>true;
     protected override bool ShowClose=>true;
     private static bool picking;
@@ -238,22 +239,30 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
     {
         var peers=App.Peers.Where(p=>p.B("trusted")).ToArray();
         selected.RemoveWhere(k=>!peers.Any(p=>p.S("conversationKey")==k));
-        NavigationItem.RightBarButtonItem!.Enabled=!busy&&selected.Count>0&&selected.Count==Recipients().Length;
+        bool stale=selected.Count!=Recipients().Length;
+        NavigationItem.RightBarButtonItem!.Enabled=!busy&&selected.Count>0&&!stale;
+        NavigationItem.RightBarButtonItem.Title=busy?"发送中…":selected.Count>0?$"发送 ({selected.Count})":"发送";
+        NavigationItem.LeftBarButtonItem!.Enabled=!busy;
         ModalInPresentation=busy;
         var targets=peers.Select(p=>
         {
             var key=p.S("conversationKey");
             bool online=p.B("online");
-            return new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),()=>
+            bool picked=selected.Contains(key);
+            return new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),!online&&!picked?null:()=>
             {
                 if(busy)return;
-                if(!selected.Remove(key)&&online)selected.Add(key);
+                if(!selected.Remove(key)&&online)
+                {
+                    if(selected.Count>=App.State.N("sendTargetLimit")){App.Message("已达选择上限","请减少接收设备后再试。");return;}
+                    selected.Add(key);
+                }
                 Render();
-            },Selected:selected.Contains(key));
+            },Selected:picked,Color:online?null:UIColor.SecondaryLabel);
         }).ToList();
-        if(targets.Count==0)targets.Add(new("plus.circle","配对新设备","配对后可直接选择该设备",()=>App.Sheet(new PairPage(App,default))));
-        targets.Add(new("arrow.clockwise","刷新设备","",RefreshPeers));
-        yield return new("发送给   "+selected.Count,targets.ToArray());
+        targets.Add(new("plus.circle","配对新设备","",busy?null:()=>App.Sheet(new PairPage(App,default))));
+        targets.Add(new("arrow.clockwise","刷新设备","",busy?null:RefreshPeers));
+        yield return new("选择接收设备",targets.ToArray(),stale?"已选设备暂不可用，请取消勾选或等待重新连接。":"可选择多台在线设备。");
         var files=result.Items("selection");
         yield return new($"{files.Length} 个文件   ·   {Bytes(files.Sum(f=>f.N("size")))}",files.Select((f,i)=>
         {
@@ -266,13 +275,33 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
 
 internal sealed class SpeedPage(LanternTabs app,JsonElement peer):NativeList(app,"双向测速")
 {
-    private bool started;
+    private bool started,starting,left;
+    private string session="";
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
         if(!started){started=true;Start();}
     }
-    private void Start()=>_=App.Call(new{type="speed-test-start",peerId=peer.S("id")});
+    private async void Start()
+    {
+        if(starting||left)return;
+        starting=true;
+        var result=await App.Call(new{type="speed-test-start",peerId=peer.S("id")});
+        starting=false;
+        if(result.B("ok"))session=result.S("id");
+        if(left)Stop();else Render();
+    }
+    private void Stop()
+    {
+        if(session!=""&&State.At("speedTest").S("id")==session&&
+            State.At("speedTest").S("phase") is "upload" or "download" or "connecting" or "negotiating")
+            _=App.Call(new{type="speed-test-cancel",id=session});
+    }
+    public override void ViewDidDisappear(bool animated)
+    {
+        base.ViewDidDisappear(animated);
+        if(IsMovingFromParentViewController||NavigationController==null){left=true;Stop();}
+    }
     protected override IEnumerable<Group> Build()
     {
         var s=State.At("speedTest");
@@ -283,6 +312,6 @@ internal sealed class SpeedPage(LanternTabs app,JsonElement peer):NativeList(app
             new("arrow.up.circle","本机 → 对方",Rate("upload")),new("arrow.down.circle","对方 → 本机",Rate("download"))]);
         if(active)yield return new("",[new("waveform",Bytes(s.N("currentSpeed"))+"/s",Bytes(s.N("currentBytes")),Progress:s.N("progress")),
             new("stop.circle","停止测速","",()=>_=App.Call(new{type="speed-test-cancel",id=s.S("id")}))]);
-        else yield return new("",[new("arrow.clockwise","重新测速","",Start)]);
+        else if(!starting)yield return new("",[new("arrow.clockwise","重新测速","",Start,Direct:true)]);
     }
 }

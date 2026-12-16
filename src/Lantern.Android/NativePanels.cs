@@ -13,25 +13,21 @@ using View = Android.Views.View;
 namespace Lantern.AndroidApp;
 
 // Dialog content is owned by the activity. Code entry never crosses the page bridge.
-internal sealed class NativePanels(Activity owner,AppController controller) : IDisposable
+internal sealed class NativePanels(Activity owner,AppController controller,Action finish) : IDisposable
 {
-    private AlertDialog? panel;
-    internal bool Open=>panel?.IsShowing==true;
+    internal ScrollView Surface {get;}=new(owner){Visibility=ViewStates.Gone};
+    internal bool Open=>Surface.Visibility==ViewStates.Visible;
     private LinearLayout body=null!;
     private Context context=null!;
     private Color tint;
-    private bool dark,pairing,input,working,waiting,disposed;
+    private bool dark,input,working,waiting,disposed;
     private int generation;
     private string address="",port="",rendered="";
     private string lastSuccess="",expectedId="";
-    private TextView? telemetry;
-    private ProgressBar? progress;
     private int Dp(int n)=>(int)Math.Round(n*owner.Resources!.DisplayMetrics!.Density);
-    private int Theme=>dark?Android.Resource.Style.ThemeMaterialDialogAlert:Android.Resource.Style.ThemeMaterialLightDialogAlert;
     private static JsonElement Get(JsonElement o,string key)=>o.ValueKind==JsonValueKind.Object&&o.TryGetProperty(key,out var v)?v:default;
     private static string Str(JsonElement o,string key)=>Get(o,key).ToString();
     private static bool Yes(JsonElement o,string key)=>Get(o,key).ValueKind==JsonValueKind.True;
-    private static double Num(JsonElement o,string key)=>Get(o,key) is {ValueKind:JsonValueKind.Number} v?v.GetDouble():0;
     private static GradientDrawable Fill(Color color,int radius)
     {
         var bg=new GradientDrawable();bg.SetColor(color);bg.SetCornerRadius(radius);return bg;
@@ -57,7 +53,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         b.Background=Fill(primary?tint:Soft,Dp(16));
         b.Click+=async (_,_)=>
         {
-            if(working||panel==null||disposed)return;
+            if(working||!Open||disposed)return;
             int active=generation;
             working=true;b.Enabled=false;
             try{await action();}
@@ -81,12 +77,12 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
     {
         int active=generation;
         var state=JsonSerializer.SerializeToElement(await controller.GetStateAsync(false),AppController.Json);
-        if(panel!=null&&active==generation)Draw(state);
+        if(Open&&active==generation)Draw(state);
     }
     public async Task OpenAsync(JsonElement cmd,bool isDark)
     {
-        if(disposed||panel!=null||owner.IsFinishing)return;
-        pairing=Str(cmd,"type")=="native-pair";dark=isDark;
+        if(disposed||Open||owner.IsFinishing)return;
+        dark=isDark;
         tint=new Color(unchecked((int)0xff000000)|(cmd.GetProperty("tint").GetInt32()&0xffffff));
         input=Yes(cmd,"input");waiting=working=false;rendered="";
         lastSuccess=Str(cmd,"lastSuccess");
@@ -94,51 +90,44 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         address=Str(cmd,"address");port=Str(cmd,"port");
         if(port=="")port="53319";
         generation++;
-        using var builder=new AlertDialog.Builder(owner,Theme);
-        context=builder.Context!;
+        context=owner;
         body=new LinearLayout(context){Orientation=Orientation.Vertical};
-        body.SetPadding(Dp(18),Dp(6),Dp(18),Dp(8));
-        var scroll=new ScrollView(context);
-        scroll.AddView(body);
-        builder.SetTitle(pairing?"配对设备":"更新中心");
-        builder.SetView(scroll);
-        builder.SetNegativeButton("关闭",(_,_)=>{});
-        var dialog=builder.Create()!;
-        panel=dialog;
-        dialog.SetCanceledOnTouchOutside(false);
-        dialog.Window?.SetBackgroundDrawable(Fill(dark?Color.Rgb(27,32,42):Color.Rgb(249,250,253),Dp(28)));
-        dialog.Window?.SetSoftInputMode(SoftInput.AdjustResize);
-        dialog.DismissEvent+=(_,_)=>Shutdown(dialog);
-        dialog.Show();
-        dialog.GetButton((int)DialogButtonType.Negative)?.SetTextColor(tint);
-        if(pairing&&!input)
+        body.SetPadding(Dp(18),Dp(15),Dp(18),Dp(18));
+        body.Background=Fill(dark?Color.Rgb(25,31,41):Color.White,Dp(24));
+        Surface.RemoveAllViews();
+        Surface.AddView(body,new FrameLayout.LayoutParams(-1,-2));
+        Surface.Visibility=ViewStates.Visible;
+        Resize();
+        if(!input)
         {
             var token=Str(cmd,"invitation");
             await Execute(new{type="open-pairing",invitation=token==""?null:token});
         }
-        if(pairing&&input&&Str(cmd,"id") is {Length:>0} peerId)
+        if(input&&Str(cmd,"id") is {Length:>0} peerId)
             _=Execute(new{type="invite-pairing",id=peerId});
         await Refresh();
     }
-    private void Shutdown(AlertDialog current)
+    internal void Resize()
     {
-        if(panel!=current)return;
-        panel=null;generation++;telemetry=null;progress=null;
-        if(disposed)return;
-        if(pairing)_=Execute(new{type="close-pairing"});
-
+        int side=Dp(Math.Max(16,(owner.Resources!.Configuration!.ScreenWidthDp-530)/2));
+        Surface.SetPadding(side,Dp(10),side,Dp(14));
+    }
+    internal void Close()
+    {
+        if(!Open)return;
+        Surface.Visibility=ViewStates.Gone;
+        Surface.RemoveAllViews();
+        generation++;
+        _=Execute(new{type="close-pairing"});
     }
     public void Update(JsonElement state){if(!disposed&&Open)Draw(state);}
-    private void Draw(JsonElement state)
-    {
-        if(pairing)Pair(state);else Updates(state);
-    }
+    private void Draw(JsonElement state)=>Pair(state);
     private bool Changed(string signature)
     {
         if(rendered==signature)return false;
         rendered=signature;
         body.RemoveAllViews();
-        telemetry=null;progress=null;
+        Surface.ScrollTo(0,0);
         return true;
     }
     private void Digits(string code)
@@ -163,6 +152,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
     }
     private EditText Field(string hint,string value,int length,InputTypes type)
     {
+        Label(hint,13);
         var f=new EditText(context){Hint=hint,Text=value,InputType=type,TextSize=17};
         f.SetSingleLine(true);f.SetFilters([new InputFilterLengthFilter(length)]);
         f.SetTextColor(tint);f.SetMinHeight(Dp(48));
@@ -174,9 +164,9 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         if(Str(success,"id") is {Length:>0} id&&id!=lastSuccess)
         {
             if(!Changed("success"+id))return;
-            panel?.SetTitle("双方已确认配对");
+            Label("双方已确认配对",22,true,true);
             Label(Str(success,"name"),18,true,true);
-            if(panel?.GetButton((int)DialogButtonType.Negative) is {} done)done.Text="完成";
+            ActionButton("完成",()=>{finish();return Task.CompletedTask;},true);
             return;
         }
         var challenges=Get(state,"pairingRequests");
@@ -191,13 +181,13 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
             Label("请确认两台设备显示的核对码相同。",15,false,true);
             Label(Str(challenge,"verificationCode"),26,true,true).Typeface=Typeface.Monospace;
             ActionButton("核对一致，允许配对",async ()=>{await Execute(new{type="pair-decision",id=request,accept=true});await Refresh();},true);
-            ActionButton("拒绝配对",async ()=>{await Execute(new{type="pair-decision",id=request,accept=false});panel?.Dismiss();});
+            ActionButton("拒绝配对",async ()=>{await Execute(new{type="pair-decision",id=request,accept=false});if(Open)finish();});
             return;
         }
         if(Yes(state,"pairingBusy")||request!="")
         {
             waiting=true;
-            if(Changed("waiting"))Label("正在等待双方确认，关闭将取消配对。",16,true);
+            if(Changed("waiting"))Label("正在等待双方确认，返回将取消配对。",16,true);
             return;
         }
         if(waiting)
@@ -212,7 +202,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         if(input)
         {
             if(!Changed("enter"))return;
-            Label("输入对方匹配码",17,true);
+            Label("输入对方匹配码",20,true);
             var ip=Field("对方局域网地址",address,15,InputTypes.ClassText|InputTypes.TextVariationVisiblePassword|InputTypes.TextFlagNoSuggestions);
             var endpoint=Field("传输端口",port,5,InputTypes.ClassNumber);
             var pin=Field("8 位匹配码","",8,InputTypes.ClassNumber);
@@ -222,7 +212,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
                 address=ip.Text?.Trim()??"";port=endpoint.Text??"";
                 int.TryParse(port,out var number);
                 var started=await Execute(new{type="pair",address,port=number,code=pin.Text??"",expectedId});
-                if(Yes(started,"ok")){waiting=true;await Refresh();}
+                if(Open&&Yes(started,"ok")){waiting=true;await Refresh();}
             },true);
             ActionButton("显示本机匹配码",async ()=>{input=false;await Execute(new{type="open-pairing"});await Refresh();});
             return;
@@ -230,7 +220,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         var pair=Get(state,"pairCode");
         string code=Str(pair,"code");
         if(!Changed(code+"|"+Str(pair,"expires")+"|"+Str(state,"address")))return;
-        Label("在另一台设备上输入以下匹配码。",15,false,true);
+        Label("本机匹配码",19,true,true);
         if(code.Length==8)
         {
             Digits(code);
@@ -240,93 +230,7 @@ internal sealed class NativePanels(Activity owner,AppController controller) : ID
         Label("本机地址   "+Str(state,"address")+"\n服务端口   "+Str(state,"port"),16,true);
         ActionButton("输入对方匹配码",async ()=>{await Execute(new{type="close-pairing"});input=true;await Refresh();},true);
         ActionButton("重新生成匹配码",async ()=>{await Execute(new{type="open-pairing"});await Refresh();});
-        Label("请在两台设备上核对验证码，只与信任的设备配对。",14);
+        Label("在另一台设备上输入本机匹配码，并在两端核对验证码。",14);
     }
-    private static string Source(string id)=>id switch{"gitee"=>"国内 · Gitee","github"=>"国际 · GitHub",_=>"自动选择"};
-    private void Choose(string title,string[] labels,string[] values,string current,Func<string,Task> action)
-    {
-        using var builder=new AlertDialog.Builder(owner,Theme);
-        builder.SetTitle(title);
-        builder.SetItems(labels.Select((l,i)=>values[i]==current?"✓  "+l:l).ToArray(),async (_,e)=>
-        {
-            if(e.Which<0||e.Which>=values.Length||current==values[e.Which]||disposed)return;
-            await action(values[e.Which]);
-        });
-        builder.SetNegativeButton("取消",(_,_)=>{});
-        builder.Show()?.GetButton((int)DialogButtonType.Negative)?.SetTextColor(tint);
-    }
-    private void Confirm(string title,string hint,string action,Func<Task> next)
-    {
-        using var builder=new AlertDialog.Builder(owner,Theme);
-        builder.SetTitle(title);builder.SetMessage(hint);
-        builder.SetNegativeButton("取消",(_,_)=>{});
-        builder.SetPositiveButton(action,async (_,_)=>{if(!disposed&&panel!=null)await next();});
-        builder.Show()?.GetButton((int)DialogButtonType.Positive)?.SetTextColor(tint);
-    }
-    private async Task Run(string type)
-    {
-        var result=await Execute(new{type});
-        if(Yes(result,"ok")&&type=="ota-install")Notify(Str(result,"message"));
-        await Refresh();
-    }
-    private async Task Save(string source,string channel)
-    {
-        if(Yes(await Execute(new{type="ota-options",source,channel}),"ok"))await Run("ota-check");
-    }
-    private static string Size(double bytes)=>bytes>=1048576?$"{bytes/1048576:0.0} MB":$"{bytes/1024:0.0} KB";
-    private void Updates(JsonElement state)
-    {
-        var ota=Get(state,"ota");var settings=Get(state,"settings");var release=Get(ota,"release");
-        string phase=Str(ota,"phase"),version=Str(release,"version"),message=Str(ota,"message");
-        string source=Str(settings,"updateSource"),channel=Str(settings,"updateChannel");
-        bool busy=phase is "checking" or "downloading" or "verifying",ready=phase=="ready";
-        double size=Num(release,"size");
-        if(Changed($"{phase}/{source}/{channel}/{version}/{message}/{Yes(state,"canInstallUpdates")}"))
-        {
-            Label("闪传 "+(version==""?AppRelease.Version:version),22,true);
-            Label(version==""?Source(source):Source(Str(release,"source"))+" · "+Size(size),15);
-            if(message!="")Label(message,15,true);
-            if(phase is "downloading" or "verifying")
-            {
-                telemetry=Label("");
-                progress=new ProgressBar(context,null,Android.Resource.Attribute.ProgressBarStyleHorizontal){Max=1000,
-                    ProgressTintList=Android.Content.Res.ColorStateList.ValueOf(tint),Indeterminate=phase=="verifying"};
-                body.AddView(progress,new LinearLayout.LayoutParams(-1,Dp(12)));
-                if(phase=="downloading")ActionButton("取消下载",()=>Run("ota-cancel"));
-            }
-            if(phase=="available")ActionButton("下载更新",()=>Run("ota-download"),true);
-            if(ready)
-            {
-                ActionButton(Yes(state,"canInstallUpdates")?"安装更新":"允许安装此来源的应用",()=>Run("ota-install"),true);
-                ActionButton("删除安装包",()=>{Confirm("删除已下载的安装包？","仅删除更新缓存，保留应用和接收的文件。","删除",()=>Run("ota-clear"));return Task.CompletedTask;});
-            }
-            if(!busy&&!ready)ActionButton("检查更新",()=>Run("ota-check"),phase!="available");
-            if(version!=""){Label("更新内容",17,true);Label(Str(release,"notes"));}
-            Label("备用方式",17,true);
-            if(!busy&&!ready)
-            {
-                ActionButton("手动切换更新源  ·  "+Source(source),()=>
-                {
-                    Choose("选择更新源",["自动选择","国内 · Gitee","国际 · GitHub"],["auto","gitee","github"],source,
-                        s=>{Confirm("更改更新源？","将使用"+Source(s)+"检查新版，更新渠道不变。","切换",()=>Save(s,channel));return Task.CompletedTask;});
-                    return Task.CompletedTask;
-                });
-                ActionButton("更新渠道  ·  "+(channel=="beta"?"测试版":"稳定版"),()=>
-                {
-                    Choose("更新渠道",["稳定版","测试版"],["stable","beta"],channel,s=>Save(source,s));
-                    return Task.CompletedTask;
-                });
-            }
-            else Label(ready?"如需切换更新源，请先安装或删除已校验的更新包。":"当前操作结束后可切换更新源。");
-            Label("当前版本 · "+AppRelease.Version,16,true);
-            Label(AppRelease.Notes);
-        }
-        if(progress!=null&&telemetry!=null)
-        {
-            double done=Num(ota,"completed");
-            progress.Progress=(int)Math.Clamp(done/Math.Max(1,size)*1000,0,1000);
-            telemetry.Text=Size(done)+" / "+Size(size)+" · "+Size(Num(ota,"speed"))+"/s";
-        }
-    }
-    public void Dispose(){disposed=true;panel?.Dismiss();}
+    public void Dispose(){disposed=true;generation++;Surface.RemoveAllViews();}
 }

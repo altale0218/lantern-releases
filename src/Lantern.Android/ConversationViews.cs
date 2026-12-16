@@ -126,7 +126,7 @@ internal sealed partial class NativeShell
             string name=peer.B("trusted")?peer.S("name"):t.S("peer")+" · 历史会话";
             if(query!=""&&!name.Contains(query,StringComparison.OrdinalIgnoreCase)&&!items.Any(Match))continue;
             string preview=t.S("kind")=="text"?t.S("chatText"):t.S("name");
-            string status=peer.B("online")?"在线":peer.B("trusted")?"离线":"已解除配对";
+            string status=peer.B("trusted")?peer.S("connectionLabel"):"已解除配对";
             yield return new(peer.B("trusted")?peer.Icon():"chat",name,status+"   "+t.Time()+"\n"+(preview==""?"点击开始对话":preview),
                 ()=>Open("chat",k),"conversation");
             any=true;

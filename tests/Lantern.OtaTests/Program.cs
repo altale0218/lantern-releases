@@ -31,6 +31,17 @@ var download=new{type="ota-download"};
 var install=new{type="ota-install"};
 var clear=new{type="ota-clear"};
 
+var next="9.0.0";
+var shownRelease=new{version=next,notes="示例版本",source="gitee",size=4096};
+var downloading=UpdateDisplay.From(Element(new{phase="downloading",release=shownRelease,completed=1024,speed=128}));
+Assert(downloading.HasProgress&&downloading.Busy&&downloading.Ratio==.25&&downloading.Newer,"Mobile download state");
+Assert(UpdateDisplay.From(Element(new{phase="verifying",release=shownRelease,completed=8192})).Ratio==1,"Bound update meter");
+Assert(UpdateDisplay.From(Element(new{phase="ready",release=shownRelease})).Title=="可以安装更新","Ready action");
+Assert(!UpdateDisplay.From(Element(new{phase="current",release=new{version=AppRelease.Version}})).Newer,"No duplicate same-version logs");
+Assert(UpdateDisplay.Lines("闪传 Lantern 9.0.0 测试版\n- 示例说明\nAltStore Classic 订阅源\n- [订阅](https://example.invalid)",next).SequenceEqual(["示例说明"]),"Remove repeated title and feed links from notes");
+Assert(!UpdateDisplay.From(Element(new{phase="failed"})).Busy&&UpdateDisplay.From(Element(new{phase="checking"})).Busy,"Retry available after failure");
+Console.WriteLine("PASS mobile update display: progress, verification, ready, same-version notes, links, retry");
+
 var stuck=new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
 var slowFeed=new FakeServers{StalledGitHub=stuck.Task};
 await using(var slowClient=new AppController(new Host("Android",Path.Combine(root,"SlowTransport")),new ServerUpdateClient(slowFeed)))

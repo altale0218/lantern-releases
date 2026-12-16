@@ -40,7 +40,7 @@ internal sealed class Conversations : NativeList
             if(search!=""&&!name.Contains(search,StringComparison.OrdinalIgnoreCase)&&!history.Any(t=>(t.S("chatText")+t.S("name")).Contains(search,StringComparison.OrdinalIgnoreCase)))continue;
             string preview=last.S("kind")=="text"?last.S("chatText"):last.S("name");
             if(preview.Length>55)preview=preview[..55]+"…";
-            string status=d.B("online")?"在线":d.B("trusted")?"离线":"已解除配对";
+            string status=d.B("trusted")?d.S("connectionLabel"):"已解除配对";
             rows.Add(new(d.B("trusted")?d.Device():"archivebox",name,status+"   "+last.When()+(preview.Length>0?"\n"+preview:""),()=>Open(key),
                 Color:d.B("online")?App.Accent:UIColor.SecondaryLabel));
         }
@@ -95,7 +95,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
         input.AccessibilityLabel="输入消息";input.Layer.CornerRadius=18;
         input.TextContainerInset=new UIEdgeInsets(10,10,10,10);
         input.AdjustsFontForContentSizeCategory=true;
-        input.Changed+=(_,_)=>{app.Drafts[key]=input.Text??"";Resize();};
+        input.Changed+=(_,_)=>{app.Drafts[key]=input.Text??"";Resize();send.Enabled=Device.B("online")&&!sending&&!string.IsNullOrWhiteSpace(input.Text);};
         void Icon(UIButton button,string symbol,string label)
         {
             button.SetImage(UIImage.GetSystemImage(symbol),UIControlState.Normal);
@@ -144,8 +144,8 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
     {
         var peer=Device;
         bool online=peer.B("online");
-        Title=peer.B("trusted")?peer.S("name")+(online?"":" · 离线"):"历史会话";
-        attach.Enabled=online&&!sending;send.Enabled=online&&!sending;
+        Title=peer.B("trusted")?peer.S("name")+(online?"":" · "+peer.S("connectionLabel")):"历史会话";
+        attach.Enabled=online&&!sending;send.Enabled=online&&!sending&&!string.IsNullOrWhiteSpace(input.Text);
         input.Editable=peer.B("trusted");
         input.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(16*app.FontScale));
     }
@@ -226,7 +226,9 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
         var items=History();
         latest=items.FirstOrDefault().S("id");
         if(query!="")yield return new("",[new("xmark.circle","结束搜索",query,()=>{query="";Render();Latest();})]);
-        if(managing)yield return new("",[new("trash",$"删除选中的 {selected.Count} 条记录","",()=>ProgressPage.Delete(App,selected.ToArray(),()=>{managing=false;selected.Clear();Render();}),Danger:true)]);
+        selected.IntersectWith(items.Where(t=>t.Done()).Select(t=>t.S("id")));
+        if(managing)yield return new("",[selected.Count==0?new("","请选择已结束的记录"):
+            new("trash",$"删除选中的 {selected.Count} 条记录","",()=>ProgressPage.Delete(App,selected.ToArray(),()=>{managing=false;selected.Clear();Render();}),Danger:true)]);
         var rows=new List<Row>();
         foreach(var item in items.Reverse())
         {

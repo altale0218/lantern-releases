@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.42";
-    public const int AndroidCode=75;
+    public const string Version="0.7.43";
+    public const int AndroidCode=76;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.42\n• 区分发现设备、正在验证身份和已验证在线。刷新时重新解析附近地址，避免设备列表因单个解析超时而卡住。\n• 点选设备配对时核对所选目标和连接身份。排队的文件发送前再次检查配对，撤销信任时清除旧连接状态。\n• 独立探测短暂中断时给正在传输的文件留出恢复时间，避免误停仍有进度的任务。\n• 手机和平板设备卡片可直接发送文件、聊天和查看详情。进度变化时复用原生控件，Windows 统一设备状态和配对反馈。\n• Android 与 Windows 检查更新时分别限制各源的等待时间，避免网络异常阻塞切换更新源。";
+    public const string Notes="0.7.43\n• Android 和 iOS 更新中心改为独立页面，先显示更新状态和下一步操作，完整更新日志单独查看。\n• Android 的配对、本机信息、隐私与外观选项使用页面导航，返回时保留列表位置和搜索内容。\n• iPhone 和 iPad 将 AltStore 订阅与备用安装分开，手动选择下载后才会保存 IPA。\n• 发送前提示不可用的已选设备，聊天区分验证中与离线。诊断页面根据配置和错误记录显示可用操作。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
