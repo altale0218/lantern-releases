@@ -55,6 +55,26 @@ internal sealed class Glyph(Context context,string shape,Color color):View(conte
             case "more":pen.StrokeWidth=3;Dot(5,12);Dot(12,12);Dot(19,12);break;
             case "photo":Box(2,4,22,20);Ring(8,9,1.5f);Line(3,18,9,13);Line(9,13,12,16);Line(12,16,17,11);Line(17,11,21,15);break;
             case "bell":c.DrawArc(6,4,18,16,180,180,false,pen);Line(6,10,4,17);Line(18,10,20,17);Line(4,17,20,17);Line(11,21,13,21);break;
+            case "appearance":
+                Ring(12,12,9);
+                pen.SetStyle(Paint.Style.Fill!);c.DrawArc(3,3,21,21,90,180,true,pen);break;
+            case "font":
+                Line(2,19,8,5);Line(8,5,14,19);Line(4,14,12,14);
+                Line(15,19,18.5f,10);Line(18.5f,10,22,19);Line(16,16,21,16);break;
+            case "spacing":
+                Line(3,3,21,3);Line(3,21,21,21);Line(12,6,12,18);
+                Line(9,9,12,6);Line(15,9,12,6);Line(9,15,12,18);Line(15,15,12,18);break;
+            case "layers":
+                Line(3,8,12,3);Line(12,3,21,8);Line(21,8,12,13);Line(12,13,3,8);
+                for(int y=12;y<=16;y+=4){Line(3,y,12,y+5);Line(12,y+5,21,y);}break;
+            case "shield":
+                using(var p=new Path())
+                {
+                    p.MoveTo(12,2);p.LineTo(20,5);p.LineTo(20,11);p.QuadTo(20,17,12,22);
+                    p.QuadTo(4,17,4,11);p.LineTo(4,5);p.Close();c.DrawPath(p,pen);
+                    Line(8.5f,11.5f,11,14);Line(11,14,15.5f,9.5f);
+                }
+                break;
             case "palette":Ring(12,12,9);pen.StrokeWidth=3;Dot(7,11);Dot(11,7);Dot(16,9);Dot(16,15);break;
             case "pause":Line(8,5,8,19);Line(16,5,16,19);break;
             case "stop":Box(5,5,19,19,4);break;

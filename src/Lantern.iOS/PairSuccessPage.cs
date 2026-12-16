@@ -21,7 +21,7 @@ internal sealed class PairSuccessPage(string device,UIColor accent):UIViewContro
         var config=UIButtonConfiguration.FilledButtonConfiguration;
         config.Title="完成";config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
         config.BaseBackgroundColor=accent;
-        config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        config.BaseForegroundColor=UIColor.SystemBackground;
         done.Configuration=config;
         done.TouchUpInside+=(_,_)=>DismissViewController(true,null);
         done.HeightAnchor.ConstraintGreaterThanOrEqualTo(48).Active=true;

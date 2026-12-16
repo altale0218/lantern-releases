@@ -171,6 +171,13 @@ internal abstract class NativeList : UITableViewController
             config.Image=UIImage.GetSystemImage(row.Symbol,spec);
             config.ImageProperties.TintColor=accent;
             config.ImageProperties.ReservedLayoutSize=new CGSize((row.Hero?44:28)*App.Scale,0);
+            if(this is SettingsPage or PrivacyPage or DiagnosticsPage or UpdatePage or BackupUpdatePage or SubscriptionPage)
+            {
+                var side=22*App.Scale;
+                config.ImageProperties.MaximumSize=new CGSize(side,side);
+                config.ImageProperties.ReservedLayoutSize=new CGSize(28*App.Scale,side);
+                config.ImageToTextPadding=12;
+            }
         }
         var background=UIBackgroundConfiguration.ListGroupedCellConfiguration;
         background.BackgroundColor=row.Hero||outgoing||row.Highlighted?App.Accent.ColorWithAlpha(row.Hero?.14f:.12f):UIColor.SecondarySystemGroupedBackground;

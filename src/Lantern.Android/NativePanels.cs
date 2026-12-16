@@ -33,12 +33,25 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     {
         var bg=new GradientDrawable();bg.SetColor(color);bg.SetCornerRadius(radius);return bg;
     }
+    private event Action? repaint;
+    private void Style(Action apply){apply();repaint+=apply;}
+    internal void Update(JsonElement state,bool isDark,Color accent)
+    {
+        if(disposed||!Open)return;
+        if(dark!=isDark||tint.ToArgb()!=accent.ToArgb())
+        {
+            dark=isDark;tint=accent;
+            body.Background=Fill(dark?Color.Rgb(25,31,41):Color.White,Dp(24));
+            repaint?.Invoke();
+        }
+        Draw(state);
+    }
     private Color Soft=>Color.Argb(dark?45:25,tint.R,tint.G,tint.B);
     private TextView Label(string text,int size=15,bool accent=false,bool centered=false)
     {
         var label=new TextView(context){Text=text,TextSize=size};
         label.SetPadding(0,Dp(7),0,Dp(7));
-        label.SetTextColor(accent?tint:dark?Color.Rgb(224,229,239):Color.Rgb(48,57,72));
+        Style(()=>label.SetTextColor(accent?tint:dark?Color.Rgb(224,229,239):Color.Rgb(48,57,72)));
         if(centered)label.Gravity=GravityFlags.Center;
         if(accent)label.SetTypeface(Typeface.Default,TypefaceStyle.Bold);
         body.AddView(label,new LinearLayout.LayoutParams(-1,-2));
@@ -50,8 +63,10 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         b.SetAllCaps(false);
         b.SetMinHeight(Dp(48));
         b.SetPadding(Dp(8),Dp(10),Dp(8),Dp(10));
-        b.SetTextColor(primary?(dark?Color.Black:Color.White):tint);
-        b.Background=Fill(primary?tint:Soft,Dp(16));
+        Style(()=>{
+            b.SetTextColor(primary?(dark?Color.Black:Color.White):tint);
+            b.Background=Fill(primary?tint:Soft,Dp(16));
+        });
         b.Click+=async (_,_)=>
         {
             if(working||!Open||disposed)return;
@@ -113,7 +128,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     internal bool Resize(int top=0,int bottom=0)
     {
         int side=Dp(Math.Max(16,(owner.Resources!.Configuration!.ScreenWidthDp-530)/2));
-        if(Surface.PaddingLeft==side&&Surface.PaddingTop==top+Dp(10)&&Surface.PaddingBottom==bottom+Dp(14))return false;
+        if(Surface.PaddingLeft==side&&Surface.PaddingTop==top+Dp(10)&&Surface.PaddingBottom==bottom+Dp(9))return false;
         Surface.SetClipToPadding(false);
         Surface.SetPadding(side,top+Dp(10),side,bottom+Dp(14));
         return true;
@@ -121,6 +136,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     internal void Close()
     {
         if(!Open)return;
+        repaint=null;
         Surface.Visibility=ViewStates.Gone;
         Surface.RemoveAllViews();
         generation++;
@@ -131,7 +147,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     private bool Changed(string signature)
     {
         if(rendered==signature)return false;
-        rendered=signature;
+        rendered=signature;repaint=null;
         if(body.FindFocus() is EditText field)
         {
             field.ClearFocus();
@@ -157,7 +173,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             digit.SetIncludeFontPadding(false);
             digit.SetPadding(0,0,0,0);
             digit.SetAutoSizeTextTypeUniformWithConfiguration(12,24,1,(int)Android.Util.ComplexUnitType.Sp);
-            digit.SetTextColor(tint);
+            Style(()=>{digit.SetTextColor(tint);digit.Background=Fill(Soft,Dp(10));});
             row.AddView(digit,new LinearLayout.LayoutParams(0,Dp(48),1){LeftMargin=Dp(i==0?0:i==4?12:4)});
         }
         body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(10)});
@@ -169,9 +185,12 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             Text=value,InputType=type,TextSize=17,SaveEnabled=false,ImportantForAutofill=ImportantForAutofill.No};
         f.SetSingleLine(true);f.SetFilters([new InputFilterLengthFilter(length)]);
         f.ImeOptions=length==8?Android.Views.InputMethods.ImeAction.Done:Android.Views.InputMethods.ImeAction.Next;
-        f.SetHintTextColor(dark?Color.Rgb(168,178,194):Color.Rgb(91,102,117));
-        f.BackgroundTintList=Android.Content.Res.ColorStateList.ValueOf(tint);
-        f.SetTextColor(tint);f.SetMinHeight(Dp(48));
+        Style(()=>{
+            f.SetHintTextColor(dark?Color.Rgb(168,178,194):Color.Rgb(91,102,117));
+            f.BackgroundTintList=Android.Content.Res.ColorStateList.ValueOf(tint);
+            f.SetTextColor(tint);
+        });
+        f.SetMinHeight(Dp(48));
         body.AddView(f,new LinearLayout.LayoutParams(-1,-2));return f;
     }
     private void Entry()
@@ -193,7 +212,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             var d=cells[i]=new TextView(context){Gravity=GravityFlags.Center,TextAlignment=TextAlignment.Center,Typeface=Typeface.Monospace};
             d.SetIncludeFontPadding(false);
             d.SetAutoSizeTextTypeUniformWithConfiguration(12,24,1,(int)Android.Util.ComplexUnitType.Sp);
-            d.SetTextColor(tint);
+            Style(()=>d.SetTextColor(tint));
             row.AddView(d,new LinearLayout.LayoutParams(0,-1,1){LeftMargin=Dp(i==0?0:i==4?12:4)});
         }
         strip.AddView(row,new FrameLayout.LayoutParams(-1,-1));
@@ -241,7 +260,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             endpoint.TextChanged+=(_,_)=>Paint();
             ActionButton("显示本机匹配码",async ()=>{input=false;await Execute(new{type="open-pairing"});await Refresh();});
         }
-        Paint();
+        Style(Paint);
         if(discovered)pin.Post(()=>
         {
             if(!Open||disposed||!pin.IsAttachedToWindow)return;
@@ -312,5 +331,5 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         if(details)Label(Str(state,"address")+"  ·  "+Str(state,"port"),15,true,true);
         Label("仅向可信设备提供配对码，随后请在两端确认。",14);
     }
-    public void Dispose(){disposed=true;generation++;Surface.RemoveAllViews();}
+    public void Dispose(){disposed=true;repaint=null;generation++;Surface.RemoveAllViews();}
 }

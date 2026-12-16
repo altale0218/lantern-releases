@@ -54,6 +54,9 @@ internal sealed partial class LanternTabs : UITabBarController
     private bool ready, suspended, closing, polling, pendingRefresh;
     private UIAlertController? challenge;
     internal UIColor Accent { get; private set; } = UIColor.SystemTeal;
+    private string? accentKey;
+    private bool? lastDark;
+    internal int ThemeTransitions {get;private set;}
     internal NFloat FontScale => Settings.N("fontScale") is >=90 and <=150 ? (NFloat)(Settings.N("fontScale")/100) : 1;
     internal NFloat Scale => Settings.N("uiScale") is >=90 and <=150 ? (NFloat)(Settings.N("uiScale")/100) : 1;
     internal static UIColor Color(string name, bool dark)
@@ -173,18 +176,7 @@ internal sealed partial class LanternTabs : UITabBarController
             {
                 State=JsonSerializer.Deserialize<JsonElement>(json);
                 signature=json;
-                OverrideUserInterfaceStyle=Settings.S("theme") switch
-                {
-                    "dark"=>UIUserInterfaceStyle.Dark,"light"=>UIUserInterfaceStyle.Light,_=>UIUserInterfaceStyle.Unspecified
-                };
-                Accent=Color(Settings.S("accent"),OverrideUserInterfaceStyle==UIUserInterfaceStyle.Dark ||
-                    OverrideUserInterfaceStyle==UIUserInterfaceStyle.Unspecified && Host.SystemTheme=="dark");
-                View!.TintColor=TabBar.TintColor=Accent;
-                int active=Tasks.Count(t=>t.S("kind")!="text"&&!t.Done());
-                stacks[1].TabBarItem.BadgeValue=active>0?active.ToString():null;
-                pages.RemoveAll(p=>!p.TryGetTarget(out _));
-                foreach(var weak in pages.ToArray())
-                    if(weak.TryGetTarget(out var p)&&p.IsViewLoaded&&p.View?.Window!=null)p.Render();
+                ApplyAppearance();
             }
             Prompts();
             ObserveNativePages();
@@ -195,6 +187,50 @@ internal sealed partial class LanternTabs : UITabBarController
             polling=false;
             if(pendingRefresh){pendingRefresh=false;_ = RefreshAsync(true);}
         }
+    }
+    private void ApplyAppearance()
+    {
+        var mode=Settings.S("theme") switch
+        {
+            "dark"=>UIUserInterfaceStyle.Dark,"light"=>UIUserInterfaceStyle.Light,_=>UIUserInterfaceStyle.Unspecified
+        };
+        bool nextDark=mode==UIUserInterfaceStyle.Dark||mode==UIUserInterfaceStyle.Unspecified&&Host.SystemTheme=="dark";
+        bool animate=lastDark.HasValue&&lastDark!=nextDark&&View!.Window!=null&&
+            !UIAccessibility.IsReduceMotionEnabled&&!UIAccessibility.IsReduceTransparencyEnabled&&UIView.AnimationsEnabled;
+        lastDark=nextDark;
+        var key=Settings.S("accent");
+        if(accentKey!=key)
+        {
+            accentKey=key;
+            Accent=UIColor.FromDynamicProvider(traits=>Color(key,traits.UserInterfaceStyle==UIUserInterfaceStyle.Dark));
+        }
+        void Apply()
+        {
+            if(OverrideUserInterfaceStyle!=mode)
+            {
+                OverrideUserInterfaceStyle=mode;
+                SetNeedsStatusBarAppearanceUpdate();
+            }
+            View!.TintColor=TabBar.TintColor=Accent;
+            for(var modal=PresentedViewController;modal is UINavigationController nav&&nav.TopViewController is NativeList or SendConfirmation or WelcomePage or PairSuccessPage or DeviceInfoController;modal=nav.PresentedViewController)
+            {
+                nav.OverrideUserInterfaceStyle=mode;
+                nav.View!.TintColor=Accent;
+            }
+            int active=Tasks.Count(t=>t.S("kind")!="text"&&!t.Done());
+            stacks[1].TabBarItem.BadgeValue=active>0?active.ToString():null;
+            pages.RemoveAll(p=>!p.TryGetTarget(out _));
+            foreach(var weak in pages.ToArray())
+                if(weak.TryGetTarget(out var p)&&p.IsViewLoaded&&p.View?.Window!=null)p.Render();
+            if(animate)View.LayoutIfNeeded();
+        }
+        if(animate)
+        {
+            ThemeTransitions++;
+            UIView.Transition(View!,0.18,UIViewAnimationOptions.TransitionCrossDissolve|
+                UIViewAnimationOptions.BeginFromCurrentState|UIViewAnimationOptions.AllowUserInteraction,Apply,()=>{});
+        }
+        else Apply();
     }
     internal async Task<JsonElement> Call(object command, bool refresh=true)
     {

@@ -146,31 +146,31 @@ internal sealed partial class NativeShell
         yield return new("","软件更新",Kind:"section");
         yield return new("update","更新中心","闪传 "+AppRelease.Version+"  ·  "+(settings.S("updateChannel")=="beta"?"测试渠道":"稳定渠道"),Updates);
         yield return new("","外观",Kind:"section");
-        yield return Option("palette","外观模式","theme",[("system","跟随系统"),("light","浅色"),("dark","深色")]);
+        yield return Option("appearance","外观模式","theme",[("system","跟随系统"),("light","浅色"),("dark","深色")]);
         yield return Option("palette","主题色","accent",[("jade","翡翠"),("ocean","海蓝"),("iris","紫藤"),("berry","莓红"),("amber","琥珀"),("lime","青柠")]);
         (string,string)[] sizes=[("90","90%"),("100","100%"),("110","110%"),("125","125%"),("150","150%")];
-        yield return Option("settings","字体大小","fontScale",sizes,true);
-        yield return Option("settings","界面间距","uiScale",sizes,true);
+        yield return Option("font","字体大小","fontScale",sizes,true);
+        yield return Option("spacing","界面间距","uiScale",sizes,true);
         yield return new("","文件与记录",Kind:"section");
         yield return Toggle("photo","图片和视频缩略图","thumbnails","只在本机生成预览");
         yield return Toggle("chat","保存聊天与传输记录","history","加密存储在本机");
         yield return Option("speed","传输限速","limitMiB",[("0","不限速"),("10","10 MB/s"),("30","30 MB/s"),("60","60 MB/s")],true);
-        yield return Option("file","分块大小","chunkBytes",[("262144","256 KB"),("1048576","1 MB")],true);
+        yield return Option("layers","分块大小","chunkBytes",[("262144","256 KB"),("1048576","1 MB")],true);
         yield return new("","通知",Kind:"section");
         yield return Toggle("bell","传输通知","transferNotifications","在通知栏查看进度和结果");
         yield return Toggle("file","在通知中显示文件名","notificationDetails","关闭以保护隐私");
         bool allowed=state.Get("transferNotifications").B("enabled");
-        yield return new("bell","系统通知权限",allowed?"已启用":"点击申请",()=>{if(allowed)notifications.OpenSettings();else notifications.RequestPermission();});
-        yield return new("bell","测试传输通知","持续 20 秒，显示方式由系统决定",()=>Notify(notifications.Preview(true)),"compact");
+        yield return new("shield","系统通知权限",allowed?"已启用":"点击申请",()=>{if(allowed)notifications.OpenSettings();else notifications.RequestPermission();});
+        yield return new("plane","测试传输通知","持续 20 秒，显示方式由系统决定",()=>Notify(notifications.Preview(true)),"compact");
         yield return new("","关于闪传",Kind:"section");
         yield return new("info","使用引导","",()=>Open("guide"),"compact");
-        yield return new("lock","安全与隐私","",()=>Open("privacy"),"compact");
+        yield return new("shield","安全与隐私","",()=>Open("privacy"),"compact");
         yield return new("progress","传输诊断","",()=>{Open("diagnostics");_=LoadDiagnostics();},"compact");
     }
     private IEnumerable<Row> Guide()
     {
         yield return new("wifi","连接同一网络","打开两台设备的闪传，允许访问局域网。");
-        yield return new("lock","确认配对","一端显示匹配码，另一端输入地址和数字。在两台设备核对验证码。");
+        yield return new("lock","确认配对","点选附近设备，输入八位配对码，再在两端核对验证码。");
         yield return new("plane","选择文件","支持多选文件，也可一次选择多台已认证设备。");
         yield return new("folder","查看接收文件",host.ReceiveLocation);
         yield return new("update","安装更新",host.CanInstallUpdates?"已允许安装此来源的应用":"可选。仅在安装更新时需要此权限。",host.CanInstallUpdates?null:()=>_=Call(new{type="ota-install-permission"}));

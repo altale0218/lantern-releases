@@ -105,14 +105,11 @@ internal sealed partial class NativeShell:IDisposable
     private bool FitContent()
     {
         int above=header.MeasuredHeight;
-        int inset=keyboard?0:Math.Max(bottom,Dp(12));
+        // The visible bar already includes the navigation inset. Plain pages
+        // have no bar and reserve just the actual system area for the last row.
         int below=footer.Visibility==ViewStates.Visible?footer.MeasuredHeight:
-            inset+(dock.Visibility==ViewStates.Visible?dock.MeasuredHeight:0);
+            dock.Visibility==ViewStates.Visible?dock.MeasuredHeight:keyboard?0:bottom;
         bool changed=false;
-        if(dock.LayoutParameters is FrameLayout.LayoutParams dockLayout&&dockLayout.BottomMargin!=inset)
-        {
-            dockLayout.BottomMargin=inset;changed=true;
-        }
         void Size(FrostedEdge edge,int height)
         {
             var lp=edge.LayoutParameters!;
@@ -120,7 +117,7 @@ internal sealed partial class NativeShell:IDisposable
             if(lp.Height!=target){lp.Height=target;changed=true;}
         }
         Size(upper,above);Size(lower,below);
-        int padTop=above+Gap(7),padBottom=below+Gap(14);
+        int padTop=above+Gap(7),padBottom=below+Dp(7);
         if(list.PaddingTop!=padTop||list.PaddingBottom!=padBottom)
         {
             list.SetPadding(0,padTop,0,padBottom);
@@ -139,20 +136,22 @@ internal sealed partial class NativeShell:IDisposable
     {
         bool visible=Primary&&!keyboard&&!editing;
         footer.Visibility=visible?ViewStates.Visible:ViewStates.Gone;
-        int safe=keyboard?bottom:Math.Max(bottom,Dp(12));
+        int safe=keyboard?0:bottom;
         // The navigation surface continues behind the home indicator. Only its
         // interactive contents move, so neither the bar nor the IME is counted twice.
         Root.SetPadding(left,0,right,keyboard?bottom:0);
         header.SetPadding(header.PaddingLeft,top+Dp(5),header.PaddingRight,Dp(5));
         upper.Source=page=="pair"?panels.Surface:list;
         lower.Source=upper.Source;
-        footer.SetPadding(Dp(6),Dp(7),Dp(6),safe+Dp(9));
+        footer.SetPadding(Dp(6),Dp(7),Dp(6),safe+Dp(6));
+        int side=page=="chat"?Dp(10):Gutter();
+        dock.SetPadding(side,Dp(7),side,safe+Dp(8));
+        Root.RequestLayout();
         RefreshEdges();
     }
     internal void Resize()
     {
         density=owner.Resources!.DisplayMetrics!.Density;
-        panels.Resize();
         style="";dockId="";
         if(started)Update(state);
     }
@@ -177,8 +176,9 @@ internal sealed partial class NativeShell:IDisposable
         if(disposed)return;
         state=value;peers=value.Items("devices");tasks=value.Items("tasks");
         if(showProgress)page="progress";
-        panels.Update(state);
         var scheme=settings.S("theme");
+        bool wasDark=dark;
+        Color oldBackground=background;
         dark=(scheme=="system"?host.SystemTheme:scheme)=="dark";
         var next=$"{dark}/{settings.S("accent")}/{settings.N("fontScale")}/{settings.N("uiScale")}/{owner.Resources!.Configuration!.Orientation}";
         if(style!=next)
@@ -195,10 +195,22 @@ internal sealed partial class NativeShell:IDisposable
             ink=Hex(dark?0xf1f4fa:0x172234);muted=Hex(dark?0xb4bfce:0x56657a);
             stroke=Hex(dark?0x303946:0xe3e9ef);danger=Hex(dark?0xff9a92:0xb42f36);
             onAccent=dark?Hex(0x101820):Color.White;soft=Mix(surface,accent,dark?.17f:.105f);
-            Root.SetBackgroundColor(background);
-            upper.Style(background,dark);lower.Style(background,dark);
+            owner.ApplyTheme();
             canAnimate=Android.Animation.ValueAnimator.AreAnimatorsEnabled();
+            if(started&&wasDark!=dark&&canAnimate&&Root.IsShown)
+            {
+                // Animate only the painted surface, never capture chat or pairing contents.
+                var transition=new TransitionDrawable([new ColorDrawable(oldBackground),new ColorDrawable(background)]);
+                Root.Background=transition;
+                transition.StartTransition(175);
+                Root.Animate()?.Cancel();
+                Root.Alpha=.82f;
+                Root.Animate()!.Alpha(1)!.SetDuration(175)!.SetInterpolator(new Android.Views.Animations.DecelerateInterpolator())!.Start();
+            }
+            else {Root.Animate()?.Cancel();Root.Alpha=1;Root.SetBackgroundColor(background);}
+            upper.Style(background,dark);lower.Style(background,dark);
         }
+        panels.Update(state,dark,accent);
         bool stick=page=="chat"&&list.LastVisiblePosition>=adapter.Count-2;
         Render();
         if(stick)ScrollEnd();
@@ -245,6 +257,27 @@ internal sealed partial class NativeShell:IDisposable
         if(page!="transfer"){Tab("transfer");return true;}
         return false;
     }
+    // Save only static routes. Never persist peer IDs, editor contents, selections or pairing state.
+    internal string MenuRoute()
+    {
+        if(page is "settings" or "progress" or "history")return page;
+        if(page is "updates" or "update-source" or "update-channel")
+        {
+            var origin=history.Select(x=>x.Page).FirstOrDefault(p=>p is "settings" or "history" or "progress")??"transfer";
+            return origin+"/"+page;
+        }
+        return page is "local-info" or "privacy" or "guide" or "diagnostics" or "options"?"settings":"";
+    }
+    internal void RestoreMenu(string? route)
+    {
+        if(string.IsNullOrEmpty(route)||disposed||page!="transfer")return;
+        var path=route.Split('/');
+        if(path.Length>2||path[0] is not ("settings" or "progress" or "history" or "transfer"))return;
+        if(path[0]!="transfer")Tab(path[0]);
+        if(path.Length!=2||path[1] is not ("updates" or "update-source" or "update-channel"))return;
+        Updates();
+        if(path[1]!="updates")Open(path[1]);
+    }
     internal void ShowProgress()=>Tab("progress");
     private void Tab(string target)
     {
@@ -283,7 +316,7 @@ internal sealed partial class NativeShell:IDisposable
     {
         if(disposed)return;
         var active=tasks.Count(t=>!t.Done()&&t.S("kind")!="text");
-        string next=$"{page}/{key}/{NavTitle}/{editing}/{active}/{state.Get("ota").S("phase") is "available" or "ready"}";
+        string next=$"{page}/{key}/{NavTitle}/{editing}/{active}/{state.Get("ota").S("phase") is "available" or "ready"}/{UpdateDockLabel}";
         if(chrome!=next){chrome=next;Header();Navigation(active);Dock();LayoutBars();}
         if(page=="pair")return;
         var rows=page switch
@@ -295,7 +328,7 @@ internal sealed partial class NativeShell:IDisposable
             "update-source" or "update-channel"=>UpdateOptions(),_=>Settings()
         };
         var items=rows.ToArray();
-        if(page is "settings" or "options" or "privacy" or "local-info" or "guide" or "updates" or "update-source" or "update-channel" or "release-notes")
+        if(MenuPage)
         {
             bool Join(int i)=>i>=0&&i<items.Length&&items[i].Kind is "compact" or "choice" or "link" or "card";
             for(int i=0;i<items.Length;i++)
@@ -327,7 +360,7 @@ internal sealed partial class NativeShell:IDisposable
     public void Dispose()
     {
         disposed=true;refreshId++;
-        Root.FitContent=null;upper.Release();lower.Release();
+        Root.Animate()?.Cancel();Root.FitContent=null;upper.Release();lower.Release();
         prompt?.Dismiss();panels.Dispose();
         list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;
     }

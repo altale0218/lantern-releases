@@ -80,13 +80,18 @@ internal sealed class PairEntryCell:UITableViewCell
         Code.ShouldReturn=_=>{Send();return false;};
         var style=UIButtonConfiguration.FilledButtonConfiguration;
         style.Title="连接";style.BaseBackgroundColor=tint;style.CornerStyle=UIButtonConfigurationCornerStyle.Large;
-        style.BaseForegroundColor=app.TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        style.BaseForegroundColor=UIColor.SystemBackground;
         Connect.Configuration=style;
         Connect.HeightAnchor.ConstraintGreaterThanOrEqualTo(48).Active=true;
         Connect.TouchUpInside+=(_,_)=>Send();
         content.AddArrangedSubview(Connect);
         content.SetCustomSpacing(18,strip);
         Paint();
+    }
+    public override void LayoutSubviews()
+    {
+        base.LayoutSubviews();
+        foreach(var d in Digits)if(d.Layer.BorderWidth>0)d.Layer.BorderColor=tint.GetResolvedColor(TraitCollection).CGColor;
     }
     internal void Focus()=> (ip??Code).BecomeFirstResponder();
     internal void Reset(){pending=false;Code.Text="";Paint();}
@@ -98,7 +103,7 @@ internal sealed class PairEntryCell:UITableViewCell
             var d=Digits[i];bool focus=i==value.Length&&Code.IsFirstResponder;
             d.Text=i<value.Length?value[i].ToString():"";
             d.BackgroundColor=i<value.Length?tint.ColorWithAlpha(.14f):UIColor.TertiarySystemFill;
-            d.Layer.BorderWidth=focus?2:0;d.Layer.BorderColor=tint.CGColor;
+            d.Layer.BorderWidth=focus?2:0;d.Layer.BorderColor=tint.GetResolvedColor(TraitCollection).CGColor;
         }
         Connect.Enabled=!pending&&value.Length==8&&value.All(char.IsAsciiDigit)&&
             (ip==null||!string.IsNullOrWhiteSpace(ip.Text)&&int.TryParse(port?.Text,out int n)&&n is >=1024 and <=65535);

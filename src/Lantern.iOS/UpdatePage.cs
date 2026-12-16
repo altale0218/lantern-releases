@@ -222,7 +222,7 @@ internal sealed class UpdateCardCell:UITableViewCell
         var config=UIButtonConfiguration.FilledButtonConfiguration;
         config.Title=label;config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
         config.BaseBackgroundColor=app.Accent;
-        config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        config.BaseForegroundColor=UIColor.SystemBackground;
         button.Configuration=config;
         button.AccessibilityIdentifier=command;
     }

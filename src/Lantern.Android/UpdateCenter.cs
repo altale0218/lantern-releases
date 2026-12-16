@@ -32,6 +32,17 @@ internal sealed partial class NativeShell
         try{await Call(new{type});}
         finally{updateAction=false;if(!disposed&&page=="updates")Render();}
     }
+    private string UpdateDockLabel=>page=="updates"?UpdateAction().Label:"";
+    private (string Label,string Command) UpdateAction()=>state.Get("ota").S("phase") switch
+    {
+        "checking"=>("检查中…",""),
+        "verifying"=>("校验中…",""),
+        "downloading"=>("取消下载","ota-cancel"),
+        "ready"=>(state.B("canInstallUpdates")?"安装更新":"允许安装此来源的应用","ota-install"),
+        "available"=>("下载更新","ota-download"),
+        "failed"=>("重新检查","ota-check"),
+        _=>("检查更新","ota-check")
+    };
     private IEnumerable<Row> UpdateCenter()
     {
         var o=state.Get("ota");
@@ -39,16 +50,7 @@ internal sealed partial class NativeShell
         if(release.S("sha256")!="")updateSeen.Add(release.S("sha256"));
         var u=UpdateDisplay.From(o);
         string source=settings.S("updateSource"),channel=settings.S("updateChannel");
-        (string Label,string Command) main=u.Phase switch
-        {
-            "checking" or "verifying"=>("",""),
-            "downloading"=>("取消下载","ota-cancel"),
-            "ready"=>(state.B("canInstallUpdates")?"安装更新":"允许安装此来源的应用","ota-install"),
-            "available"=>("下载更新","ota-download"),
-            "failed"=>("重新检查","ota-check"),
-            _=>("检查更新","ota-check")
-        };
-        yield return new("",main.Label,main.Command,Kind:"updatehero",Update:u,TaskId:source+channel);
+        yield return new("","",Kind:"updatehero",Update:u,TaskId:source+channel);
         if(u.Newer)
         {
             yield return new("","新版内容",Kind:"section");
@@ -100,7 +102,7 @@ internal sealed partial class NativeShell
         }
         finally{updateAction=false;if(!disposed&&page=="updates")Render();}
     }
-    private View UpdateCard(Row row,UpdateDisplay u)
+    private View UpdateCard(UpdateDisplay u)
     {
         var card=Column();
         var wash=new GradientDrawable(GradientDrawable.Orientation.TlBr,
@@ -133,14 +135,6 @@ internal sealed partial class NativeShell
             card.AddView(Text($"{pct}%   {Bytes(u.Completed)} / {Bytes(u.Size)}"+(u.Speed>0?"  ·  "+Bytes(u.Speed)+"/s":""),13,ink));
         }
         if(u.Detail!=""&&u.Phase!="current")card.AddView(Text(u.Detail,14,muted),new LP(-1,-2){TopMargin=Gap(12)});
-        if(row.Title!="")
-        {
-            var action=Text(row.Title,16,u.Busy?accent:onAccent,true);
-            action.Gravity=GravityFlags.Center;action.SetPadding(Dp(10),Dp(10),Dp(10),Dp(10));
-            action.Background=Shape(u.Busy?soft:accent,17);action.SetMinimumHeight(Dp(50));
-            Tappable(action,()=>_=UpdateCommand(row.Detail),row.Title);
-            card.AddView(action,new LP(-1,-2){TopMargin=Gap(16)});
-        }
         return card;
     }
 }
