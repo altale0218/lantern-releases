@@ -203,9 +203,14 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
         catch{return null;}
         finally{bitmap?.Dispose();}
     }
+    public Task OpenLocalFileAsync(string file,bool reveal,bool received)
+    {
+        if(!received||reveal)throw new IOException("请选择已接收的文件");
+        return storage.OpenFileAsync(file);
+    }
     public Task OpenFolderAsync(string folder)
     {
-        if(folder.StartsWith("lantern-public:",StringComparison.Ordinal)){storage.Open(folder);return Task.CompletedTask;}
+        if(folder.StartsWith("lantern-public:",StringComparison.Ordinal))return storage.OpenDirectoryAsync(folder);
         folder=storage.ValidatePrivate(folder);
         string root=Path.GetFullPath(Path.Combine(DataDirectory,"Inbox"))+Path.DirectorySeparatorChar;
         if(!Path.GetFullPath(folder).StartsWith(root,StringComparison.Ordinal))throw new IOException("Invalid folder");

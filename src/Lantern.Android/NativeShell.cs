@@ -291,6 +291,7 @@ internal sealed partial class NativeShell:IDisposable
     }
     private void Navigate(string target,string id="",bool returning=false,int first=0,int offset=0,string search="")
     {
+        FinishDetails();
         if(page is "chat" or "pair")HideKeyboard();
         if(page=="speed")LeaveSpeed();
         if(page=="pair")panels.Close();
@@ -338,12 +339,12 @@ internal sealed partial class NativeShell:IDisposable
         RefreshEdges();
         UpdateDock();
     }
-    private void Edit(){editing=!editing;chosen.Clear();Render();}
+    private void Edit(){FinishDetails();editing=!editing;chosen.Clear();Render();}
     private void Pair(JsonElement p=default,string? invitation=null)=>_=ShowPanel(new{type="native-pair",id=p.S("id"),name=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id")).Title,invitation,
         lastSuccess=state.Get("pairSuccess").S("id"),input=p.S("address")!="",address=p.S("address"),port=p.N("port")>0?(int)p.N("port"):53319,tint=Tint});
     private void Updates()
     {
-        updateSeen.Add(state.Get("ota").Get("release").S("sha256"));
+        updateSeen.Add(state.Get("ota").Get("release").S("version"));
         Open("updates");
     }
     private async Task ShowPanel(object request)
@@ -359,7 +360,7 @@ internal sealed partial class NativeShell:IDisposable
     }
     public void Dispose()
     {
-        disposed=true;refreshId++;
+        disposed=true;refreshId++;FinishDetails();
         Root.Animate()?.Cancel();Root.FitContent=null;upper.Release();lower.Release();
         prompt?.Dismiss();panels.Dispose();
         list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;

@@ -24,12 +24,20 @@ internal sealed partial class NativeShell
     private sealed record Row(string Icon,string Title,string Detail="",Action? Tap=null,string Kind="card",
         bool Marked=false,string? Toggle=null,double? Ratio=null,string? Preview=null,string? File=null,string? TaskId=null,
         ProgressSummary? Summary=null,ProgressItem? Transfer=null,bool Nested=false,bool Last=false,UpdateDisplay? Update=null,
-        bool JoinedAbove=false,bool JoinedBelow=false,bool Failed=false);
-    private sealed class Holder(Context c):FrameLayout(c)
+        bool JoinedAbove=false,bool JoinedBelow=false,bool Failed=false,string? Moment=null,string? Presence=null);
+    private sealed class Holder(NativeShell shell):FrameLayout(shell.owner)
     {
         internal Row? Item;
         internal int Revision;
         internal Action<ProgressItem>? UpdateProgress;
+        protected override void OnMeasure(int widthMeasureSpec,int heightMeasureSpec)
+        {
+            base.OnMeasure(widthMeasureSpec,heightMeasureSpec);
+            if(Item is not {Nested:true,TaskId:{} id})return;
+            float f=shell.movingDetails.Contains(id)?shell.detailFraction:1f;
+            Alpha=f;
+            if(f<1)SetMeasuredDimension(MeasuredWidth,Math.Max(1,(int)Math.Round(MeasuredHeight*f)));
+        }
     }
     private sealed class Feed(NativeShell screen):BaseAdapter<Row>
     {
@@ -51,9 +59,9 @@ internal sealed partial class NativeShell
         private static bool Same(Row a,Row b)=>(a with{Tap=null})==(b with{Tap=null})&&(a.Tap==null)==(b.Tap==null);
         public override View GetView(int position,View? convertView,ViewGroup? parent)
         {
-            var box=convertView as Holder??new Holder(screen.owner);
+            var box=convertView as Holder??new Holder(screen);
             var item=data[position];
-            if(box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
+            if(box.Item?.Nested==true||box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
             {
                 box.Animate()?.Cancel();box.Alpha=box.ScaleX=box.ScaleY=1;box.TranslationY=0;
             }
@@ -201,6 +209,8 @@ internal sealed partial class NativeShell
     private View Content(Row r,Holder holder)
     {
         if(r.Kind=="hero")return Hero();
+        if(r.Kind=="article")return ReleaseArticle(r.Title);
+        if(r.Kind=="conversation")return ConversationRow(r);
         if(r.Update is {} update)return UpdateCard(update);
         if(r.Kind=="hint")
         {
@@ -246,12 +256,10 @@ internal sealed partial class NativeShell
         }
         var copy=Column();
         var heading=Text(r.Title,primary?17:15.5f,primary?onAccent:tone,page!="transfer"||r.Ratio!=null);
-        if(r.Kind=="conversation"){heading.SetMaxLines(2);heading.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
         copy.AddView(heading,new LP(-1,-2));
         if(r.Detail!="")
         {
             var detail=Text(r.Detail,13,primary?onAccent:muted);
-            if(r.Kind=="conversation"){detail.SetMaxLines(2);detail.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
             detail.SetPadding(0,Dp(5),0,0);copy.AddView(detail,new LP(-1,-2));
         }
         if(r.Ratio is double fraction)

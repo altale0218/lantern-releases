@@ -443,7 +443,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     await trust.ForgetAsync(Text("id"));service.ForgetPresence(Text("id"));
                     return new { ok = true, message = "已撤销设备信任" };
                 case "open-folder":
-                    if (tasks.TryGetValue(Text("id"), out var open) && open.Folder is not null) await host.OpenFolderAsync(open.Folder);
+                    if (tasks.TryGetValue(Text("id"), out var open) && open.Folder is not null &&
+                        (host.Platform!="Android" || open.Direction=="receive"&&open.State=="completed"))
+                        await host.OpenFolderAsync(open.Folder);
                     else throw new IOException("接收文件夹不存在"); break;
                 case "choose-receive-folder": await host.ChooseReceiveFolderAsync();break;
                 case "reset-receive-folder": await host.ResetReceiveFolderAsync();break;
@@ -456,8 +458,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "reveal-file":
                 {
                     bool supported=IsApple ? type is "open-file" or "export-apple-file"
-                        : host.Platform=="Windows" && type!="export-apple-file";
+                        : host.Platform=="Android" ? type=="open-file" : host.Platform=="Windows" && type!="export-apple-file";
                     if(!supported||!tasks.TryGetValue(Text("id"),out var task))throw new IOException("任务不存在");
+                    if(host.Platform=="Android"&&task.Direction!="receive")throw new IOException("请从文件管理器打开原文件");
                     var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException("文件不存在");
                     if(file.Deleted||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("文件尚不可打开");
                     if(task.Direction=="receive" && task.State!="completed")throw new IOException("文件尚未通过接收校验");

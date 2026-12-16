@@ -172,6 +172,28 @@ internal sealed partial class NativeShell
     }
     private Row ClearQuery()=>new("search","搜索 “"+query+"”","点击清除搜索",()=>{query="";Render();if(page=="chat")ScrollEnd();},"compact");
     private bool Match(JsonElement t)=>(t.S("chatText")+" "+t.S("name")).Contains(query,StringComparison.OrdinalIgnoreCase);
+    private View ConversationRow(Row row)
+    {
+        var card=Line();card.Background=Shape(surface,20,true);
+        card.SetPadding(Dp(14),Gap(13),Dp(14),Gap(13));
+        var avatar=new FrameLayout(owner){Background=Shape(row.Marked?soft:Mix(surface,muted,.12f),15)};
+        avatar.AddView(new Glyph(owner,row.Icon,row.Marked?accent:muted),new FrameLayout.LayoutParams(Dp(24),Dp(24),GravityFlags.Center));
+        card.AddView(avatar,new LP(Dp(46),Dp(46)){RightMargin=Dp(12)});
+        var copy=Column();
+        var head=Line();
+        var name=Text(row.Title,16,ink,true);name.SetMaxLines(2);name.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
+        head.AddView(name,new LP(0,-2,1));
+        bool narrow=CompactActions();
+        if(!narrow&&!string.IsNullOrEmpty(row.Moment))head.AddView(Text(row.Moment,12,muted),new LP(-2,-2){LeftMargin=Dp(8)});
+        copy.AddView(head);
+        string stateLine=row.Presence??"";
+        if(narrow&&!string.IsNullOrEmpty(row.Moment))stateLine+="  ·  "+row.Moment;
+        copy.AddView(Text(stateLine,12.5f,row.Marked?accent:muted),new LP(-1,-2){TopMargin=Dp(3)});
+        var excerpt=Text(row.Detail,14,muted);excerpt.SetSingleLine(true);excerpt.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
+        copy.AddView(excerpt,new LP(-1,-2){TopMargin=Dp(6)});
+        card.AddView(copy,new LP(0,-2,1));
+        return card;
+    }
     private IEnumerable<Row> Conversations()
     {
         if(query!="")yield return ClearQuery();
@@ -188,8 +210,10 @@ internal sealed partial class NativeShell
             if(query!=""&&!name.Contains(query,StringComparison.OrdinalIgnoreCase)&&!items.Any(Match))continue;
             string preview=t.S("kind")=="text"?t.S("chatText"):t.S("name");
             string status=peer.B("trusted")?peer.S("connectionLabel"):"已解除配对";
-            yield return new(peer.B("trusted")?peer.Icon():"chat",name,status+"   "+t.Time()+"\n"+(preview==""?"点击开始对话":preview),
-                ()=>Open("chat",k),"conversation");
+            preview=preview.Replace('\n',' ').Replace('\r',' ').Trim();
+            if(preview!=""&&t.S("kind")!="text")preview="文件 · "+preview;
+            yield return new(peer.B("trusted")?peer.Icon():"chat",name,preview==""?"开始对话":preview,
+                ()=>Open("chat",k),"conversation",Marked:peer.B("online"),TaskId:k,Moment:t.Time(),Presence:status);
             any=true;
         }
         if(!any)yield return query!=""?new("search","没有匹配的会话"):new("chat","开始新的对话","与同一局域网的设备配对后，可发送消息和附件。",()=>Pair());

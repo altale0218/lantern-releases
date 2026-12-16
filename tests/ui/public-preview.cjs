@@ -248,6 +248,13 @@ async function checkNavigation(p,platform){
  await p.evaluate(()=>{fixture.tasks.splice(-2);window.lantern.setState(fixture)});
  if(platform==='Windows'){
   check((await p.locator('#drop-area').innerText()).includes('拖入文件'),'Windows offers dragging by default');
+  await p.evaluate(()=>{
+   const offline={...fixture,connection:{known:true,lanAvailable:false,wifiEnabled:false,needsConnection:true}};
+   for(let n=0;n<15;n++)window.lantern.setState(offline);
+  });
+  check(await p.locator('.connection-banner').count()===1&&await p.locator('#modal').isHidden(),
+   'Windows repeated network snapshots show one inline message without a permission dialog');
+  await p.evaluate(()=>window.lantern.setState(fixture));
   await p.evaluate(()=>{fixture.settings.allowFileDrop=false;window.lantern.setState(fixture)});
   check(!(await p.locator('#drop-area').innerText()).includes('拖入文件'),'Windows hides drag instructions when dragging is disabled');
   await p.evaluate(()=>{delete fixture.settings.allowFileDrop;window.lantern.setState(fixture)});

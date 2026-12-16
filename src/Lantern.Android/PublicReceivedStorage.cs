@@ -9,28 +9,43 @@ namespace Lantern.AndroidApp;
 // Only URIs created by this app are retained; deletion never targets a selected tree.
 public sealed class PublicReceivedStorage(Activity activity)
 {
-    public record Entry(string Uri,string Name,string Mime,string? StoredName=null);
+    public record Entry(string Uri,string Name,string Mime,string? StoredName=null,string? DirectoryUri=null);
     private readonly SemaphoreSlim gate=new(1);
     private string IndexPath=>Path.Combine(activity.FilesDir!.AbsolutePath,"received-public.json");
     private ISharedPreferences Preferences=>activity.GetSharedPreferences("lantern.storage",FileCreationMode.Private)!;
     private string? Tree=>Preferences.GetString("tree",null);
+    private const string Downloads="Download/Lantern";
+    private static Uri DownloadsFolder(string path)=>DocumentsContract.BuildDocumentUri("com.android.externalstorage.documents","primary:"+path)!;
+    private static Uri TreeRoot(Uri tree)=>DocumentsContract.BuildDocumentUriUsingTree(tree,DocumentsContract.GetTreeDocumentId(tree))!;
     internal void Browse()
     {
-        var target=Tree is {} value?Uri.Parse(value):null;
-        var folder=target==null
-            ?DocumentsContract.BuildDocumentUri("com.android.externalstorage.documents","primary:Download/Lantern")
-            :DocumentsContract.BuildDocumentUriUsingTree(target,DocumentsContract.GetTreeDocumentId(target));
+        var tree=Tree is {} value?Uri.Parse(value):null;
+        if(!ShowDirectory(tree==null?DownloadsFolder(Downloads):TreeRoot(tree),tree!=null))
+            Fallback(tree!=null);
+    }
+    private bool ShowDirectory(Uri folder,bool grantRead)
+    {
+        if(folder.Scheme!="content")return false;
         try
         {
             var open=new Intent(Intent.ActionView);
             open.SetDataAndType(folder,"vnd.android.document/directory");
+            if(grantRead)open.AddFlags(ActivityFlags.GrantReadUriPermission);
             activity.StartActivity(open);
+            return true;
+        }
+        catch(Exception e)when(e is ActivityNotFoundException or Java.Lang.SecurityException or Java.Lang.IllegalArgumentException){return false;}
+    }
+    private void Fallback(bool custom)
+    {
+        if(custom)throw new IOException("无法打开原接收目录，请在系统文件管理器中检查文件夹授权。");
+        try
+        {
+            activity.StartActivity(new Intent("android.intent.action.VIEW_DOWNLOADS"));
+            Android.Widget.Toast.MakeText(activity,"请在下载目录中打开 Lantern",Android.Widget.ToastLength.Long)?.Show();
         }
         catch(Exception e)when(e is ActivityNotFoundException or Java.Lang.SecurityException)
-        {
-            if(target!=null)throw;
-            activity.StartActivity(new Intent("android.intent.action.VIEW_DOWNLOADS"));
-        }
+        {throw new IOException("请在文件管理器中打开 Download / Lantern");}
     }
     public bool CanReceive=>Tree is {} tree?activity.ContentResolver!.PersistedUriPermissions.Any(p=>p.Uri?.ToString()==tree&&p.IsWritePermission):Android.OS.Build.VERSION.SdkInt>=Android.OS.BuildVersionCodes.Q;
     public string Location=>Tree is null?(CanReceive?"手机存储 / Download / Lantern":"请先选择手机接收文件夹"):"手机文件夹："+Uri.Decode(Tree);
@@ -81,7 +96,8 @@ public sealed class PublicReceivedStorage(Activity activity)
                         using var values=new ContentValues();values.Put("_display_name",name);values.Put("mime_type",mime);values.Put("relative_path","Download/Lantern/"+taskName+"/");values.Put("is_pending",1);
                         uri=resolver.Insert(Uri.Parse("content://media/external_primary/downloads")!,values)??throw new IOException("无法写入下载目录");
                     }
-                    entries.Add(new(uri.ToString()!,name,mime,Path.GetFileName(source)));
+                    entries.Add(new(uri.ToString()!,name,mime,Path.GetFileName(source),
+                        (taskDirectory??DownloadsFolder(Downloads+"/"+taskName)).ToString()));
                     await using var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read,1048576,true);
                     await using var output=resolver.OpenOutputStream(uri,"w")??throw new IOException("无法写入接收文件");
                     await input.CopyToAsync(output,1048576,ct);await output.FlushAsync(ct);
@@ -143,13 +159,82 @@ public sealed class PublicReceivedStorage(Activity activity)
             await WriteIndex(index);if(remaining.Count>0)throw new IOException("部分文件未能删除，请检查文件夹授权后重试");
         }finally{gate.Release();}
     }
-    public void Open(string handle)
+    private async Task<Entry[]> Snapshot(string handle)
     {
-        var index=ReadIndex();if(!index.TryGetValue(handle,out var entries))throw new IOException("接收文件索引不存在");
-        new AlertDialog.Builder(activity)!.SetTitle("已保存到手机的文件")!.SetItems(entries.Select(e=>e.Name).ToArray(),(_,args)=>
+        await gate.WaitAsync();
+        try
         {
-            try{var file=entries[args.Which];var intent=new Intent(Intent.ActionView);intent.SetDataAndType(Uri.Parse(file.Uri),file.Mime);intent.AddFlags(ActivityFlags.GrantReadUriPermission);activity.StartActivity(Intent.CreateChooser(intent,"打开文件"));}
-            catch{new AlertDialog.Builder(activity)!.SetMessage("文件已移动、删除或没有可打开此格式的应用")!.SetPositiveButton("确定",(_,_)=>{})!.Show();}
-        })!.SetNegativeButton("关闭",(_,_)=>{})!.Show();
+            if(!ReadIndex().TryGetValue(handle,out var entries)||entries.Count==0)throw new IOException("接收文件索引不存在");
+            return entries.ToArray();
+        }
+        finally{gate.Release();}
+    }
+
+    // Old MediaStore entries have a relative path. Other providers use opaque
+    // document IDs: ask the provider for ancestors instead of splitting a URI.
+    private Uri? OriginalFolder(Entry entry)
+    {
+        var file=Uri.Parse(entry.Uri)!;
+        if(file.Scheme!="content")return null;
+        if(entry.DirectoryUri is {Length:>0} saved&&Uri.Parse(saved) is {} dir&&dir.Scheme=="content")
+        {
+            if(file.Authority=="media"&&dir.Authority=="com.android.externalstorage.documents")return dir;
+            if(dir.Authority==file.Authority&&DocumentsContract.IsTreeUri(file)&&DocumentsContract.IsTreeUri(dir)&&
+                DocumentsContract.GetTreeDocumentId(dir)==DocumentsContract.GetTreeDocumentId(file))return dir;
+        }
+        var resolver=activity.ContentResolver!;
+        if(file.Authority=="media"&&OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            using var cursor=resolver.Query(file,["relative_path"],null,null,null);
+            var path=cursor?.MoveToFirst()==true?cursor.GetString(0)?.TrimEnd('/'):null;
+            if(path!=null&&path.StartsWith(Downloads+"/Transfer-",StringComparison.Ordinal)&&
+                !path.Contains("..")&&!path.Contains('\\')&&path.Count(c=>c=='/')==2)return DownloadsFolder(path);
+        }
+        else if(DocumentsContract.IsTreeUri(file))
+        {
+            var ids=DocumentsContract.FindDocumentPath(resolver,file)?.GetPath();
+            if(ids!=null&&ids.Count>=2&&ids[0]==DocumentsContract.GetTreeDocumentId(file))
+                return DocumentsContract.BuildDocumentUriUsingTree(file,ids[ids.Count-2]);
+        }
+        return null;
+    }
+    public async Task OpenDirectoryAsync(string handle)
+    {
+        var entries=await Snapshot(handle);
+        var file=Uri.Parse(entries[0].Uri)!;
+        bool custom=DocumentsContract.IsTreeUri(file);
+        var folder=await Task.Run(()=>
+        {
+            foreach(var entry in entries.Take(8))
+            {
+                try{if(OriginalFolder(entry) is {} found)return found;}
+                catch(Exception e)when(e is Java.Lang.RuntimeException or Java.IO.IOException){}
+            }
+            return null;
+        });
+        if(activity.IsFinishing||activity.IsDestroyed)return;
+        if(folder!=null&&ShowDirectory(folder,custom))return;
+        var parent=custom?TreeRoot(file):DownloadsFolder(Downloads);
+        if(!ShowDirectory(parent,custom))Fallback(custom);
+    }
+    public async Task OpenFileAsync(string path)
+    {
+        var folder=Path.GetDirectoryName(path)??throw new IOException("文件位置无效");
+        if(!folder.StartsWith("lantern-public:",StringComparison.Ordinal))
+            throw new IOException("请先将旧版文件导出到公共目录。");
+        string name=Path.GetFileName(path);
+        var entries=await Snapshot(folder);
+        var match=entries.Where(e=>e.StoredName==name||e.StoredName==null&&name.Length>9&&name[9..]==e.Name).Take(2).ToArray();
+        if(match.Length!=1||Uri.Parse(match[0].Uri) is not {} uri||uri.Scheme!="content")
+            throw new IOException("请从保存目录中选择文件。");
+        try
+        {
+            var open=new Intent(Intent.ActionView);
+            open.SetDataAndType(uri,match[0].Mime);
+            open.AddFlags(ActivityFlags.GrantReadUriPermission);
+            activity.StartActivity(open);
+        }
+        catch(ActivityNotFoundException){throw new IOException("没有支持此格式的应用，请打开保存目录。");}
+        catch(Java.Lang.SecurityException){throw new IOException("无法读取此文件，请检查保存位置和授权。");}
     }
 }
