@@ -257,6 +257,27 @@ internal sealed partial class NativeShell:IDisposable
         if(page!="transfer"){Tab("transfer");return true;}
         return false;
     }
+    // Save only static routes. Never persist peer IDs, editor contents, selections or pairing state.
+    internal string MenuRoute()
+    {
+        if(page is "settings" or "progress" or "history")return page;
+        if(page is "updates" or "update-source" or "update-channel")
+        {
+            var origin=history.Select(x=>x.Page).FirstOrDefault(p=>p is "settings" or "history" or "progress")??"transfer";
+            return origin+"/"+page;
+        }
+        return page is "local-info" or "privacy" or "guide" or "diagnostics" or "options"?"settings":"";
+    }
+    internal void RestoreMenu(string? route)
+    {
+        if(string.IsNullOrEmpty(route)||disposed||page!="transfer")return;
+        var path=route.Split('/');
+        if(path.Length>2||path[0] is not ("settings" or "progress" or "history" or "transfer"))return;
+        if(path[0]!="transfer")Tab(path[0]);
+        if(path.Length!=2||path[1] is not ("updates" or "update-source" or "update-channel"))return;
+        Updates();
+        if(path[1]!="updates")Open(path[1]);
+    }
     internal void ShowProgress()=>Tab("progress");
     private void Tab(string target)
     {

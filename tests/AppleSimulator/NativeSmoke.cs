@@ -366,7 +366,16 @@ internal sealed partial class LanternTabs
             void CheckTheme(UIUserInterfaceStyle expected)
             {
                 var traits=settings.TraitCollection;
-                Inspect(traits.UserInterfaceStyle==expected&&TabBar.TraitCollection.UserInterfaceStyle==expected,"settings and tabs appearance "+expected);
+                Inspect(traits.UserInterfaceStyle==expected&&settings.View!.Window!=null,"visible settings appearance "+expected);
+                Inspect(View!.TraitCollection.UserInterfaceStyle==expected&&stacks[3].View!.TraitCollection.UserInterfaceStyle==expected,
+                    "selected navigation hierarchy "+expected);
+                // iPadOS 18+ uses SetTabs and the floating UITab presentation.
+                if(OperatingSystem.IsIOSVersionAtLeast(18)&&Host.Platform=="iPadOS")
+                    Inspect(SelectedTab?.Identifier=="tab3"&&stacks[3].View!.Window!=null&&
+                        stacks[3].NavigationBar.TraitCollection.UserInterfaceStyle==expected,"iPad settings navigation "+expected);
+                else Inspect(TabBar.Window!=null&&!TabBar.Hidden&&TabBar.TraitCollection.UserInterfaceStyle==expected,
+                    "visible bottom tab bar "+expected);
+                Phase("palette-"+expected+"-"+(TabBar.Window==null?"detached":TabBar.Hidden?"hidden":"visible"));
                 Inspect(Accent.GetResolvedColor(traits).IsEqual(Color(Settings.S("accent"),expected==UIUserInterfaceStyle.Dark)),"theme accent "+expected);
             }
             await Theme("light");

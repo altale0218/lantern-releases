@@ -233,8 +233,8 @@
     },
     {
       "path": "src/Lantern.Android/MainActivity.cs",
-      "bytes": 16137,
-      "sha256": "8356ef615c6427814710a7e81ec96302a0d70bc3411a3ceb29e227f9de3b862a"
+      "bytes": 16536,
+      "sha256": "89f0ea5a3b631bf4e3929dee150f30686e65a3f90ceedbe530ec76d5b7951c80"
     },
     {
       "path": "src/Lantern.Android/Native/BrandSplashView.java",
@@ -283,8 +283,8 @@
     },
     {
       "path": "src/Lantern.Android/NativeShell.cs",
-      "bytes": 17826,
-      "sha256": "41d335b146acef47c952d2f501cf4b8fe29eb7ea85175696985c848124d1444b"
+      "bytes": 18876,
+      "sha256": "39c31dca41d1aa1fe5b45574e33a4df02ca1177dc922fd31aa1052fd1506f4cc"
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
@@ -693,8 +693,8 @@
     },
     {
       "path": "tests/AppleSimulator/NativeSmoke.cs",
-      "bytes": 30677,
-      "sha256": "ab15ef9e88c16800c7c0bbf404cd3ccdd16851470ab478acb96fbc37d09d47e5"
+      "bytes": 31533,
+      "sha256": "f9c51df3c3847612c8621f0f86dd4fb8c873e6f80ecadccadf71f93c6ab91b42"
     },
     {
       "path": "tests/Lantern.BulkTests/Lantern.BulkTests.csproj",

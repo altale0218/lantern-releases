@@ -39,6 +39,12 @@ public sealed class MainActivity : Activity
 
 
 
+    private const string SavedMenu="lantern.menu";
+    protected override void OnSaveInstanceState(Bundle outState)
+    {
+        base.OnSaveInstanceState(outState);
+        if(ready&&!destroyed&&screen!=null)outState.PutString(SavedMenu,screen.MenuRoute());
+    }
     private string startupStage = "创建页面";
     protected override async void OnCreate(Bundle? savedInstanceState)
     {
@@ -46,6 +52,7 @@ public sealed class MainActivity : Activity
         base.OnCreate(savedInstanceState);
         try
         {
+        string? previousMenu=savedInstanceState?.GetString(SavedMenu);
         bool initialDark=ReadStartupDark();
         var loading = new BrandSplash(this,initialDark);
         bool startupDark=initialDark;
@@ -99,6 +106,7 @@ public sealed class MainActivity : Activity
             var initialState=JsonSerializer.SerializeToElement(await controller.GetStateAsync(false),AppController.Json);
             if(destroyed)return;
             screen.Update(initialState,showProgress);
+            if(!showProgress)screen.RestoreMenu(previousMenu);
             ready=true;showProgress=false;
             root.PostOnAnimation(new Java.Lang.Runnable(()=>
             {
