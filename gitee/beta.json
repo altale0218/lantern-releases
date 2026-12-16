@@ -1,27 +1,27 @@
 [
   {
-    "tag_name": "v0.7.44",
+    "tag_name": "v0.7.45",
     "draft": false,
     "prerelease": true,
-    "body": "闪传 Lantern 0.7.44 测试版\n\n- iPad 聊天采用单一设备列表和右侧会话，窄窗口自动切换单栏。iPhone 调整搜索栏边界和聊天标题空间。\n- 新消息使用原生发送动效，时间和送达状态移至气泡外，支持减弱动态效果。\n- 精简 Apple 更新中心，分开本版更新日志、AltStore 订阅与备用下载。\n- Android 列表可滚入上下导航栏下方，加入局部模糊过渡并为末项和系统手势留出空间。\n- 恢复前台时检查接收监听。连接被拒绝时刷新设备地址并在发送内容之前尝试一次重连，保留身份与回执校验。\n- Android versionCode 77，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+    "body": "闪传 Lantern 0.7.45 测试版\n\n- 点选附近设备后，核对设备名称，输入对方显示的八位配对码，再由双方确认。未发现设备时仍可手动连接。\n- 确认发送时，先刷新并选择接收设备，再轻点底部文件摘要查看清单。\n- iPhone 和 iPad 的更新说明改用连续正文，阅读时不再被分隔线打断。\n- Android versionCode 78，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
     "assets": [
       {
         "name": "Lantern-Android.apk",
         "size": 47201275,
-        "digest": "sha256:b17f41845f035be60e1051494f9e4383d9411b409cc3c8afd1a069fe878b1f54",
-        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.44/Lantern-Android.apk"
+        "digest": "sha256:ffba2dc85fe37f13eee69afdd724123e5c63f1241e1b59f2e039352a890057c8",
+        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.45/Lantern-Android.apk"
       },
       {
         "name": "Lantern-Windows.zip",
-        "size": 3458036,
-        "digest": "sha256:c00e4383af8b063640828411de6477598bcfd0f2bf779e23bb770a35e2bdf311",
-        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.44/Lantern-Windows.zip"
+        "size": 3457891,
+        "digest": "sha256:65fc30e4045380dcb2346bdc2b16feb36a45fb9bf178e2cf3ae86346a4c4faba",
+        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.45/Lantern-Windows.zip"
       },
       {
         "name": "SHA256SUMS.txt",
         "size": 254,
-        "digest": "sha256:4388f5ff6a638ecfd25133c0d55ba2e20658d0d6d50f86bc338cd765b7d7b17d",
-        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.44/SHA256SUMS.txt"
+        "digest": "sha256:63cdf6068254f3cc58eac9588b8e1c8038fcf384e166f4f2bf1e1d5813455cf9",
+        "browser_download_url": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.45/SHA256SUMS.txt"
       }
     ]
   }

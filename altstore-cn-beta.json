@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.45",
+          "buildVersion": "78",
+          "date": "2026-12-16",
+          "localizedDescription": "闪传 Lantern 0.7.45 测试版\n\n- 点选附近设备后，核对设备名称，输入对方显示的八位配对码，再由双方确认。未发现设备时仍可手动连接。\n- 确认发送时，先刷新并选择接收设备，再轻点底部文件摘要查看清单。\n- iPhone 和 iPad 的更新说明改用连续正文，阅读时不再被分隔线打断。\n- Android versionCode 78，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.45/Lantern-iOS.ipa",
+          "size": 18054637,
+          "minOSVersion": "17.0",
+          "sha256": "5b604f986c3ee33fe3fce800f1f5f4e760ee647ee402e29d64391c44578d40e9"
+        },
+        {
           "version": "0.7.44",
           "buildVersion": "77",
           "date": "2026-12-16",
@@ -60,16 +70,6 @@
           "size": 17903630,
           "minOSVersion": "17.0",
           "sha256": "81e775833697a7247a7eaa0a37fd9e6dd49f131e0f2db880ec1105617770957b"
-        },
-        {
-          "version": "0.7.39",
-          "buildVersion": "72",
-          "date": "2026-12-15",
-          "localizedDescription": "闪传 Lantern 0.7.39 测试版\n\n- Android 传输、进度、聊天与设置改用原生视图，移除网页渲染和脚本桥。\n- 重新设计发送卡片、设备列表、任务统计与底部导航。切页动画跟随系统动画设置，进度变化时保留正在输入的内容。\n- 修复修改系统字号或分屏后可能重复占用传输端口的启动错误。\n- 保留多设备群发、失败重试、批量管理、预览、配对确认与手动更换更新源。\n- 增加 Windows、Android、iPhone 和 iPad 之间的双向加密消息与文件兼容性回归。\n- Android versionCode 72，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
-          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.39/Lantern-iOS.ipa",
-          "size": 17864922,
-          "minOSVersion": "17.0",
-          "sha256": "d4cc0e63f6a8e011457ff39f587197493f8ba55b75a7fefb192732352b5fe5d0"
         }
       ],
       "appPermissions": {
