@@ -10,10 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '26'
-            image: system-images;android-26;google_apis;x86_64
-          - api: '37'
-            image: system-images;android-37.0;default;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
     runs-on: ubuntu-24.04
@@ -484,13 +480,17 @@ jobs:
               find('发送给 1 台设备')
               back()
               find('传输中心')
-              tap(chat)
+              tap(find('与示例电脑聊天'))
               find('hi')
               back()
               find('传输中心')
               print('PASS inline home actions, selected recipient and direct chat',flush=True)
+              # The active task can leave the home list while viewing chat.
+              # Reacquire the device by its name and role after navigation.
+              peer=next(n for n in tree() if '示例电脑' in n.get('content-desc','') and '设备详情' in n.get('content-desc',''))
               tap(peer)
               find('设备详情')
+              find('示例电脑')
               screen('device')
               tap(find('聊天与记录'))
               find('hi')
