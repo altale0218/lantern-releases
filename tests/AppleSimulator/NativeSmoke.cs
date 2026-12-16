@@ -149,6 +149,23 @@ internal sealed partial class LanternTabs
             home.Render();
             await Capture("devices");
             Require(home.TableView.VisibleCells.OfType<ActionBarCell>().Any(),"missing paired quick actions");
+            var filesForSend=JsonSerializer.SerializeToElement(new{selection=new[]{
+                new{name="行程安排.pdf",size=1270000},new{name="资料.zip",size=820000}}});
+            var confirm=new SendConfirmation(this,filesForSend,"sample-desktop",null);
+            Sheet(confirm);
+            await Capture("send");
+            var recipients=confirm.Targets.TableView;
+            Inspect(recipients.NumberOfRowsInSection(0)==4&&recipients.CellAt(NSIndexPath.FromRowSection(0,0))?.AccessibilityIdentifier=="arrow.clockwise",
+                "refresh must precede three trusted devices");
+            Inspect(confirm.NavigationItem.RightBarButtonItem!.Enabled&&confirm.Files.Frame.Top>recipients.Frame.Bottom&&
+                confirm.Files.Frame.Bottom<=confirm.View!.SafeAreaLayoutGuide.LayoutFrame.Bottom,"send file summary layout");
+            confirm.Files.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+            await Capture("files");
+            Require(confirm.NavigationController?.TopViewController is PendingFiles,"missing pending file list");
+            confirm.NavigationController!.PopViewController(false);
+            await Task.Delay(450);
+            Inspect(confirm.NavigationItem.RightBarButtonItem!.Enabled,"lost selected device");
+            await DismissViewControllerAsync(true);
             State=homeState;
             home.Render();
             home.TableView.SetContentOffset(new CGPoint(0,-home.TableView.AdjustedContentInset.Top-48),false);
@@ -305,7 +322,7 @@ internal sealed partial class LanternTabs
             stacks[3].PopViewController(false);
             center.Push(new ReleaseNotesPage(this,Lantern.AppLogic.AppRelease.Version,Lantern.AppLogic.AppRelease.Notes));
             await Capture("notes");
-            Require(stacks[3].TopViewController is ReleaseNotesPage,"release notes unavailable");
+            Require(stacks[3].TopViewController is ReleaseNotesPage notes&&notes.TableView.NumberOfRowsInSection(0)==1,"release notes should be a single article");
             stacks[3].PopViewController(false);
             updateState["ota"]=JsonNode.Parse("""{"phase":"available","release":{"version":"9.0.0","size":18874368,"source":"altstore-cn","notes":"示例版本，便于检查新版预览与手动安装入口。"}}""");
             State=JsonSerializer.SerializeToElement(updateState);
@@ -360,6 +377,24 @@ internal sealed partial class LanternTabs
             await DismissViewControllerAsync(true);
             for(int i=0;i<40&&State.At("pairCode").S("code")!="";i++)await Task.Delay(200);
             Require(State.At("pairCode").S("code")=="","pair code still active after dismissal");
+            var known=new PairPage(this,JsonSerializer.SerializeToElement(new{name="示例手机 Pro",platform="Android",address="192.0.2.1",port=53319}));
+            Sheet(known);
+            await Task.Delay(1050);
+            var pinCell=known.TableView.VisibleCells.OfType<PairEntryCell>().Single();
+            Inspect(known.TableView.NumberOfSections()==1&&!pinCell.Connect.Enabled&&pinCell.Digits.Length==8,"empty pairing request");
+            pinCell.Code.Text="0123";pinCell.Code.SendActionForControlEvents(UIControlEvent.EditingChanged);
+            await Capture("pin");
+            Inspect(!pinCell.Connect.Enabled&&pinCell.Digits[0].Text=="0"&&pinCell.Digits[4].Text=="","partial pairing code");
+            pinCell.Code.Text="01234567";pinCell.Code.SendActionForControlEvents(UIControlEvent.EditingChanged);
+            known.Render();
+            await Capture("filled");
+            Inspect(pinCell.Connect.Enabled&&pinCell.Digits.All(x=>x.Bounds.Width>0&&Math.Abs(x.Bounds.Width-pinCell.Digits[0].Bounds.Width)<1)
+                &&pinCell.Digits[7].Text=="7"&&pinCell.Code.Text=="01234567","eight digit input after state refresh");
+            pinCell.Code.Text="0123456";pinCell.Code.SendActionForControlEvents(UIControlEvent.EditingChanged);
+            Inspect(!pinCell.Connect.Enabled&&pinCell.Digits[7].Text=="","backspace pairing digits");
+            pinCell.Code.ResignFirstResponder();
+            await DismissViewControllerAsync(true);
+            await Task.Delay(500);
             // A fictional completion without a local code exercises the initiator's path.
             var priorState=State;
             var completion=JsonNode.Parse(priorState.GetRawText())!;

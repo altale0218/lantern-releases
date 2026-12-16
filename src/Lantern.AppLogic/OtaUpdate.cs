@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.44";
-    public const int AndroidCode=77;
+    public const string Version="0.7.45";
+    public const int AndroidCode=78;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.44\n• iPad 聊天采用单一设备列表和右侧会话，窄窗口自动切换单栏。iPhone 调整搜索栏边界和聊天标题空间。\n• 新消息使用原生发送动效，时间和送达状态移至气泡外，支持减弱动态效果。\n• 精简 Apple 更新中心，分开本版更新日志、AltStore 订阅与备用下载。\n• Android 列表可滚入上下导航栏下方，加入局部模糊过渡并为末项和系统手势留出空间。\n• 恢复前台时检查接收监听。连接被拒绝时刷新设备地址并在发送内容之前尝试一次重连，保留身份与回执校验。";
+    public const string Notes="0.7.45\n• 点选附近设备后，核对设备名称，输入对方显示的八位配对码，再由双方确认。未发现设备时仍可手动连接。\n• 确认发送时，先刷新并选择接收设备，再轻点底部文件摘要查看清单。\n• iPhone 和 iPad 的更新说明改用连续正文，阅读时不再被分隔线打断。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

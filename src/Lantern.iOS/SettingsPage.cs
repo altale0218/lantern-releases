@@ -137,7 +137,7 @@ internal sealed class WelcomeBody(LanternTabs app,bool intro,bool manual):Native
                 new("key","确认配对","在一端查看匹配码，另一端输入，再核对两边的验证码。"),
                 new("paperplane","发送与接收","选择文件和接收设备，确认发送。在“进度”查看任务，在“文件”查看接收内容。")]);
         }
-        if(!manual)yield return new("闪传 "+AppRelease.Version,UpdateDisplay.Lines(AppRelease.Notes,AppRelease.Version).Select(line=>new Row("",line)).ToArray());
+        if(!manual)yield return ReleaseNotesPage.Article(AppRelease.Notes,AppRelease.Version);
     }
 }
 

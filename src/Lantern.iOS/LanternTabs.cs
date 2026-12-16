@@ -229,7 +229,16 @@ internal sealed partial class LanternTabs : UITabBarController
             PreferredContentSize=new CGSize(520,620),OverrideUserInterfaceStyle=OverrideUserInterfaceStyle
         };
         nav.View!.TintColor=Accent;
-        if(nav.SheetPresentationController is {} sheet)sheet.PrefersGrabberVisible=true;
+        if(nav.SheetPresentationController is {} sheet)
+        {
+            sheet.PrefersGrabberVisible=true;
+            if(page is PairPage {Known:true})
+            {
+                nav.PreferredContentSize=new CGSize(470,365);
+                if(TraitCollection.HorizontalSizeClass==UIUserInterfaceSizeClass.Compact)
+                    sheet.Detents=[UISheetPresentationControllerDetent.CreateMediumDetent(),UISheetPresentationControllerDetent.CreateLargeDetent()];
+            }
+        }
         owner.PresentViewController(nav,true,null);
     }
     internal void PresentDeviceInfo()
