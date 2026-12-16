@@ -102,7 +102,7 @@ jobs:
             grep -Eo '([[:alnum:]_.]+Exception|Lantern\.iOS\.[[:alnum:]_.]+)' "$RUNNER_TEMP/lantern-stderr.log" | head -n 16 || true
             return 1
           }
-          for scene in guide home devices pull info progress expanded chats thread settings updates subscription notes available backup routes options dark success inbox; do
+          for scene in guide home devices send files pull info progress expanded chats thread settings updates subscription notes available backup routes options dark pin filled success inbox; do
             wait_for_phase "$scene"
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
             touch "$data/tmp/native-captured-$scene"

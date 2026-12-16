@@ -158,7 +158,14 @@ internal abstract class NativeList : UITableViewController
         config.SecondaryTextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize((row.Sent!=null?12:14)*App.FontScale));
         config.SecondaryTextProperties.Color=UIColor.SecondaryLabel;
         config.TextToSecondaryTextVerticalPadding=5;
-        if(row.Symbol!="")
+        if(row.Symbol=="release-body")
+        {
+            var style=new NSMutableParagraphStyle{LineSpacing=5,LineBreakMode=UILineBreakMode.WordWrap};
+            config.TextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(16*App.FontScale));
+            config.AttributedText=new NSAttributedString(row.Title,new UIStringAttributes{ParagraphStyle=style});
+            config.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(17,18,17,18);
+        }
+        else if(row.Symbol!="")
         {
             using var spec=UIImageSymbolConfiguration.Create((row.Hero?31:20)*App.Scale,UIImageSymbolWeight.Medium);
             config.Image=UIImage.GetSystemImage(row.Symbol,spec);

@@ -22,7 +22,8 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     private Color tint;
     private bool dark,input,working,waiting,disposed;
     private int generation;
-    private string address="",port="",rendered="";
+    private string address="",port="",rendered="",deviceName="";
+    private bool discovered,invited,details;
     private string lastSuccess="",expectedId="";
     private int Dp(int n)=>(int)Math.Round(n*owner.Resources!.DisplayMetrics!.Density);
     private static JsonElement Get(JsonElement o,string key)=>o.ValueKind==JsonValueKind.Object&&o.TryGetProperty(key,out var v)?v:default;
@@ -43,7 +44,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         body.AddView(label,new LinearLayout.LayoutParams(-1,-2));
         return label;
     }
-    private void ActionButton(string label,Func<Task> action,bool primary=false)
+    private Button ActionButton(string label,Func<Task> action,bool primary=false)
     {
         var b=new Button(context){Text=label};
         b.SetAllCaps(false);
@@ -61,6 +62,7 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             finally{if(active==generation){working=false;b.Enabled=true;}}
         };
         body.AddView(b,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(9)});
+        return b;
     }
     private void Notify(string message)
     {
@@ -87,7 +89,8 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         input=Yes(cmd,"input");waiting=working=false;rendered="";
         lastSuccess=Str(cmd,"lastSuccess");
         expectedId=Str(cmd,"id");
-        address=Str(cmd,"address");port=Str(cmd,"port");
+        address=Str(cmd,"address");port=Str(cmd,"port");deviceName=Str(cmd,"name");
+        discovered=input&&address!="";invited=Str(cmd,"invitation")!="";details=false;
         if(port=="")port="53319";
         generation++;
         context=owner;
@@ -129,6 +132,12 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     {
         if(rendered==signature)return false;
         rendered=signature;
+        if(body.FindFocus() is EditText field)
+        {
+            field.ClearFocus();
+            if(owner.GetSystemService(Context.InputMethodService) is Android.Views.InputMethods.InputMethodManager ime)
+                ime.HideSoftInputFromWindow(Surface.WindowToken,Android.Views.InputMethods.HideSoftInputFlags.None);
+        }
         body.RemoveAllViews();
         Surface.ScrollTo(0,0);
         return true;
@@ -164,6 +173,82 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         f.BackgroundTintList=Android.Content.Res.ColorStateList.ValueOf(tint);
         f.SetTextColor(tint);f.SetMinHeight(Dp(48));
         body.AddView(f,new LinearLayout.LayoutParams(-1,-2));return f;
+    }
+    private void Entry()
+    {
+        EditText? ip=null,endpoint=null;
+        if(discovered)Label(deviceName==""?"附近设备":deviceName,22,true,true);
+        else
+        {
+            ip=Field("对方局域网地址",address,15,InputTypes.ClassText|InputTypes.TextVariationVisiblePassword|InputTypes.TextFlagNoSuggestions);
+            endpoint=Field("传输端口",port,5,InputTypes.ClassNumber);
+        }
+        Label("输入对方显示的 8 位配对码",15,false,true);
+        var strip=new FrameLayout(context){LayoutDirection=LayoutDirection.Ltr};
+        var row=new LinearLayout(context){Orientation=Orientation.Horizontal,LayoutDirection=LayoutDirection.Ltr,
+            ImportantForAccessibility=ImportantForAccessibility.NoHideDescendants};
+        var cells=new TextView[8];
+        for(int i=0;i<8;i++)
+        {
+            var d=cells[i]=new TextView(context){Gravity=GravityFlags.Center,TextAlignment=TextAlignment.Center,Typeface=Typeface.Monospace};
+            d.SetIncludeFontPadding(false);
+            d.SetAutoSizeTextTypeUniformWithConfiguration(12,24,1,(int)Android.Util.ComplexUnitType.Sp);
+            d.SetTextColor(tint);
+            row.AddView(d,new LinearLayout.LayoutParams(0,-1,1){LeftMargin=Dp(i==0?0:i==4?12:4)});
+        }
+        strip.AddView(row,new FrameLayout.LayoutParams(-1,-1));
+        var pin=new EditText(context){InputType=InputTypes.ClassNumber,Background=null,SaveEnabled=false,
+            ImportantForAutofill=ImportantForAutofill.No,ContentDescription="8 位配对码",TextDirection=TextDirection.Ltr};
+        pin.SetSingleLine(true);
+        pin.SetCursorVisible(false);pin.SetTextColor(Color.Transparent);
+        pin.SetFilters([new InputFilterLengthFilter(8)]);
+        pin.ImeOptions=Android.Views.InputMethods.ImeAction.Done;
+        strip.AddView(pin,new FrameLayout.LayoutParams(-1,-1));
+        body.AddView(strip,new LinearLayout.LayoutParams(-1,Dp(52)){TopMargin=Dp(6),BottomMargin=Dp(8)});
+        var connect=ActionButton("连接",async ()=>
+        {
+            if(ip!=null&&endpoint!=null){address=ip.Text?.Trim()??"";port=endpoint.Text??"";}
+            if(discovered&&expectedId==""){Notify("请刷新后重新选择设备");return;}
+            int.TryParse(port,out int number);
+            var submitted=pin.Text??"";
+            if(submitted.Length!=8||!submitted.All(char.IsAsciiDigit))return;
+            int active=generation;
+            var started=await Execute(new{type="pair",address,port=number,code=submitted,expectedId});
+            if(Open&&active==generation&&Yes(started,"ok")){waiting=true;await Refresh();}
+        },true);
+        void Paint()
+        {
+            string value=pin.Text??"";
+            for(int i=0;i<8;i++)
+            {
+                cells[i].Text=i<value.Length?value[i].ToString():"";
+                var fill=Fill(i<value.Length?Soft:dark?Color.Rgb(47,54,65):Color.Rgb(239,242,246),Dp(10));
+                if(i==value.Length&&pin.HasFocus)fill.SetStroke(Dp(2),tint);
+                cells[i].Background=fill;
+            }
+            bool valid=value.Length==8&&value.All(char.IsAsciiDigit)&&(ip==null||
+                !string.IsNullOrWhiteSpace(ip.Text)&&int.TryParse(endpoint?.Text,out var n)&&n is >=1024 and <=65535);
+            connect.Enabled=valid&&!working;
+            connect.Alpha=valid?1f:.46f;
+        }
+        pin.TextChanged+=(_,_)=>Paint();
+        pin.FocusChange+=(_,_)=>Paint();
+        pin.Click+=(_,_)=>pin.SetSelection(pin.Text?.Length??0);
+        pin.EditorAction+=(_,a)=>{if(a.ActionId==Android.Views.InputMethods.ImeAction.Done&&connect.Enabled){a.Handled=true;connect.PerformClick();}};
+        if(ip!=null&&endpoint!=null)
+        {
+            ip.TextChanged+=(_,_)=>Paint();
+            endpoint.TextChanged+=(_,_)=>Paint();
+            ActionButton("显示本机匹配码",async ()=>{input=false;await Execute(new{type="open-pairing"});await Refresh();});
+        }
+        Paint();
+        if(discovered)pin.Post(()=>
+        {
+            if(!Open||disposed||!pin.IsAttachedToWindow)return;
+            pin.RequestFocus();
+            if(owner.GetSystemService(Context.InputMethodService) is Android.Views.InputMethods.InputMethodManager keyboard)
+                keyboard.ShowSoftInput(pin,Android.Views.InputMethods.ShowFlags.Implicit);
+        });
     }
     private void Pair(JsonElement state)
     {
@@ -208,27 +293,12 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
         }
         if(input)
         {
-            if(!Changed("enter"))return;
-            Label("输入对方匹配码",20,true);
-            var ip=Field("对方局域网地址",address,15,InputTypes.ClassText|InputTypes.TextVariationVisiblePassword|InputTypes.TextFlagNoSuggestions);
-            var endpoint=Field("传输端口",port,5,InputTypes.ClassNumber);
-            var pin=Field("8 位匹配码","",8,InputTypes.ClassNumber);
-            pin.Gravity=GravityFlags.Center;pin.Typeface=Typeface.Monospace;
-            pin.TextChanged+=(_,_)=>pin.LetterSpacing=pin.Text?.Length>0?.12f:0;
-            if(address!="")pin.RequestFocus();
-            ActionButton("连接",async ()=>
-            {
-                address=ip.Text?.Trim()??"";port=endpoint.Text??"";
-                int.TryParse(port,out var number);
-                var started=await Execute(new{type="pair",address,port=number,code=pin.Text??"",expectedId});
-                if(Open&&Yes(started,"ok")){waiting=true;await Refresh();}
-            },true);
-            ActionButton("显示本机匹配码",async ()=>{input=false;await Execute(new{type="open-pairing"});await Refresh();});
+            if(Changed("enter"))Entry();
             return;
         }
         var pair=Get(state,"pairCode");
         string code=Str(pair,"code");
-        if(!Changed(code+"|"+Str(pair,"expires")+"|"+Str(state,"address")))return;
+        if(!Changed(code+"|"+Str(pair,"expires")+"|"+details+(details?Str(state,"address"):"")))return;
         Label("本机匹配码",19,true,true);
         if(code.Length==8)
         {
@@ -236,10 +306,11 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             if(DateTimeOffset.TryParse(Str(pair,"expires"),out var expires))Label($"有效至 {expires.ToLocalTime():HH:mm:ss}",14,false,true);
         }
         else Label("匹配码已失效",16,true,true);
-        Label("本机地址   "+Str(state,"address")+"\n服务端口   "+Str(state,"port"),16,true);
-        ActionButton("输入对方匹配码",async ()=>{await Execute(new{type="close-pairing"});input=true;await Refresh();},true);
+        if(!invited)ActionButton("输入对方匹配码",async ()=>{await Execute(new{type="close-pairing"});input=true;await Refresh();},true);
         ActionButton("重新生成匹配码",async ()=>{await Execute(new{type="open-pairing"});await Refresh();});
-        Label("在另一台设备上输入本机匹配码，并在两端核对验证码。",14);
+        if(!invited)ActionButton(details?"收起连接信息":"本机连接信息",async ()=>{details=!details;await Refresh();});
+        if(details)Label(Str(state,"address")+"  ·  "+Str(state,"port"),15,true,true);
+        Label("仅向可信设备提供配对码，随后请在两端确认。",14);
     }
     public void Dispose(){disposed=true;generation++;Surface.RemoveAllViews();}
 }

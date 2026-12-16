@@ -144,7 +144,6 @@ internal sealed partial class NativeShell
     }
     private IEnumerable<Row> Sending()
     {
-        var files=selection.Items("selection");
         var trusted=peers.Where(p=>p.B("trusted")).ToArray();
         targets.RemoveWhere(k=>!trusted.Any(p=>p.S("conversationKey")==k));
         yield return new("","选择接收设备",targets.Count+" 台已选",Kind:"section");
@@ -153,6 +152,7 @@ internal sealed partial class NativeShell
         {
             string k=p.S("conversationKey");
             yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),()=>{
+                if(sending)return;
                 if(!targets.Remove(k))
                 {
                     if(!Peer(k).B("online")){Notify("请等待设备上线或刷新列表");return;}
@@ -162,9 +162,7 @@ internal sealed partial class NativeShell
                 Render();
             },Marked:targets.Contains(k));
         }
-        yield return new("plus","配对新设备","",()=>Pair(),"compact");
-        yield return new("","待发送文件",files.Length+" 项  ·  "+Bytes(files.Sum(f=>f.N("size"))),Kind:"section");
-        foreach(var f in files)yield return FileRow(f,default,true);
+        if(trusted.Length==0)yield return new("","没有已配对的设备，请返回传输中心。",Kind:"hint");
     }
     private async Task Send()
     {

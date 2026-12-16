@@ -19,7 +19,7 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
             var device=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key);
             var strip=tableView.DequeueReusableCell("action-bar") as ActionBarCell??new ActionBarCell();
             strip.Bind(App,[
-                device.B("online")?new("","发送文件","",()=>_=SendPage.Pick(App,key)):new("","重新连接","",()=>PairPage.Connect(App,device,true)),
+                device.B("online")?new("","发送文件","",()=>_=SendPage.Pick(App,key)):new("","重新连接","",()=>PairPage.Reconnect(App,device)),
                 new("","聊天","",()=>App.Conversation(key)),
                 new("","详情","",()=>Push(new PeerPage(App,device)))]);
             return strip;
@@ -81,22 +81,50 @@ internal sealed class PeerPage(LanternTabs app,JsonElement original):NativeList(
             new("speedometer","双向测速","测试上传与下载速度",online?()=>Push(new SpeedPage(App,peer)):null)]);
         yield return new("连接信息",[new("wifi","局域网地址",peer.S("address") is {Length:>0} addr?addr+" : "+peer.S("port"):"等待设备上线"),
             new("checkmark.shield","配对时间",peer.S("pairedAt")),
-            new("link","手动重新连接","",()=>PairPage.Connect(App,peer,true))]);
+            new("link","手动重新连接","",()=>PairPage.Reconnect(App,peer))]);
         yield return new("",[new("person.crop.circle.badge.minus","取消配对","",()=>Confirm("取消配对？","将中止与该设备的传输并撤销信任，聊天记录会保留。","取消配对",
             async ()=>{if((await App.Call(new{type="forget",id})).B("ok"))NavigationController?.PopViewController(true);}),Danger:true)]);
     }
 }
 
-internal sealed class PairPage(LanternTabs app,JsonElement device,string? invitation=null):NativeList(app,"配对设备")
+internal sealed class PairPage(LanternTabs app,JsonElement device,string? invitation=null):NativeList(app,device.S("address")==""?"配对设备":"配对请求")
 {
-    private bool started,expired,closing,consumed;
+    internal bool Known=>device.S("address")!="";
+    private bool started,expired,closing,consumed,manual,details,performed;
+    private PairEntryCell? entry;
+    private bool Waiting=>State.B("pairingBusy")||State.Items("pairingRequests").Length>0;
+    private async void Submit(string address,int port,string code)
+    {
+        if(closing||Waiting)return;
+        if(Known&&device.S("id")==""){entry?.Reset();App.Message("设备已失效","请刷新后重新选择设备。");return;}
+        performed=true;
+        var result=await App.Call(new{type="pair",address,port,code,expectedId=device.S("id")});
+        if(!result.B("ok"))performed=false;
+        if(!closing)entry?.Reset();
+    }
+    private async void Switch(bool entering)
+    {
+        if(Waiting||closing)return;
+        View?.EndEditing(true);
+        entry?.Reset();entry=null;
+        manual=entering;
+        performed=details=false;
+        if(entering)await App.Call(new{type="close-pairing"});
+        else await NewCode();
+        if(closing)return;
+        Title=entering?"手动配对":"配对设备";
+        Render();TableView.LayoutIfNeeded();
+        if(entering)entry?.Focus();
+    }
     internal void Finish()=>closing=true;
     protected override bool ShowDisclosure=>false;
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
     {
+        if(RowAt(indexPath).Symbol=="pair-entry")
+            return entry??=new PairEntryCell(App,LocalServiceIdentity.NearbyLabel(device.S("name"),device.S("platform"),device.S("id")).Title,device.S("address"),(int)device.N("port"),Submit);
         var pair=State.At("pairCode");
         string code=pair.S("code");
-        if(indexPath.Section==0&&code.Length==8&&!State.B("pairingBusy")&&State.Items("pairingRequests").Length==0)
+        if(RowAt(indexPath).Symbol=="key.fill"&&code.Length==8&&!State.B("pairingBusy")&&State.Items("pairingRequests").Length==0)
         {
             var cell=tableView.DequeueReusableCell("digits") as PairCodeCell??new PairCodeCell();
             cell.Display(App,code,DateTimeOffset.TryParse(pair.S("expires"),out var end)?$"有效至 {end.ToLocalTime():HH:mm:ss}":"仅本次有效");
@@ -118,7 +146,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         if(started)return;
         started=true;
         if(device.S("id")!="")_=App.Call(new{type="invite-pairing",id=device.S("id")},false);
-        Connect(App,device,false);
+        TableView.LayoutIfNeeded();entry?.Focus();
     }
     public override void ViewDidDisappear(bool animated)
     {
@@ -139,26 +167,22 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         var result=await App.Call(new{type="open-pairing",invitation=token});
         if(!closing&&result.B("ok"))Render();
     }
-    internal static void Connect(LanternTabs app,JsonElement peer,bool reconnect)
+    internal static void Reconnect(LanternTabs app,JsonElement peer)
     {
         var owner=app.Presenter();
         if(owner is UIAlertController)return;
-        var prompt=UIAlertController.Create(reconnect?"重新连接":"输入对方匹配码",
+        var prompt=UIAlertController.Create("重新连接",
             peer.S("name") is {Length:>0} name?name:"填写另一台设备上显示的局域网地址和端口。",UIAlertControllerStyle.Alert);
         prompt.AddTextField(f=>{f.Placeholder="局域网地址";f.Text=peer.S("address");f.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});
         prompt.AddTextField(f=>{f.Placeholder="端口";f.Text=peer.N("port")>0?peer.S("port"):"53319";f.KeyboardType=UIKeyboardType.NumberPad;});
-        if(!reconnect)prompt.AddTextField(f=>{f.Placeholder="8 位匹配码";f.KeyboardType=UIKeyboardType.NumberPad;
-            f.Font=UIFont.MonospacedDigitSystemFontOfSize(20,UIFontWeight.Semibold);f.TextAlignment=UITextAlignment.Center;f.TextColor=app.Accent;});
         prompt.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
         prompt.AddAction(UIAlertAction.Create("连接",UIAlertActionStyle.Default,async _=>
         {
             var fields=prompt.TextFields!;
             string address=fields[0].Text?.Trim()??"";
             int.TryParse(fields[1].Text,out int port);
-            string code=reconnect?"":fields[2].Text?.Trim()??"";
             await Task.Delay(400);
-            if(reconnect)await app.Call(new{type="reconnect-device",id=peer.S("id"),address,port});
-            else await app.Call(new{type="pair",address,port,code,expectedId=peer.S("id")});
+            await app.Call(new{type="reconnect-device",id=peer.S("id"),address,port});
         }));
         owner.PresentViewController(prompt,true,null);
     }
@@ -166,22 +190,33 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
     {
         var pair=State.At("pairCode");
         string code=pair.S("code");
-        bool waiting=State.B("pairingBusy")||State.Items("pairingRequests").Length>0;
-        if(code.Length==8)expired=true;
-        if(waiting)yield return new("",[new("lock.shield","正在验证设备","请在两台设备上核对并确认验证码。",Hero:true)]);
-        else
+        if(Waiting)
         {
-            if(code.Length==8)yield return new("本机匹配码",[new("key.fill",code[..4]+"  "+code[4..],
-                DateTimeOffset.TryParse(pair.S("expires"),out var end)?$"有效至 {end.ToLocalTime():HH:mm:ss}":"仅本次有效",Hero:true)]);
-            yield return new("连接方式",[new("keyboard","输入对方匹配码",device.S("name"),()=>Connect(App,device,false)),
-                new("arrow.clockwise","生成新匹配码",expired&&code==""?"之前的匹配码已失效":"",()=>_=NewCode())],
-                "只向你信任的设备提供匹配码。对方发起连接后，请核对两端显示的验证码。");
+            entry?.Reset();
+            yield return new("",[new("lock.shield","正在验证设备","请在两台设备上核对并确认验证码。",Hero:true)]);
+            yield break;
         }
-        yield return new("本机连接信息",[new("wifi",State.S("address"),"端口  "+State.S("port"),Color:App.Accent)],State.S("notice").StartsWith("配对")?State.S("notice"):"");
+        if(Known||manual)
+        {
+            string message=performed&&State.S("notice").StartsWith("配对未")?"未能配对，请核对对方的新配对码后重试。":"";
+            yield return new("",[new("pair-entry","")],message);
+            if(manual)yield return new("",[new("qrcode","显示本机配对码","",()=>Switch(false))]);
+            yield break;
+        }
+        if(code.Length==8)
+        {
+            expired=true;
+            yield return new("本机配对码",[new("key.fill",code,"",Hero:true)]);
+        }
+        var actions=new List<Row>();
+        if(invitation==null)actions.Add(new("keyboard","手动连接","",()=>Switch(true)));
+        actions.Add(new("arrow.clockwise","重新生成配对码",expired&&code==""?"之前的配对码已失效":"",()=>_=NewCode()));
+        if(invitation==null)actions.Add(new("wifi",details?"收起连接信息":"本机连接信息",details?State.S("address")+"  ·  "+State.S("port"):"",()=>{details=!details;Render();}));
+        yield return new("",actions.ToArray(),"仅向可信设备提供配对码，随后请在两端确认。");
     }
 }
 
-internal sealed class SendPage(LanternTabs app,JsonElement result,string preferred,IReadOnlyList<PickedFile>? originals)
+internal sealed class SendPage(LanternTabs app,JsonElement result,string preferred)
     :NativeList(app,"确认发送")
 {
     private readonly HashSet<string> selected=preferred.Length==0?[]:[preferred];
@@ -212,7 +247,7 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
             }
             if(result.Items("selection").Length==0)return;
             for(int i=0;i<25&&app.Presenter() is UIDocumentPickerViewController;i++)await Task.Delay(80);
-            app.Sheet(new SendPage(app,result,key,files));
+            app.Sheet(new SendConfirmation(app,result,key,files));
             await app.Call(new{type="refresh-devices"});
         }
         catch(Exception ex) when(ex is not OutOfMemoryException){app.Message("无法选择文件","请检查文件是否已下载到本机，或重新选择。");}
@@ -220,8 +255,9 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
     }
     protected override void Buttons()
     {
-        base.Buttons();
-        NavigationItem.RightBarButtonItem=new UIBarButtonItem("发送",UIBarButtonItemStyle.Done,(_,_)=>Send());
+        var nav=ParentViewController!.NavigationItem;
+        nav.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel="关闭"};
+        nav.RightBarButtonItem=new UIBarButtonItem("发送",UIBarButtonItemStyle.Done,(_,_)=>Send());
     }
     private async void Send()
     {
@@ -245,10 +281,13 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
         var peers=App.Peers.Where(p=>p.B("trusted")).ToArray();
         selected.RemoveWhere(k=>!peers.Any(p=>p.S("conversationKey")==k));
         bool stale=selected.Count!=Recipients().Length;
-        NavigationItem.RightBarButtonItem!.Enabled=!busy&&selected.Count>0&&!stale;
-        NavigationItem.RightBarButtonItem.Title=busy?"发送中…":selected.Count>0?$"发送 ({selected.Count})":"发送";
-        NavigationItem.LeftBarButtonItem!.Enabled=!busy;
-        ModalInPresentation=busy;
+        if(ParentViewController is not SendConfirmation form)yield break;
+        var nav=form.NavigationItem;
+        nav.RightBarButtonItem!.Enabled=!busy&&selected.Count>0&&!stale;
+        nav.RightBarButtonItem.Title=busy?"发送中…":selected.Count>0?$"发送 ({selected.Count})":"发送";
+        nav.LeftBarButtonItem!.Enabled=!busy;
+        form.Files.Enabled=!busy;
+        form.ModalInPresentation=busy;
         var targets=peers.Select(p=>
         {
             var key=p.S("conversationKey");
@@ -265,13 +304,63 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
                 Render();
             },Selected:picked,Color:online?null:UIColor.SecondaryLabel);
         }).ToList();
-        targets.Add(new("plus.circle","配对新设备","",busy?null:()=>App.Sheet(new PairPage(App,default))));
-        targets.Add(new("arrow.clockwise","刷新设备","",busy?null:RefreshPeers));
+        targets.Insert(0,new("arrow.clockwise","刷新设备","",busy?null:RefreshPeers,Color:App.Accent,Direct:true));
+        if(peers.Length==0)targets.Add(new("","没有已配对的设备","请返回传输中心配对后再发送。"));
         yield return new("选择接收设备",targets.ToArray(),stale?"已选设备暂不可用，请取消勾选或等待重新连接。":"可选择多台在线设备。");
+    }
+}
+
+internal sealed class SendConfirmation(LanternTabs app,JsonElement result,string preferred,IReadOnlyList<PickedFile>? originals):UIViewController
+{
+    internal readonly UIButton Files=new(UIButtonType.System){TranslatesAutoresizingMaskIntoConstraints=false};
+    internal readonly SendPage Targets=new(app,result,preferred);
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        Title="确认发送";
+        NavigationItem.BackButtonDisplayMode=UINavigationItemBackButtonDisplayMode.Minimal;
+        var root=View!;
+        root.BackgroundColor=UIColor.SystemGroupedBackground;
+        AddChildViewController(Targets);
+        var list=Targets.View!;
+        list.TranslatesAutoresizingMaskIntoConstraints=false;
+        root.AddSubview(list);
+        Targets.DidMoveToParentViewController(this);
+        SetContentScrollView(Targets.TableView,NSDirectionalRectEdge.Top);
+        var files=result.Items("selection");
+        var config=UIButtonConfiguration.TintedButtonConfiguration;
+        config.Title=$"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}";
+        config.Subtitle=files.FirstOrDefault().S("name")+(files.Length>1?" 等":"");
+        config.TitleLineBreakMode=UILineBreakMode.TailTruncation;
+        config.SubtitleLineBreakMode=UILineBreakMode.MiddleTruncation;
+        config.Image=UIImage.GetSystemImage("chevron.forward");
+        config.ImagePlacement=NSDirectionalRectEdge.Trailing;
+        config.ImagePadding=10;config.TitlePadding=4;
+        config.TitleAlignment=UIButtonConfigurationTitleAlignment.Leading;
+        config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
+        config.ContentInsets=new NSDirectionalEdgeInsets(12,16,12,16);
+        Files.Configuration=config;
+        Files.HorizontalAlignment=UIControlContentHorizontalAlignment.Fill;
+        Files.AccessibilityHint="查看待发送文件";
+        Files.TouchUpInside+=(_,_)=>NavigationController?.PushViewController(new PendingFiles(app,result,originals),true);
+        root.AddSubview(Files);
+        var safe=root.SafeAreaLayoutGuide;
+        NSLayoutConstraint.ActivateConstraints([list.LeadingAnchor.ConstraintEqualTo(root.LeadingAnchor),
+            list.TrailingAnchor.ConstraintEqualTo(root.TrailingAnchor),list.TopAnchor.ConstraintEqualTo(root.TopAnchor),
+            list.BottomAnchor.ConstraintEqualTo(Files.TopAnchor,-8),
+            Files.LeadingAnchor.ConstraintEqualTo(safe.LeadingAnchor,20),Files.TrailingAnchor.ConstraintEqualTo(safe.TrailingAnchor,-20),
+            Files.BottomAnchor.ConstraintEqualTo(safe.BottomAnchor,-12),Files.HeightAnchor.ConstraintGreaterThanOrEqualTo(60)]);
+    }
+}
+
+internal sealed class PendingFiles(LanternTabs app,JsonElement result,IReadOnlyList<PickedFile>? originals):NativeList(app,"待发送文件")
+{
+    protected override IEnumerable<Group> Build()
+    {
         var files=result.Items("selection");
         yield return new($"{files.Length} 个文件   ·   {Bytes(files.Sum(f=>f.N("size")))}",files.Select((f,i)=>
         {
-            string? path=originals?[i].LocalPath;
+            string? path=originals!=null&&i<originals.Count?originals[i].LocalPath:null;
             return new Row(ProgressPage.FileIcon(f),f.S("name"),Bytes(f.N("size")),path==null?null:()=>_=App.CallPreview(path),
                 Thumbnail:Settings.B("thumbnails")?f.S("preview"):null);
         }).ToArray());

@@ -117,7 +117,14 @@ internal sealed class ReleaseNotesPage(LanternTabs app,string version,string tex
 {
     protected override IEnumerable<Group> Build()
     {
-        yield return new("闪传 "+version,UpdateDisplay.Lines(text,version).Select(line=>new Row("",line)).ToArray());
+        yield return Article(text,version);
+    }
+    internal static Group Article(string notes,string number)
+    {
+        var parts=UpdateDisplay.Lines(notes,number).Where(x=>!x.StartsWith("Android versionCode ",StringComparison.Ordinal))
+            .Select(x=>"。！？.!?…".Contains(x[^1])?x:x+"。");
+        string paragraph=string.Concat(parts);
+        return new("闪传 "+number,[new("release-body",paragraph==""?"此版本未提供更新说明。":paragraph)]);
     }
 }
 

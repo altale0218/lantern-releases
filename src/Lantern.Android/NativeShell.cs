@@ -66,7 +66,7 @@ internal sealed partial class NativeShell:IDisposable
     private string NavTitle=>page switch
     {
         "transfer"=>"传输中心","progress"=>"传输进度","history"=>"设备聊天","settings"=>"设置",
-        "send"=>"确认发送","chat"=>Peer(key).S("name") is {Length:>0} name?name:"历史会话","speed"=>"双向测速",
+        "send"=>"确认发送","outbox"=>"待发送文件","chat"=>Peer(key).S("name") is {Length:>0} name?name:"历史会话","speed"=>"双向测速",
         "device"=>"设备详情","record"=>"记录详情","diagnostics"=>"传输诊断","guide"=>"使用引导",
         "updates"=>"更新中心","release-notes"=>"更新日志","update-source"=>"更新源","update-channel"=>"更新渠道",
         "privacy"=>"安全与隐私","local-info"=>"本机信息","options"=>optionTitle,"pair"=>"配对设备",_=>"闪传"
@@ -261,7 +261,7 @@ internal sealed partial class NativeShell:IDisposable
         if(page is "chat" or "pair")HideKeyboard();
         if(page=="speed")LeaveSpeed();
         if(page=="pair")panels.Close();
-        if(page=="send"&&target is not ("send" or "pair")){targets.Clear();selection=default;}
+        if((page is "send" or "outbox")&&target is not ("send" or "outbox")){targets.Clear();selection=default;}
         page=target;key=id;editing=false;chosen.Clear();query=search;chrome="";
         list.Visibility=page=="pair"?ViewStates.Gone:ViewStates.Visible;
         list.StackFromBottom=page=="chat";
@@ -289,7 +289,7 @@ internal sealed partial class NativeShell:IDisposable
         var rows=page switch
         {
             "transfer"=>Home(),"progress"=>Progress(),"history"=>Conversations(),"chat"=>Messages(),
-            "send"=>Sending(),"device"=>Device(),"speed"=>Speed(),"record"=>Record(),
+            "send"=>Sending(),"outbox"=>selection.Items("selection").Select(f=>FileRow(f,default,true)),"device"=>Device(),"speed"=>Speed(),"record"=>Record(),
             "diagnostics"=>Diagnostics(),"guide"=>Guide(),"local-info"=>LocalInfo(),"privacy"=>Privacy(),
             "options"=>PreferenceOptions(),"updates"=>UpdateCenter(),"release-notes"=>ReleaseNotes(),
             "update-source" or "update-channel"=>UpdateOptions(),_=>Settings()
@@ -306,7 +306,7 @@ internal sealed partial class NativeShell:IDisposable
         UpdateDock();
     }
     private void Edit(){editing=!editing;chosen.Clear();Render();}
-    private void Pair(JsonElement p=default,string? invitation=null)=>_=ShowPanel(new{type="native-pair",id=p.S("id"),invitation,
+    private void Pair(JsonElement p=default,string? invitation=null)=>_=ShowPanel(new{type="native-pair",id=p.S("id"),name=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id")).Title,invitation,
         lastSuccess=state.Get("pairSuccess").S("id"),input=p.S("address")!="",address=p.S("address"),port=p.N("port")>0?(int)p.N("port"):53319,tint=Tint});
     private void Updates()
     {

@@ -41,7 +41,28 @@ internal sealed partial class NativeShell
             sendLabel=Text("",16,editing?(dark?Color.Black:Color.White):onAccent,true);
             button.AddView(sendLabel);
             Tappable(button,()=>{if(editing)Delete(chosen.ToArray());else _=Send();},editing?"删除选中记录":"发送");
-            submit=button;dock.AddView(button,new LP(-1,-2));
+            submit=button;
+            if(editing){dock.AddView(button,new LP(-1,-2));return;}
+            var files=selection.Items("selection");
+            var stack=Column();
+            var summary=Line();
+            summary.Background=Shape(surface,17,true);
+            summary.SetPadding(Dp(14),Dp(9),Dp(14),Dp(9));
+            string label=$"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}";
+            string name=files.FirstOrDefault().S("name")+(files.Length>1?" 等":"");
+            var copy=Column();
+            var caption=Text(label,14,ink,true);
+            copy.AddView(caption);
+            var detail=Text(name,13,muted);
+            detail.SetSingleLine(true);detail.Ellipsize=Android.Text.TextUtils.TruncateAt.Middle;
+            if(owner.Resources!.Configuration!.ScreenHeightDp>=420)copy.AddView(detail);
+            summary.AddView(copy,new LP(0,-2,1));
+            summary.AddView(new Glyph(owner,"chevron",accent),new LP(Dp(18),Dp(18)));
+            summary.SetMinimumHeight(Dp(48));
+            Tappable(summary,()=>{if(!sending)Open("outbox");},label+"，查看待发送文件");
+            stack.AddView(summary,new LP(-1,-2){BottomMargin=Dp(7)});
+            stack.AddView(button,new LP(-1,-2));
+            dock.AddView(stack,new LP(-1,-2));
             return;
         }
         string conversation=key;
