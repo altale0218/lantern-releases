@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 2e4c20379d2e4273844b3a227bd351da64bef167
+          ref: a506180626b0763846ae8f494358082895e9d9f9
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -144,7 +144,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 75 0.7.42
+          startup 76 0.7.43
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -193,7 +193,7 @@ jobs:
           find('接收文件')
           tap(find('选择文件'))
           find('重新生成匹配码')
-          tap(find('关闭'))
+          tap(find('返回'))
           find('传输中心')
           print('PASS no trusted peer: pairing before file selection',flush=True)
           assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
@@ -228,7 +228,7 @@ jobs:
           tap(find('传输'))
           print('PASS Android native tabs, zero WebView, progress and conversations')
           tap(find('本机连接信息'))
-          done=find('完成')
+          done=find('返回')
           screen('info')
           tap(done)
           tap(find('配对新设备'))
@@ -238,25 +238,55 @@ jobs:
           tap(find('输入对方匹配码'))
           assert len([n for n in tree() if n.get('class')=='android.widget.EditText']) == 3
           screen('entry')
-          tap(find('关闭'))
+          tap(find('返回'))
           tap(find('更新中心'))
-          find('备用方式')
-          for attempt in range(25):
-              source=next((n for n in tree() if '手动切换更新源' in n.get('text','')),None)
-              if source is not None:break
+          find('更新设置')
+          assert not any(n.get('text') in ('关闭','备用方式','传输中心') for n in tree())
+          def locate(label):
+              for attempt in range(4):
+                  node=next((n for n in tree() if n.get('text')==label),None)
+                  if node is not None: return node
+                  call('shell','input','swipe','495','1510','495','670','470')
+                  time.sleep(1)
+              screen('missing')
+              raise RuntimeError('Missing row: '+label)
+          def back():
+              call('shell','input','keyevent','KEYCODE_BACK')
+              time.sleep(1.0)
+          for attempt in range(16):
+              if not any('正在检查更新' in n.get('text','') for n in tree()): break
               time.sleep(1)
-          if source is None:
-              print("Update options", [n.get('text','')[:36] for n in tree() if '更新' in n.get('text','') or '检查' in n.get('text','')])
           screen('updates')
-          assert source is not None, 'OTA source option unavailable after waiting'
-          tap(source)
+          tap(locate('更新源'))
+          find('国际 · GitHub')
+          screen('sources')
           tap(find('国内 · Gitee'))
           tap(find('取消'))
-          assert any('自动选择' in n.get('text','') for n in tree())
-          tap(find('关闭'))
-          print('PASS native Android pairing display, three entry fields and update source cancellation')
+          tap(find('返回'))
+          find('更新设置')
+          tap(locate('更新渠道'))
+          find('测试版')
+          back()
+          tap(locate('更新日志'))
+          find('闪传 0.7.43')
+          screen('notes')
+          back()
+          find('更新设置')
+          tap(find('返回'))
+          find('传输中心')
+          print('PASS standalone update center, source cancellation, channel, release notes, toolbar and system Back',flush=True)
           tap(find('设置'))
           screen('settings')
+          tap(locate('更新中心'))
+          find('更新设置')
+          back()
+          find('局域网发现')
+          if os.environ['SDK']=='35':
+              tap(locate('外观模式'))
+              find('跟随系统')
+              screen('choices')
+              back()
+              find('设置')
           def switch():
               return next(n for n in tree() if n.get('class')=='android.widget.Switch' and '自动接收' in n.get('content-desc',''))
           s=switch()
@@ -306,6 +336,11 @@ jobs:
           assert not any('启动未完成' in n.get('text','') for n in tree())
           print('PASS font scale, display resize and listener ownership',flush=True)
           screen('compact')
+          tap(find('更新中心'))
+          find('更新设置')
+          screen('smallupdates')
+          back()
+          find('传输中心')
           tap(find('进度'))
           find('当前速度')
           screen('small')
@@ -320,6 +355,11 @@ jobs:
           dims=call('shell','dumpsys','window','displays').decode(errors='ignore')
           print('Rotation geometry',re.findall(r'cur=\d+x\d+',dims)[:1],flush=True)
           screen('landscape')
+          tap(find('更新中心'))
+          find('更新中心')
+          screen('wideupdates')
+          back()
+          find('传输中心')
           call('shell','input','keyevent','KEYCODE_HOME')
           time.sleep(2)
           call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
