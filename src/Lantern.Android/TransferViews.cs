@@ -15,67 +15,91 @@ namespace Lantern.AndroidApp;
 internal sealed partial class NativeShell
 {
     private void RefreshPeers()=>_=Call(new{type="refresh-devices"});
+    private void ReceivedFiles()
+    {
+        if(!host.CanReceive){_=Call(new{type="choose-receive-folder"});return;}
+        try{host.BrowseReceived();}
+        catch(Exception e)when(e is not OutOfMemoryException){Dialog("接收文件","请在系统文件管理器中打开\n"+host.ReceiveLocation);}
+    }
     private IEnumerable<Row> Home()
     {
         yield return new("","","",Kind:"hero");
-        yield return new("folder","接收文件",host.ReceiveLocation,()=>
-        {
-            if(!host.CanReceive){_=Call(new{type="choose-receive-folder"});return;}
-            try{host.BrowseReceived();}
-            catch(Exception e)when(e is not OutOfMemoryException){Dialog("接收文件","请在系统文件管理器中打开\n"+host.ReceiveLocation);}
-        },"compact");
         if(state.Get("connection").B("needsConnection"))
-            yield return new("wifi","请连接局域网","打开 Wi-Fi，或连接另一台设备的热点",()=>_=Call(new{type="open-network-settings"}));
+            yield return new("wifi","请连接局域网","打开 Wi-Fi 或连接热点",()=>_=Call(new{type="open-network-settings"}),"compact");
         var active=tasks.Where(t=>!t.Done()&&t.S("kind")!="text").ToArray();
         if(active.Length>0)
-            yield return new("transfer",$"{active.Length} 项传输中",Bytes(active.Sum(t=>t.N("speed")))+"/s",ShowProgress,
+        {
+            double speed=active.Sum(t=>t.N("speed"));
+            yield return new("transfer",$"{active.Length} 项传输任务",speed>0?Bytes(speed)+"/s":"查看进度",ShowProgress,"compact",
                 Ratio:active.Sum(t=>t.N("completed"))/Math.Max(1,active.Sum(t=>t.N("total"))));
+        }
         var known=peers.Where(p=>p.B("trusted")).ToArray();
         var nearby=peers.Where(p=>!p.B("trusted")&&p.B("online")).ToArray();
-        yield return new("refresh","我的设备",known.Count(p=>p.B("online"))+" 台在线",RefreshPeers,"section");
-        foreach(var p in known)
-            yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),
-                ()=>Open("device",p.S("conversationKey")),"peer",Marked:p.B("online"),TaskId:p.S("conversationKey"));
-        if(known.Length==0)
-            yield return new("plus","配对新设备","输入对方匹配码，或显示本机匹配码",()=>Pair());
-        yield return new("","附近待配对",nearby.Length+" 台",Kind:"section");
+        if(known.Length>0)
+        {
+            yield return new("refresh","我的设备",known.Count(p=>p.B("online"))+" 台在线",RefreshPeers,"section");
+            foreach(var p in known)
+                yield return new(p.Icon(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),
+                    ()=>Open("device",p.S("conversationKey")),"peer",Marked:p.B("online"),TaskId:p.S("conversationKey"));
+        }
+        if(nearby.Length>0||known.Length==0)
+            yield return new("refresh","附近设备",nearby.Length>0?nearby.Length+" 台":"",known.Length==0?RefreshPeers:null,"section");
         foreach(var p in nearby)
         {
             var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
-            yield return new(p.Icon(),label.Title,label.Detail+"  ·  点击配对",()=>Pair(p));
+            yield return new(p.Icon(),label.Title,label.Detail,()=>Pair(p),"link");
         }
-        if(nearby.Length==0)
-            yield return new("radio",settings.B("discoverable")?"暂未发现附近设备":"设备发现已关闭",
-                settings.B("discoverable")?"在另一台设备打开闪传，连接同一局域网。":"前往设置开启局域网发现",settings.B("discoverable")?RefreshPeers:()=>Tab("settings"));
-        if(known.Length==0)yield return new("info","连接帮助","查看配对与接收步骤",()=>Open("guide"),"compact");
+        if(!settings.B("discoverable"))
+            yield return new("radio","设备发现已关闭","前往设置开启局域网发现",()=>Tab("settings"),"compact");
+        if(known.Length==0)
+        {
+            yield return new("plus","配对新设备",nearby.Length==0&&settings.B("discoverable")?"在同一网络的另一台设备上打开闪传":"查看配对码或手动连接",()=>Pair(),"link");
+            yield return new("info","连接帮助","",()=>Open("guide"),"link");
+        }
     }
     private View PeerCard(Row row)
     {
         string id=row.TaskId!;
-        var card=Column();card.Background=Shape(surface,21,true);
-        card.SetPadding(Gap(14),Gap(12),Gap(14),Gap(9));
-        var top=Line();
-        var avatar=new FrameLayout(owner){Background=Shape(row.Marked?soft:background,14)};
-        avatar.AddView(new Glyph(owner,row.Icon,row.Marked?accent:muted),new FrameLayout.LayoutParams(Dp(23),Dp(23),GravityFlags.Center));
-        top.AddView(avatar,new LP(Dp(42),Dp(42)){RightMargin=Dp(12)});
+        var card=Column();card.Background=Shape(surface,20,true);
+        card.SetPadding(Dp(12),Gap(10),Dp(9),Gap(10));
+        var line=Line();var top=Line();
+        top.SetMinimumHeight(Dp(48));
+        var avatar=new FrameLayout(owner){Background=Shape(row.Marked?soft:background,12)};
+        avatar.AddView(new Glyph(owner,row.Icon,row.Marked?accent:muted),new FrameLayout.LayoutParams(Dp(22),Dp(22),GravityFlags.Center));
+        top.AddView(avatar,new LP(Dp(36),Dp(36)){RightMargin=Dp(12)});
         var copy=Column();
-        copy.AddView(Text(row.Title,16,ink,true));
-        copy.AddView(Text(row.Detail,13,row.Marked?accent:muted),new LP(-1,-2){TopMargin=Dp(4)});
+        var name=Text(row.Title,16,ink,true);
+        name.SetMaxLines(2);name.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
+        copy.AddView(name,new LP(-1,-2));
+        copy.AddView(Text(row.Detail,13,muted),new LP(-1,-2){TopMargin=Dp(4)});
         top.AddView(copy,new LP(0,-2,1));
         Tappable(top,row.Tap!,row.Title+"，"+row.Detail+"，设备详情",false);
-        card.AddView(top,new LP(-1,-2));
-        var actions=Line();actions.BaselineAligned=false;
-        var send=Control(row.Marked?"发送文件":"重新连接",()=>
+        top.TooltipText="设备详情";
+        line.AddView(top,new LP(0,-2,1));
+        card.AddView(line,new LP(-1,-2));
+        void SendOrConnect()
         {
             var p=Peer(id);
             if(!p.B("trusted")){Notify("设备配对已失效");return;}
             if(p.B("online"))_=Pick(id);else Reconnect(p);
-        });
-        send.Background=Shape(soft,13);
-        actions.AddView(send,new LP(0,Dp(44),1));
-        actions.AddView(Control("聊天",()=>Open("chat",id)),new LP(0,Dp(44),1));
-        actions.AddView(Control("详情",row.Tap!),new LP(0,Dp(44),1));
-        card.AddView(actions,new LP(-1,-2){TopMargin=Gap(9)});
+        }
+        string action=row.Marked?"发送文件":"重新连接";
+        if(CompactActions())
+        {
+            var actions=Line();
+            actions.AddView(Control("聊天",()=>Open("chat",id)),new LP(0,Dp(46),1));
+            actions.AddView(Control(action,SendOrConnect),new LP(0,Dp(46),1));
+            card.AddView(actions,new LP(-1,-2){TopMargin=Gap(4)});
+        }
+        else
+        {
+            var chat=Icon("chat","与"+row.Title+"聊天",()=>Open("chat",id),false,48);
+            chat.TooltipText="聊天";line.AddView(chat);
+            var send=Icon(row.Marked?"plane":"refresh",action+" · "+row.Title,SendOrConnect,false,48);
+            send.TooltipText=action;
+            send.Background=Shape(row.Marked?soft:background,16);
+            line.AddView(send);
+        }
         return card;
     }
     private IEnumerable<Row> Device()

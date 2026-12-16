@@ -13,21 +13,41 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
     {
         var row=RowAt(indexPath);
-        if(row.Symbol=="peer-actions")
+        if(row.Symbol=="send-receive")
         {
-            var key=row.Title;
-            var device=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key);
-            var strip=tableView.DequeueReusableCell("action-bar") as ActionBarCell??new ActionBarCell();
-            strip.Bind(App,[
-                device.B("online")?new("","发送文件","",()=>_=SendPage.Pick(App,key)):new("","重新连接","",()=>PairPage.Reconnect(App,device)),
-                new("","聊天","",()=>App.Conversation(key)),
-                new("","详情","",()=>Push(new PeerPage(App,device)))]);
-            return strip;
+            var card=tableView.DequeueReusableCell("send-card") as SendCard??new SendCard(App,()=>Push(new ReceivedPage(App)));
+            card.StyleCard(App,tableView.Bounds.Width);
+            return card;
         }
-        if(indexPath.Section!=0)return base.GetCell(tableView,indexPath);
-        var card=tableView.DequeueReusableCell("send-card") as SendCard??new SendCard(App);
-        card.StyleCard(App);
-        return card;
+        var cell=base.GetCell(tableView,indexPath);
+        if(row.HomePeer is {} key)
+        {
+            var device=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key&&p.B("trusted"));
+            cell.AccessoryView=new HomeActions(row.Title,device.B("online"),()=>App.Conversation(key),()=>
+            {
+                var peer=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key&&p.B("trusted"));
+                if(!peer.B("trusted")){App.Message("设备已移除","请重新配对。");return;}
+                if(peer.B("online"))_=SendPage.Pick(App,key);else PairPage.Reconnect(App,peer);
+            });
+        }
+        return cell;
+    }
+    protected override void ConfigureRow(Row row,UIListContentConfiguration content,UIBackgroundConfiguration background)
+    {
+        content.TextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(16*App.FontScale,
+            row.HomePeer==null?UIFontWeight.Regular:UIFontWeight.Medium));
+        content.SecondaryTextProperties.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(13*App.FontScale));
+        content.ImageProperties.MaximumSize=new CoreGraphics.CGSize(23,23);
+        content.ImageProperties.ReservedLayoutSize=new CoreGraphics.CGSize(26,23);
+        content.ImageToTextPadding=11;
+        content.TextToSecondaryTextVerticalPadding=3;
+        if(row.HomePeer!=null)
+        {
+            content.TextProperties.Color=UIColor.Label;
+            content.TextProperties.NumberOfLines=2;
+            content.TextProperties.LineBreakMode=UILineBreakMode.TailTruncation;
+            content.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(13*App.Scale,14,13*App.Scale,6);
+        }
     }
     protected override void Buttons()
     {
@@ -40,29 +60,30 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
         var peers=App.Peers;
         var known=peers.Where(p=>p.B("trusted")).ToArray();
         var nearby=peers.Where(p=>!p.B("trusted")&&p.B("online")).ToArray();
-        yield return new("",[new("paperplane.fill","选择文件")]);
-        yield return new("",[new("folder","接收文件","查看已保存的文件",()=>Push(new ReceivedPage(App)))]);
+        yield return new("",[new("send-receive","选择文件")]);
         var jobs=App.Tasks.Where(t=>t.S("kind")!="text"&&!t.Done()).ToArray();
         if(jobs.Length!=0)
             yield return new("",[new("arrow.up.arrow.down.circle.fill",$"{jobs.Length} 个传输任务",
                 $"{Bytes(jobs.Sum(t=>t.N("completed")))} / {Bytes(jobs.Sum(t=>t.N("total")))}   ·   {Bytes(jobs.Sum(t=>t.N("speed")))}/s",()=>App.Select(1))]);
-        var heading=$"我的设备   {known.Count(p=>p.B("online"))} 台在线";
-        foreach(var p in known)
+        if(known.Length>0)
         {
-            yield return new(heading,[
-                new(p.Device(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel),
-                new("peer-actions",p.S("conversationKey"),p.S("status")+" "+p.S("address"))]);
-            heading="";
+            var rows=known.Select(p=>new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),
+                ()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel,Direct:true,HomePeer:p.S("conversationKey"))).ToArray();
+            yield return new($"我的设备   {known.Count(p=>p.B("online"))} 台在线",rows);
         }
         var found=nearby.Select(p=>{
             var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
-            return new Row(p.Device(),label.Title,label.Detail+"  ·  点击配对",()=>Pair(p));
+            return new Row(p.Device(),label.Title,label.Detail,()=>Pair(p));
         }).ToList();
-        if(found.Count==0)found.Add(new("dot.radiowaves.left.and.right",Settings.B("discoverable")?"暂未发现新设备":"局域网发现已关闭",
-            "在另一台设备上打开闪传，连接同一局域网。下拉可重新查找。"));
-        found.Add(new("plus.circle","配对新设备","显示本机匹配码或手动连接",()=>Pair(default)));
-        yield return new("附近待配对",found.ToArray());
-        if(known.Length==0) yield return new("",[new("questionmark.circle","连接帮助","查看配对、发送和接收步骤",()=>App.Sheet(new WelcomePage(App,true,true)))]);
+        if(!Settings.B("discoverable"))
+            found.Add(new("antenna.radiowaves.left.and.right.slash","设备发现已关闭","前往设置开启局域网发现",()=>App.Select(3)));
+        if(known.Length==0)
+        {
+            found.Add(new("plus.circle","配对新设备",nearby.Length==0&&Settings.B("discoverable")?
+                "在同一网络的另一台设备上打开闪传":"查看配对码或手动连接",()=>Pair(default)));
+            found.Add(new("questionmark.circle","连接帮助","",()=>App.Sheet(new WelcomePage(App,true,true))));
+        }
+        if(found.Count>0)yield return new("附近设备",found.ToArray());
     }
 }
 

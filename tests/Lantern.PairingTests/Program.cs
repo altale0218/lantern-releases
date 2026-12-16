@@ -165,7 +165,13 @@ Assert((await State(b)).GetProperty("pairInvitation").ValueKind==JsonValueKind.N
 var mismatchCode=(await Cmd(b,new{type="open-pairing"})).GetProperty("code").GetString();
 var mismatched=await Cmd(a,new{type="pair",address="127.0.0.1",port=Service(b).Port,code=mismatchCode,expectedId=cid});
 Assert(mismatched.GetProperty("started").GetBoolean(),"Selected-target check starts over the normal pairing transport");
-await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean()&&(await Requests(b)).Length==0,"target mismatch closes both sides");
+await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"target mismatch closes initiator");
+// The server can still be authenticating when the initiator has already rejected
+// the identity. A momentarily empty challenge list does not mean the handler exited.
+var pendingHandlers=(ConcurrentDictionary<int,Task>)typeof(LanService)
+    .GetField("handlers",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Service(b))!;
+await Task.WhenAll(pendingHandlers.Values.ToArray()).WaitAsync(TimeSpan.FromSeconds(8));
+await Until(async()=>(await Requests(b)).Length==0,"target mismatch closes receiver");
 Assert(!await Trusted(a,bid)&&!await Trusted(b,aid)&&(await Requests(a)).Length==0,"Valid code from a different selected target cannot create trust");
 await Cmd(b,new{type="close-pairing"});
 await Begin(a,b);
