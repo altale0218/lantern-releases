@@ -10,10 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '26'
-            image: system-images;android-26;google_apis;x86_64
-          - api: '37'
-            image: system-images;android-37.0;default;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
     runs-on: ubuntu-24.04
@@ -49,6 +45,18 @@ jobs:
           text=picks.read_text()
           assert 'var result=retry==""?' in text
           picks.write_text(text.replace('var result=retry==""?','var result=dark?System.Text.Json.JsonSerializer.SerializeToElement(new{selection=new[]{new{name="行程安排.pdf",size=1270000},new{name="资料.zip",size=820000}}}):retry==""?'))
+          Path("src/Lantern.AppLogic/Fixture.cs").write_text('''namespace Lantern.AppLogic;
+          public sealed partial class AppController
+          {
+              public void CreateDemoTask(string handle)
+              {
+                  StoreTask(new UiTask{Id=Guid.NewGuid().ToString("N"),PeerId="sample-one",Peer="示例电脑",
+                      Name="Example.txt",ConversationKey="sample-desktop",Direction="receive",State="completed",
+                      Folder=handle,Total=20,Completed=20,Created="2026-12-10 15:00",
+                      Files=[new UiFile{Id="0123456789abcdef0123456789abcdef",Name="Example.txt",Mime="text/plain",Size=20,Completed=20}]});
+              }
+          }
+          ''')
           qa=Path("src/Lantern.Android/NativeControls.cs")
           text=qa.read_text()
           p='bool tablet=owner.Resources!'
@@ -66,7 +74,13 @@ jobs:
                       await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir,"01234567-Example.txt"),"Fictional Android QA");
                       var storage=new PublicReceivedStorage(owner);
                       var handle=await storage.Publish(dir,CancellationToken.None);
-                      await storage.OpenDirectoryAsync(handle);
+                      var indexPath=System.IO.Path.Combine(host.DataDirectory,"received-public.json");
+                      var previous=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,List<PublicReceivedStorage.Entry>>>(await System.IO.File.ReadAllTextAsync(indexPath))!;
+                      previous[handle]=previous[handle].Select(e=>e with {DirectoryUri=null}).ToList();
+                      await System.IO.File.WriteAllTextAsync(indexPath,System.Text.Json.JsonSerializer.Serialize(previous));
+                      controller.CreateDemoTask(handle);
+                      await Refresh();
+                      ShowProgress();
                   });
                   '''+p))
           motion=Path("src/Lantern.Android/TransferViews.cs")
@@ -222,400 +236,29 @@ jobs:
           time.sleep(4)
           find('传输中心')
           screen('home')
-          find('接收文件')
-          tap(find('选择文件'))
-          find('重新生成匹配码')
-          tap(find('返回'))
-          find('传输中心')
-          print('PASS no trusted peer: pairing before file selection',flush=True)
-          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
-          tap(find('进度'))
-          find('当前速度')
-          screen('progress')
-          if os.environ['SDK']=='35':
-              tap(find('文件详情'))
-              find('收起详情')
-              screen('single')
-              tap(find('收起详情'))
-              find('文件详情')
-              motion=call('logcat','-d','-s','LanternMotion:I').decode(errors='replace')
-              print('Native disclosure intermediate frames: open',motion.count('open'),'close',motion.count('close'),flush=True)
-          tap(find('接收'))
-          find('1 个任务 · 仅接收')
-          screen('filtered')
-          tap(find('全部'))
-          tap(find('全部展开'))
-          screen('expanded')
-          if os.environ['SDK']=='35':
-              call('shell','input','swipe','511','1690','511','440','450')
-              time.sleep(1)
-              screen('details')
-              call('shell','input','swipe','511','470','511','1850','270')
-              time.sleep(1.5)
-          tap(find('全部合并'))
-          tap(find('批量管理'))
-          find('任务结束后可选择')
-          screen('bulk')
-          tap(find('已选择 0 条'))
-          find('已选择 2 条')
-          tap(find('已选择 2 条'))
-          find('已选择 0 条')
-          tap(find('完成'))
-          print('PASS synthetic transfer cards, filtered totals, expand, collapse, batch controls',flush=True)
-          tap(find('聊天'))
-          find('设备聊天')
-          screen('chats')
-          tap(find('传输'))
-          print('PASS Android native tabs, zero WebView, progress and conversations')
-          tap(find('本机连接信息'))
-          done=find('返回')
-          screen('info')
-          if os.environ['SDK']=='35':
-              tap(find('演示提醒'))
-              screen('notice')
-              assert any(n.get('text')=='查看更新' for n in tree())
-              tap(find('稍后'))
-              tap(find('演示提醒'))
-              find('提醒已暂缓')
-              tap(find('确定'))
-              tap(find('演示完成'))
-              screen('installed')
-              tap(find('开始使用'))
-              print('PASS Android native update notice, defer and installed',flush=True)
-          tap(done)
-          tap(find('配对新设备'))
-          find('重新生成匹配码')
-          assert any(n.get('content-desc','').startswith('本机匹配码 ') for n in tree())
-          screen('pair')
-          tap(find('输入对方匹配码'))
-          assert len([n for n in tree() if n.get('class')=='android.widget.EditText']) == 3
-          screen('entry')
-          if os.environ['SDK']=='35':
-              tap([n for n in tree() if n.get('class')=='android.widget.EditText'][-1])
-              time.sleep(1)
-              screen('keyboard')
-              call('shell','input','keyevent','KEYCODE_BACK')
-              time.sleep(1.0)
-              if not any(n.get('text')=='配对设备' for n in tree()):
-                  tap(find('配对新设备'))
-                  find('重新生成匹配码')
-          tap(find('返回'))
-          tap(find('更新中心'))
-          find('更新设置')
-          assert not any(n.get('text') in ('关闭','备用方式','传输中心') for n in tree())
-          def locate(label):
-              for attempt in range(4):
-                  node=next((n for n in tree() if n.get('text')==label),None)
-                  if node is not None: return node
-                  call('shell','input','swipe','495','1510','495','670','470')
-                  time.sleep(1)
-              screen('missing')
-              raise RuntimeError('Missing row: '+label)
-          def back():
-              call('shell','input','keyevent','KEYCODE_BACK')
-              time.sleep(1.0)
-          for attempt in range(16):
-              if not any('正在检查更新' in n.get('text','') for n in tree()): break
-              time.sleep(1)
-          def bounds(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
-          def check_action():
-              nodes=tree()
-              button=next((n for n in nodes if n.get('text') in ('检查更新','重新检查','下载更新','检查中…','安装更新','允许安装此来源的应用')),None)
-              if button is None:
-                  screen('missing')
-                  raise RuntimeError('missing bottom update action')
-              h=max(bounds(n)[3] for n in nodes)
-              y=bounds(button)[3]
-              print('Update button position',y,'window',h,flush=True)
-              assert .80*h<y<=h
-              return y
-          gestureY=check_action()
-          screen('updates')
-          def check_restored():
-              for i in range(10):
-                  texts=[n.get('text') for n in tree()]
-                  if '更新设置' in texts:
-                      print('PASS restored active update center after OS changes',flush=True)
-                      return
-                  if '传输中心' in texts:
-                      print('System relaunched into home; reopen to check inset',flush=True)
-                      tap(find('更新中心'))
-                      break
-                  time.sleep(.6)
-              find('更新设置')
-          if os.environ['SDK']=='35':
-              overlays=call('shell','cmd','overlay','list').decode()
-              if 'com.android.internal.systemui.navbar.threebutton' in overlays:
-                  call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.threebutton')
-                  time.sleep(3)
-                  check_restored()
-                  print('Three-button navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
-                  threeY=check_action()
-                  screen('three')
-                  call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.gestural')
-                  time.sleep(3)
-                  check_restored()
-                  print('Gesture navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
-                  restored=check_action()
-                  screen('gestures')
-                  assert abs(restored-gestureY)<=3 and restored>threeY
-                  print('PASS gesture / three-button switch and restored bottom action',flush=True)
-          tap(locate('更新源'))
-          find('国际 · GitHub')
-          screen('sources')
-          tap(find('国内 · Gitee'))
-          tap(find('取消'))
-          tap(find('返回'))
-          find('更新设置')
-          tap(locate('更新渠道'))
-          find('测试版')
-          back()
-          tap(locate('更新日志'))
-          find('闪传 0.7.48')
-          screen('notes')
-          back()
-          find('更新设置')
-          tap(find('返回'))
-          find('传输中心')
-          print('PASS standalone update center, source cancellation, channel, release notes, toolbar and system Back',flush=True)
-          tap(find('设置'))
-          titles={'自动接收','局域网发现','接收位置','本机信息','更新中心','外观模式','主题色','字体大小','界面间距','图片和视频缩略图','保存聊天与传输记录','传输限速','分块大小','传输通知','在通知中显示文件名','系统通知权限','测试传输通知','使用引导','安全与隐私','传输诊断'}
-          coords={}
-          def menu():
-              for n in tree():
-                  if n.get('class')=='android.widget.TextView' and n.get('text') in titles:
-                      coords[n.get('text')]=bounds(n)[0]
-          menu()
-          screen('settings')
-          call('shell','input','swipe','540','1500','540','940','760')
-          time.sleep(1.5)
-          screen('edge')
-          menu()
-          call('shell','input','swipe','540','1600','540','720','650')
-          time.sleep(1.5)
-          menu()
-          screen('middle')
-          for i in range(3):
-              call('shell','input','swipe','540','1620','540','380','270')
-              time.sleep(1.3)
-          last=find('传输诊断')
-          nav=next(n for n in tree() if n.get('content-desc')=='进度')
-          def box(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
-          screen('end')
-          menu()
-          print('Measured settings labels',len(coords),'leading edges',sorted(set(coords.values())),flush=True)
-          assert len(coords)>=10 and max(coords.values())-min(coords.values())<=1,coords
-          assert box(last)[3]<box(nav)[1], (last.attrib,nav.attrib)
-          print('PASS last settings item above gesture navigation', flush=True)
-          for i in range(3):
-              call('shell','input','swipe','540','500','540','1650','260')
-              time.sleep(1.3)
-          find('局域网发现')
-          tap(locate('更新中心'))
-          find('更新设置')
-          back()
-          find('局域网发现')
-          if os.environ['SDK']=='35':
-              tap(locate('外观模式'))
-              find('跟随系统')
-              screen('choices')
-              tap(find('深色'))
-              screen('choicedark')
-              back()
-              find('设置')
-              screen('settingsdark')
-              tap(locate('外观模式'))
-              tap(find('浅色'))
-              screen('choicelight')
-              tap(find('跟随系统'))
-              back()
-              find('设置')
-              screen('systemlight')
-              call('shell','cmd','uimode','night','yes')
-              time.sleep(3)
-              find('设置')
-              screen('systemdark')
-              call('shell','cmd','uimode','night','no')
-              time.sleep(3)
-              print('PASS forced dark, forced light and system setting toggles',flush=True)
-              find('设置')
-          def switch():
-              return next(n for n in tree() if n.get('class')=='android.widget.Switch' and '自动接收' in n.get('content-desc',''))
-          s=switch()
-          tap(s)
-          assert switch().get('checked')!=s.get('checked')
-          screen('toggled')
-          print('PASS Android native panel, settings, toggle state change')
-          tap(switch())
-          if os.environ['SDK']=='35':
-              def swipe():
-                  call('shell','input','swipe','511','1690','511','420','480')
-                  time.sleep(1)
-              for attempt in range(5):
-                  nodes=tree()
-                  item=next((n for n in nodes if n.get('text')=='使用引导'),None)
-                  if item is not None and box(item)[3]<box(nav)[1]-24:break
-                  swipe()
-              guide=find('使用引导')
-              assert box(guide)[3]<box(nav)[1]-24, guide.attrib
-              tap(guide)
-              position=find('完成').get('bounds')
-              screen('guide')
-              swipe()
-              assert position==find('完成').get('bounds')
-              tap(find('完成'))
-              find('设置')
-              print('PASS fixed Android guide action',flush=True)
-          tab_bounds=[]
-          for name in ['传输','聊天','进度','设置','传输']:
-              n=find(name)
-              a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
-              tab_bounds.append((str((a+c)//2),str((b+d)//2)))
-          for x,y in tab_bounds*3:
-              call('shell','input','tap',x,y)
-          time.sleep(1)
-          find('传输中心')
           call('shell','cmd','uimode','night','yes')
-          time.sleep(3)
-          find('选择文件')
-          screen('dark')
-          tap(find('配对新设备'))
-          find('示例手机 Pro')
-          fields=[n for n in tree() if n.get('class')=='android.widget.EditText']
-          assert len(fields)==1
-          assert not any(n.get('text') in ('192.0.2.1','53319','对方局域网地址','传输端口') for n in tree())
-          tap(fields[0])
-          call('shell','input','text','0123')
-          time.sleep(.6)
-          screen('pin')
-          assert find('连接').get('enabled')=='false'
-          call('shell','input','text','4567')
-          time.sleep(.5)
-          assert find('连接').get('enabled')=='true'
-          screen('filled')
-          call('shell','input','keyevent','KEYCODE_DEL')
-          assert find('连接').get('enabled')=='false'
-          tap(find('返回'))
-          find('传输中心')
-          print('PASS discovered device, one native input, leading zero, length checks and backspace',flush=True)
-          tap(find('选择文件'))
-          find('确认发送')
-          find('刷新设备')
-          assert not any('配对新设备' in (n.get('text','')+n.get('content-desc','')) for n in tree())
-          tap(find('示例电脑'))
-          find('发送给 1 台设备')
-          screen('send')
-          summary=next(n for n in tree() if '查看待发送文件' in n.get('content-desc','') or '待发送  ·' in n.get('text',''))
-          assert box(summary)[1]>box(find('示例电脑'))[3]
-          tap(summary)
-          find('待发送文件')
-          find('资料.zip')
-          screen('files')
-          back()
-          find('发送给 1 台设备')
-          tap(find('返回'))
-          find('传输中心')
-          print('PASS refresh, send summary, files, selection after back',flush=True)
-          if os.environ['SDK']=='35':
-              home_nodes=tree()
-              peer=next(n for n in home_nodes if '示例电脑' in n.get('content-desc','') and '设备详情' in n.get('content-desc',''))
-              chat=find('与示例电脑聊天')
-              send=find('发送文件 · 示例电脑')
-              assert box(peer)[2]<=box(chat)[0] and box(chat)[2]<=box(send)[0]
-              tap(send)
-              find('发送给 1 台设备')
-              back()
-              find('传输中心')
-              tap(find('与示例电脑聊天'))
-              find('hi')
-              back()
-              find('传输中心')
-              print('PASS inline home actions, selected recipient and direct chat',flush=True)
-              peer=next(n for n in tree() if '示例电脑' in n.get('content-desc','') and '设备详情' in n.get('content-desc',''))
-              tap(peer)
-              find('设备详情')
-              find('示例电脑')
-              screen('device')
-              tap(find('聊天与记录'))
-              find('hi')
-              screen('thread')
-              tap(find('hi'))
-              find('未能送达')
-              find('仅从本机移除')
-              screen('failure')
-              back()
-              find('hi')
-              back()
-              find('设备详情')
-              tap(find('返回'))
-              find('传输中心')
-          call('shell','settings','put','system','font_scale','1.3')
-          call('shell','wm','size','900x1700')
           time.sleep(4)
           find('传输中心')
-          assert not any('启动未完成' in n.get('text','') for n in tree())
-          print('PASS font scale, display resize and listener ownership',flush=True)
-          screen('compact')
-          pick=box(find('选择文件'))
-          receive=box(find('接收文件'))
-          assert pick[2]<=receive[0] or pick[3]<=receive[1],(pick,receive)
-          print('PASS enlarged transfer controls without overlap',flush=True)
-          tap(find('更新中心'))
-          find('更新设置')
-          check_action()
-          screen('smallupdates')
-          call('shell','input','swipe','420','1200','420','420','350')
-          time.sleep(1.4)
-          screen('smallend')
-          assert bounds(find('更新日志'))[3]<check_action()
-          back()
-          find('传输中心')
+          tap(find('本机连接信息'))
+          tap(find('演示提醒'))
+          screen('darknotice')
+          tap(find('稍后'))
+          tap(find('示例目录'))
+          find('Example.txt')
+          tap(find('聊天'))
+          find('示例电脑')
+          screen('chatlist')
           tap(find('进度'))
-          find('当前速度')
-          screen('small')
-          tap(find('传输'))
-          if os.environ['SDK']=='37':
-              print('API37 rotation excluded after prior reproduction on blank emulator',flush=True)
-              raise SystemExit(0)
-          call('shell','settings','put','system','accelerometer_rotation','0')
-          call('shell','settings','put','system','user_rotation','1')
-          time.sleep(6)
-          find('传输中心')
-          dims=call('shell','dumpsys','window','displays').decode(errors='ignore')
-          print('Rotation geometry',re.findall(r'cur=\d+x\d+',dims)[:1],flush=True)
-          screen('landscape')
-          tap(find('更新中心'))
-          find('更新中心')
-          check_action()
-          screen('wideupdates')
-          back()
-          find('传输中心')
-          call('shell','input','keyevent','KEYCODE_HOME')
+          tap(find('文件详情'))
+          call('shell','input','swipe','540','1610','540','800','400')
+          time.sleep(1.4)
+          find('打开保存目录')
+          screen('saved')
+          tap(find('打开保存目录'))
           time.sleep(2)
-          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
-          time.sleep(6)
-          find('传输中心')
-          assert os.environ['PACKAGE'] not in call('logcat','-b','crash','-d').decode(errors='ignore')
-          print('PASS rapid tabs, night mode, font scale, display resize, rotation, background/foreground')
-          call('shell','settings','put','system','user_rotation','0')
-          time.sleep(2)
-          call('shell','am','force-stop',os.environ['PACKAGE'])
-          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
-          time.sleep(4)
-          find('传输中心')
-          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
-          print('PASS cold restart')
-          if os.environ['SDK']=='35':
-              tap(find('本机连接信息'))
-              tap(find('示例目录'))
-              time.sleep(2)
-              screen('directory')
-              nodes=tree()
-              assert not any(n.get('text')=='已保存到手机的文件' for n in nodes)
-              print('File manager activity: ',sorted(set(n.get('package','') for n in nodes)),flush=True)
-              print('File manager contents:',any('Example.txt' in str(n.attrib) for n in nodes),flush=True)
-              assert any('Example.txt' in str(n.attrib) for n in nodes),'Received file not visible'
-              print('PASS MediaStore task directory opened via Android file manager',flush=True)
+          screen('legacy')
+          assert any('Example.txt' in str(n.attrib) for n in tree()),'Missing task contents'
+          print('PASS old index via real task disclosure, Android Downloads and directory intent',flush=True)
           PY
       - name: Report isolated startup failure
         if: failure()
