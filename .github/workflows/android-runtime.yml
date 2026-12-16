@@ -26,21 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9384ac635c64706b3561aca5112046d7c97901dd
+          ref: 52f3819eab15bc4aa442414f406f4e52e1a6d7de
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          path: verified-android
-          persist-credentials: false
-          sparse-checkout: |
-            src/Lantern.Android/MainActivity.cs
-            src/Lantern.Android/NativeShell.cs
-          sparse-checkout-cone-mode: false
-      - name: Include the last reviewed Android sources
-        run: |
-          for file in MainActivity.cs NativeShell.cs; do
-            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
-          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -167,7 +154,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 79 0.7.46
+          startup 80 0.7.47
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -298,7 +285,7 @@ jobs:
               h=max(bounds(n)[3] for n in nodes)
               y=bounds(button)[3]
               print('Update button position',y,'window',h,flush=True)
-              assert .78*h<y<=h
+              assert .79*h<y<=h
               return y
           gestureY=check_action()
           screen('updates')
@@ -342,7 +329,7 @@ jobs:
           find('测试版')
           back()
           tap(locate('更新日志'))
-          find('闪传 0.7.46')
+          find('闪传 0.7.47')
           screen('notes')
           back()
           find('更新设置')
@@ -487,8 +474,22 @@ jobs:
           tap(find('返回'))
           find('传输中心')
           print('PASS refresh, send summary, files, selection after back',flush=True)
-          if os.environ['SDK']=='35' and any(n.get('text')=='示例电脑' for n in tree()):
-              tap(find('详情'))
+          if os.environ['SDK']=='35':
+              home_nodes=tree()
+              peer=next(n for n in home_nodes if '示例电脑' in n.get('content-desc','') and '设备详情' in n.get('content-desc',''))
+              chat=find('与示例电脑聊天')
+              send=find('发送文件 · 示例电脑')
+              assert box(peer)[2]<=box(chat)[0] and box(chat)[2]<=box(send)[0]
+              tap(send)
+              find('发送给 1 台设备')
+              back()
+              find('传输中心')
+              tap(chat)
+              find('hi')
+              back()
+              find('传输中心')
+              print('PASS inline home actions, selected recipient and direct chat',flush=True)
+              tap(peer)
               find('设备详情')
               screen('device')
               tap(find('聊天与记录'))
@@ -511,6 +512,10 @@ jobs:
           assert not any('启动未完成' in n.get('text','') for n in tree())
           print('PASS font scale, display resize and listener ownership',flush=True)
           screen('compact')
+          pick=box(find('选择文件'))
+          receive=box(find('接收文件'))
+          assert pick[2]<=receive[0] or pick[3]<=receive[1],(pick,receive)
+          print('PASS enlarged transfer controls without overlap',flush=True)
           tap(find('更新中心'))
           find('更新设置')
           check_action()
