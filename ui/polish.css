@@ -1026,3 +1026,39 @@
 }
 @keyframes peer-check{to{transform:rotate(360deg)}}
 @keyframes paired-arrival{from{transform:scale(.84);opacity:.45}to{transform:none;opacity:1}}
+
+/* Transfer home: give the file picker priority and keep device actions close. */
+:root[data-platform="Windows"][data-page="transfer"] .topbar{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ height:auto;min-height:72px;padding-block:12px;gap:12px;
+}
+:root[data-platform="Windows"] .home-title{margin:0;font-size:calc(22px * var(--font-scale,1));line-height:1.35;font-weight:600;letter-spacing:0}
+:root[data-platform="Windows"][data-page="transfer"] .topbar-actions{gap:12px;flex-wrap:wrap}
+:root[data-platform="Windows"][data-page="transfer"] .content{padding-top:22px}
+:root[data-platform="Windows"] .content .intro-grid{gap:18px}
+:root[data-platform="Windows"] .content .intro-grid :is(.release-send-card,.nearby-card){min-height:0;padding:20px}
+:root[data-platform="Windows"] .intro-grid .release-send-card .drop-area{margin-block:14px 0;min-height:100px;gap:12px;padding:16px}
+:root[data-platform="Windows"] .intro-grid .release-send-card .drop-area b{font-weight:500;line-height:1.5;overflow-wrap:anywhere}
+:root[data-platform="Windows"] .intro-grid .release-send-card .drop-area small{color:var(--muted)}
+:root[data-platform="Windows"] .release-send-card .send-card-note{margin-top:9px;min-height:30px}
+:root[data-platform="Windows"] .intro-grid .nearby-empty{min-height:0;padding:16px 0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;text-align:left;gap:4px 12px}
+:root[data-platform="Windows"] .intro-grid .nearby-empty>span{grid-row:1/3;margin:0}
+:root[data-platform="Windows"] .intro-grid .nearby-empty p{grid-column:2;margin:0;max-width:none;line-height:1.55}
+:root[data-platform="Windows"] .intro-grid .nearby-footer{padding-top:6px;min-height:30px}
+:root[data-platform="Windows"] .content :is(.intro-grid,#home-devices) h2{margin:0;font-size:calc(18px * var(--font-scale,1));line-height:1.45;font-weight:600;letter-spacing:0}
+:root[data-platform="Windows"] #home-devices .home-counts{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px}
+:root[data-platform="Windows"] #home-devices .section-caption{margin:0;color:var(--muted);font-size:calc(14px * var(--font-scale,1))}
+:root[data-platform="Windows"] #home-devices .release-device-card h3{font-size:calc(17px * var(--font-scale,1));font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+:root[data-platform="Windows"] #home-devices .device-card-top .device-connection-state{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 0;min-height:0;background:transparent;
+ padding:0;color:var(--muted);font-size:calc(13px * var(--font-scale,1));line-height:1.5;
+}
+:root[data-platform="Windows"] #home-devices .device-card-actions{margin-top:14px}
+:root[data-platform="Windows"] #home-devices .device-test-action{padding-top:6px;margin-top:10px}
+:root[data-platform="Windows"] #home-devices .device-test-action .btn{background:transparent;border-color:transparent;min-height:36px;font-weight:500}
+:root[data-platform="Windows"] #home-devices .device-test-action .btn:hover:not(:disabled){background:var(--accent-soft)}
+:root[data-platform="Windows"][data-page="transfer"] .btn{font-weight:500}
+@media(max-width:860px){
+ :root[data-platform="Windows"][data-page="transfer"] .topbar{padding-inline:18px}
+ :root[data-platform="Windows"] .content .intro-grid :is(.release-send-card,.nearby-card){padding:16px}
+}

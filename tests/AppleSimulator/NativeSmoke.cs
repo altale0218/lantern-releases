@@ -148,7 +148,15 @@ internal sealed partial class LanternTabs
             State=JsonSerializer.SerializeToElement(devices);
             home.Render();
             await Capture("devices");
-            Require(home.TableView.VisibleCells.OfType<ActionBarCell>().Any(),"missing paired quick actions");
+            var tile=home.TableView.VisibleCells.OfType<SendCard>().Single();
+            var shortcuts=home.TableView.VisibleCells.Where(c=>c.AccessoryView is HomeActions).ToArray();
+            Require(shortcuts.Length==3&&shortcuts.All(c=>c.AccessoryView!.Bounds.Width>=88&&c.AccessoryView.Bounds.Height>=44),"paired quick actions");
+            Require(tile.Picker.Frame.Height>=44&&tile.Inbox.Frame.Height>=44&&!tile.Picker.Frame.IntersectsWith(tile.Inbox.Frame),"home file actions overlap");
+            devices["settings"]!["fontScale"]=150;
+            State=JsonSerializer.SerializeToElement(devices);
+            home.Render();
+            await Capture("largehome");
+            devices["settings"]!["fontScale"]=100;
             var filesForSend=JsonSerializer.SerializeToElement(new{selection=new[]{
                 new{name="行程安排.pdf",size=1270000},new{name="资料.zip",size=820000}}});
             var confirm=new SendConfirmation(this,filesForSend,"sample-desktop",null);

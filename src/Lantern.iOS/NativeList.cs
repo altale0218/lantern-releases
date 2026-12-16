@@ -9,7 +9,7 @@ namespace Lantern.iOS;
 internal sealed record Row(string Symbol,string Title,string Detail="",Action? Tap=null,
     bool Selected=false,bool Danger=false,bool Hero=false,string? Toggle=null,double? Progress=null,
     string? Thumbnail=null,string? ThumbnailTask=null,string? FileId=null,bool? Sent=null,UIColor? Color=null,ProgressSummary? Summary=null,ProgressItem? Transfer=null,
-    UpdateDisplay? Update=null,bool Direct=false,bool Highlighted=false,bool Failed=false);
+    UpdateDisplay? Update=null,bool Direct=false,bool Highlighted=false,bool Failed=false,string? HomePeer=null);
 internal sealed record Group(string Header,Row[] Rows,string Footer="");
 
 internal abstract class NativeList : UITableViewController

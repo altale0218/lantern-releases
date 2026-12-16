@@ -173,30 +173,30 @@ internal sealed partial class NativeShell
         lastPage=page;
     }
     private string lastPage="";
+    private bool CompactActions()
+    {
+        var config=owner.Resources!.Configuration!;
+        return config.ScreenWidthDp-2*Gutter()/density<Math.Max(300,276*font*config.FontScale);
+    }
     private View Hero()
     {
-        var card=Column();
-        var bg=new GradientDrawable(GradientDrawable.Orientation.TlBr,new[]{Mix(surface,accent,dark?.22f:.16f).ToArgb(),Mix(surface,accent,.045f).ToArgb()});
-        bg.SetCornerRadius(Dp(28));bg.SetStroke(1,Mix(surface,accent,.23f));card.Background=bg;
-        card.SetPadding(Gap(18),Gap(14),Gap(18),Gap(16));
-        var head=Line();var words=Column();
-        words.AddView(Text("发送文件",23,ink,true));
-        var desc=Text("同一网络，文件轻松互传",13,muted);
-        desc.SetPadding(0,Gap(5),0,0);words.AddView(desc);
-        head.AddView(words,new LP(0,-2,1));
-        if(font*ui<1.8f||owner.Resources!.Configuration!.ScreenWidthDp>420)
-            head.AddView(new FlightArt(owner,accent),new LP(Dp(owner.Resources!.Configuration!.ScreenWidthDp<355?72:96),Dp(76)));
-        card.AddView(head,new LP(-1,-2));
-        var button=Line();button.SetGravity(GravityFlags.Center);button.SetMinimumHeight(Gap(52));
-        button.Background=Shape(accent,18);button.AddView(new Glyph(owner,"plus",onAccent),new LP(Dp(22),Dp(22)));
-        button.AddView(Text("选择文件",17,onAccent,true),new LP(-2,-2){LeftMargin=Dp(7)});
-        Tappable(button,()=>_=Pick(),"选择文件");
-        card.AddView(button,new LP(-1,-2){TopMargin=Gap(13)});
-        var status=Line();status.SetGravity(GravityFlags.Center);
-        status.AddView(new Glyph(owner,"lock",muted),new LP(Dp(14),Dp(14)));
-        status.AddView(Text("加密直传  ·  支持多选",12,muted),new LP(-2,-2){LeftMargin=Dp(5)});
-        card.AddView(status,new LP(-1,-2){TopMargin=Gap(11)});
-        return card;
+        bool stack=CompactActions();
+        var group=stack?Column():Line();
+        void Add(string title,string symbol,bool primary,Action tap)
+        {
+            var tile=Line();tile.SetGravity(GravityFlags.Center);tile.SetMinimumHeight(Dp(stack?50:58));
+            tile.Background=Shape(primary?accent:soft,18);
+            var color=primary?onAccent:accent;
+            tile.AddView(new Glyph(owner,symbol,color),new LP(Dp(22),Dp(22)));
+            tile.AddView(Text(title,16,color,true),new LP(-2,-2){LeftMargin=Dp(8)});
+            Tappable(tile,tap,title);
+            if(!primary)tile.TooltipText=host.ReceiveLocation;
+            int space=primary?0:Dp(10);
+            group.AddView(tile,stack?new LP(-1,-2){TopMargin=space}:new LP(0,-2,1){LeftMargin=space});
+        }
+        Add("选择文件","plane",true,()=>_=Pick());
+        Add("接收文件","folder",false,ReceivedFiles);
+        return group;
     }
     private View Content(Row r,Holder holder)
     {
@@ -215,7 +215,7 @@ internal sealed partial class NativeShell
         {
             var band=Line();
             band.SetPadding(MenuPage?Dp(12):Dp(3),0,Dp(3),Gap(3));
-            band.AddView(Text(r.Title,17,ink,true),new LP(0,-2,1));
+            band.AddView(Text(r.Title,page=="transfer"?16:17,ink,true),new LP(0,-2,1));
             if(r.Detail!="")band.AddView(Text(r.Detail,13,muted));
             if(r.Tap!=null)band.AddView(Icon(r.Icon,"刷新设备",r.Tap,false,40));
             return band;
@@ -223,16 +223,16 @@ internal sealed partial class NativeShell
         if(r.Kind is "message" or "outgoing")return MessageBubble(r);
         bool primary=r.Kind=="primary",destructive=r.Kind=="danger";
         bool menu=MenuPage;
-        bool compact=menu||r.Kind=="compact";
+        bool compact=menu||r.Kind=="compact"||page=="transfer";
         Color tone=destructive?danger:r.Marked&&r.Toggle==null?accent:ink;
         var card=Line();
         card.Background=Shape(primary?accent:r.Marked?soft:surface,21,!primary);
         if(r.Nested)card.Background=TaskSurface(false,r.Last);
         if(r.JoinedAbove||r.JoinedBelow)card.Background=TaskSurface(!r.JoinedAbove,!r.JoinedBelow);
         int y=Gap(menu?10:compact?11:15);
-        int leading=menu?Dp(12):Gap(14),trailing=leading;
-        int side=menu?Dp(36):Gap(compact?34:41);
-        int spacing=menu?Dp(12):Gap(12);
+        int leading=menu||page=="transfer"?Dp(12):Gap(14),trailing=leading;
+        int side=menu||page=="transfer"?Dp(36):Gap(compact?34:41);
+        int spacing=menu||page=="transfer"?Dp(12):Gap(12);
         bool hasIcon=r.Icon!=""&&r.Kind!="choice";
         int textStart=leading+(hasIcon?side+spacing:0);
         card.SetPadding(leading,y,trailing,y);
@@ -245,7 +245,7 @@ internal sealed partial class NativeShell
             if(r.Preview!=""&&r.Preview!=null||r.File!=null)_=Thumbnail(holder,r,icon);
         }
         var copy=Column();
-        var heading=Text(r.Title,primary?17:15.5f,primary?onAccent:tone,true);
+        var heading=Text(r.Title,primary?17:15.5f,primary?onAccent:tone,page!="transfer"||r.Ratio!=null);
         if(r.Kind=="conversation"){heading.SetMaxLines(2);heading.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
         copy.AddView(heading,new LP(-1,-2));
         if(r.Detail!="")

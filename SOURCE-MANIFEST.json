@@ -1,6 +1,6 @@
 {
   "kind": "reviewed-source-snapshot",
-  "version": "0.7.46",
+  "version": "0.7.47",
   "license": "MIT (prepared for maintainer review)",
   "includesGitHistory": false,
   "includesRuntimeData": false,
@@ -33,8 +33,8 @@
     },
     {
       "path": ".github/workflows/apple-native.yml",
-      "bytes": 10382,
-      "sha256": "62833826c695535e59f69b59a10a0bb3be44388592144118923328bd7f701063"
+      "bytes": 10392,
+      "sha256": "f63ce96c65d474b51b8c0daf168115ee42225ded9ada5e3801a71789b3000e3a"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -48,8 +48,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 22019,
-      "sha256": "6ccb910c7cc73d90f07035d94bd7d7b817e753e2a06258814a5536b4c2306eaf"
+      "bytes": 22413,
+      "sha256": "954952798d9a020a7843258d9cabf2d941934814788a46b33f9c5d4e96dd135c"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -184,7 +184,7 @@
     {
       "path": "README.md",
       "bytes": 6349,
-      "sha256": "2f52c4de9f781b5bb2c7aff36f1776de1c87b6455984bea9cbc9aab17aa9dcb2"
+      "sha256": "289fd6617a476e778b09dc7907355c6cafc6eaea98a3a343af478427aa01a732"
     },
     {
       "path": "SECURITY.md",
@@ -223,18 +223,18 @@
     },
     {
       "path": "src/Lantern.Android/Glyph.cs",
-      "bytes": 6578,
-      "sha256": "92f502351b8a5b2c01d5b08105d7fdbd2435209632387e9cd8f51fa0dd357600"
+      "bytes": 5658,
+      "sha256": "1c1457f74378a79d57ee53af753b0292b460fcc0bcf53d0eea0c1714640e73da"
     },
     {
       "path": "src/Lantern.Android/Lantern.Android.csproj",
       "bytes": 1917,
-      "sha256": "4bbd04d70055e4e04be7251cf31328ee36c446e8bff430279056779bb36e5354"
+      "sha256": "3fe476bc70aea3f9077ea3df0c61ac0bd66d38ae96dc46351cce7dc39d28a68f"
     },
     {
       "path": "src/Lantern.Android/MainActivity.cs",
       "bytes": 16536,
-      "sha256": "89f0ea5a3b631bf4e3929dee150f30686e65a3f90ceedbe530ec76d5b7951c80"
+      "sha256": "ae90b0ffb6d6bceb641f734b87cb8524cf711a5af3e0101f4d16676241cf538e"
     },
     {
       "path": "src/Lantern.Android/Native/BrandSplashView.java",
@@ -244,7 +244,7 @@
     {
       "path": "src/Lantern.Android/Native/CrashCaptureApplication.java",
       "bytes": 2562,
-      "sha256": "1956bf758f76f01983102c314cceb95ce7f6e4da9ada2721477f5882736f7d20"
+      "sha256": "ed6cdfdc4f42d0634384a6673c825d419050fed8106185a04ad1a68c1b63033d"
     },
     {
       "path": "src/Lantern.Android/Native/CrashJournal.java",
@@ -254,7 +254,7 @@
     {
       "path": "src/Lantern.Android/Native/StartupActivity.java",
       "bytes": 9143,
-      "sha256": "d931556d6f0d3aa55b3bf6a508004be222f7ec2012de701fd26d6feec243090d"
+      "sha256": "776e6be914f5db9fd542647b3d997d5ed37c85da9728b6002d166de255944c2f"
     },
     {
       "path": "src/Lantern.Android/Native/StartupManifestOverlay.xml",
@@ -273,8 +273,8 @@
     },
     {
       "path": "src/Lantern.Android/NativeLayout.cs",
-      "bytes": 17324,
-      "sha256": "a9650a4afe0123bb7c79a101c1b32332276a0b38ad8e36331ae0d27096e8bf51"
+      "bytes": 16940,
+      "sha256": "e68be9ddbd768ff07db4d1088c369a3eb4c18f79ecb03a9e5b40f6f6ec2cc751"
     },
     {
       "path": "src/Lantern.Android/NativePanels.cs",
@@ -363,8 +363,8 @@
     },
     {
       "path": "src/Lantern.Android/TransferViews.cs",
-      "bytes": 16377,
-      "sha256": "7236c01aee989f20cbdce35505bf716d0894f170d41db61d01c2d7e7b154309b"
+      "bytes": 17035,
+      "sha256": "a65a78cc81aeb955f798a8a23cd3f86678b9aa57bce25834cc9f1b5a91871054"
     },
     {
       "path": "src/Lantern.Android/UpdateCenter.cs",
@@ -408,8 +408,8 @@
     },
     {
       "path": "src/Lantern.AppLogic/OtaUpdate.cs",
-      "bytes": 18030,
-      "sha256": "83865e015a64418b0904087241ecf9a72e4dd7b0ff63688419480b7217eee225"
+      "bytes": 18096,
+      "sha256": "9aab8b0db679b386d2c833f272dd65afeaad036096f9dc7516f04126c919ca10"
     },
     {
       "path": "src/Lantern.AppLogic/Pairing.cs",
@@ -564,7 +564,7 @@
     {
       "path": "src/Lantern.iOS/Lantern.iOS.csproj",
       "bytes": 971,
-      "sha256": "cdd62c9b0768293ea97dbe88c551b06d6ae735989de6eaecd4e3357e272f7419"
+      "sha256": "03c720e859aea8af24c5b5810298b5643f2e8f54f59acf46be46ddf3074d0ed3"
     },
     {
       "path": "src/Lantern.iOS/LanternTabs.cs",
@@ -573,8 +573,8 @@
     },
     {
       "path": "src/Lantern.iOS/NativeList.cs",
-      "bytes": 14090,
-      "sha256": "cf472794917b4fb2baf3ac384d83a3af9d76b87cd57f04ac7045433cfba0cd85"
+      "bytes": 14112,
+      "sha256": "2ed476873bc631cc687828eb459801418640157647fc4931f36b76ebfc9810a9"
     },
     {
       "path": "src/Lantern.iOS/PairCodeCell.cs",
@@ -623,8 +623,8 @@
     },
     {
       "path": "src/Lantern.iOS/SendCard.cs",
-      "bytes": 3217,
-      "sha256": "13ec061d8d668065957ad4d6f9ea04304c7032ffc703b8000f5bfb8af497a5e5"
+      "bytes": 4067,
+      "sha256": "be13adcd05b829c1009cdff63a562046dd635a08b6e40db643271bdbc0750343"
     },
     {
       "path": "src/Lantern.iOS/SettingsPage.cs",
@@ -633,8 +633,8 @@
     },
     {
       "path": "src/Lantern.iOS/TransferPages.cs",
-      "bytes": 21726,
-      "sha256": "ed6a0fe00a565db8a2a861e18a3ee545351b2952909c6c984e5884e1e661eb16"
+      "bytes": 22723,
+      "sha256": "8e488876bf25eee9e84183f5b2e16dd46784f919a7b981cea4a4229eccacbcad"
     },
     {
       "path": "src/Lantern.iOS/UpdatePage.cs",
@@ -649,7 +649,7 @@
     {
       "path": "src/Lantern.Windows/Lantern.Windows.csproj",
       "bytes": 1712,
-      "sha256": "7b7d973b31fceef155bdccf89a9cbde88ec7053c2f74c3f753289c9d1a1eec46"
+      "sha256": "74814e67176e84d7b65c6d4b372cff1bb2828fc5ad4ea8bfe64ca891fd49ed9b"
     },
     {
       "path": "src/Lantern.Windows/Program.cs",
@@ -693,8 +693,8 @@
     },
     {
       "path": "tests/AppleSimulator/NativeSmoke.cs",
-      "bytes": 31533,
-      "sha256": "f9c51df3c3847612c8621f0f86dd4fb8c873e6f80ecadccadf71f93c6ab91b42"
+      "bytes": 32151,
+      "sha256": "102abb1188c1c56e775ab397e564c7f667f013d5fb506ddeb2f4665750995c8f"
     },
     {
       "path": "tests/Lantern.BulkTests/Lantern.BulkTests.csproj",
@@ -963,8 +963,8 @@
     },
     {
       "path": "ui/app.js",
-      "bytes": 164544,
-      "sha256": "365b4edcdb63ccdc7e053e3ac90247adb9bec93f9502f1479ce0b8d13a5a6761"
+      "bytes": 164598,
+      "sha256": "ae83e63aca129f31bd711d45eac34974809779fc865b2e12b747745109e9c83d"
     },
     {
       "path": "ui/coast.svg",
@@ -1003,8 +1003,8 @@
     },
     {
       "path": "ui/polish.css",
-      "bytes": 80549,
-      "sha256": "6dc386ca03b7902ec9eb400160063a160d36a4310f7fed95a693df1867e903c3"
+      "bytes": 83902,
+      "sha256": "ae1709188e44194365e71c202e84e04cb36a8cf37406ede9434204d4f75d1c25"
     },
     {
       "path": "ui/style.css",

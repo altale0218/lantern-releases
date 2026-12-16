@@ -186,7 +186,8 @@ function renderFrame(){if(fileMenu&&state.self.platform!=='Windows')closeFileMen
  const peerAvatar=page==='chat'&&current?.device?'<span class="conversation-avatar '+(current.device.online?'is-online':'')+'" aria-hidden="true">'+icon(deviceIcon(current.device.platform))+'</span>':'';
  const secondaryActions=page==='chat'?'<div class="chat-header-actions"><button class="icon-btn" data-action="chat-search" aria-label="查找聊天记录" title="查找聊天记录"'+(current?.items.length?'':' disabled')+'>'+icon('search')+'</button>'+
   '<button class="icon-btn" data-action="chat-record-menu" aria-label="聊天记录管理" aria-pressed="'+recordMode+'" title="'+(recordMode?'退出记录多选':'管理聊天记录')+'">'+icon('log')+'</button>'+updateButton+'</div>':updateButton;
- const header=secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.46'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+((applePlatform(state.self.platform)||state.self.platform==='Android')&&page==='transfer'?'<button class="icon-btn info-entry" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
+ const homeHeader=state.self.platform==='Windows'&&page==='transfer';
+ const header=homeHeader?'<h1 class="home-title" tabindex="-1">传输中心</h1><div class="topbar-actions">'+networkBadge()+updateButton+pairButton()+'</div>':secondary?'<button class="icon-btn secondary-back" data-action="secondary-back" aria-label="返回">'+icon('arrow')+'</button>'+peerAvatar+'<div class="grow secondary-title"><h1 tabindex="-1">'+esc(title)+'</h1><small>'+esc(page==='chat'?(current?.device?.online?'在线 · 端到端加密':'设备离线 · 可以查看历史记录'):page==='speed-test'?'局域网 · 双向测速':'Lantern '+(state.version||'0.7.47'))+'</small></div>'+secondaryActions:'<h1 class="android-title" tabindex="-1">'+title+'</h1><div class="breadcrumb">闪传 Lantern <span>/ &nbsp; '+title+'</span></div><div class="topbar-actions">'+networkBadge()+(state.self.platform==='Android'&&page==='transfer'?'<button class="icon-btn pair-entry" data-action="pair" aria-label="配对新设备" title="配对新设备">'+icon('plus')+'</button>':'')+((applePlatform(state.self.platform)||state.self.platform==='Android')&&page==='transfer'?'<button class="icon-btn info-entry" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button>':'')+updateButton+'</div>';
  const activeTransfers=secondary?0:state.tasks.reduce((count,task)=>count+(isActiveFileTask(task)?1:0),0);
  const sidebar=secondary?'':'<aside class="sidebar"><div class="brand"><div class="brand-icon">'+icon('bolt')+'</div><span>闪传<small>LANTERN</small></span></div><div class="nav-label">设备与传输</div><nav aria-label="主导航">'+navigationButtons(activeTransfers,false)+'</nav><div class="sidebar-foot">'+(state.settings.showSidebarSecurityHint?'<div class="secure-note">'+icon('shield','shield')+'<h3>只在你的设备之间</h3><p>密码认证配对 · 端到端加密<br>无需服务器，文件留在局域网。</p><button class="link" data-page="settings">查看安全设置 '+icon('arrow')+'</button></div>':'')+'<div class="self-device"><div class="self-avatar">'+icon(deviceIcon(state.self.platform))+'</div><div class="grow"><b>'+esc(state.self.name)+'</b><small>本机 · '+esc(state.self.platform)+'</small></div><button class="icon-btn" data-action="self" aria-label="本机连接信息">'+icon('info')+'</button></div></div></aside>';
  const content=page==='transfer'?transferPage():page==='progress'?progressPage():page==='history'?historyPage():page==='chat'?chatPage(current):page==='updates'?updatesPage():page==='speed-test'?speedTestPage():settingsPage();
@@ -212,10 +213,10 @@ function pairButton(){return`<button class="btn secondary" data-action="pair">${
 function sendPanel(pairedCount){
  const canDrop=state.self.platform==='Windows'&&state.settings.allowFileDrop!==false;
  const picker='<button class="btn primary" data-action="pick">'+icon('plus')+'选择文件</button>';
- const dropCopy='<div class="grow"><b>拖入文件</b><small>支持拖到窗口任意位置，可一次发送多个文件。</small></div>';
+ const dropCopy='<div class="grow"><b>拖到窗口任意位置</b><small>支持多选文件和接收设备</small></div>';
  const details=canDrop?'<span class="drop-icon">'+icon('upload')+'</span>'+dropCopy+picker:
   picker+'<small class="picker-note">支持多选，下一步选择接收设备。</small>';
- const status=pairedCount?'已配对 '+pairedCount+' 台设备':'发送前请先配对设备';
+ const status=pairedCount?'':'请先配对接收设备';
  return '<section class="send-card release-send-card"><div class="send-card-heading"><span class="send-emblem">'+icon('transfer')+
   '</span><h2>发送文件</h2><span class="transfer-privacy">'+icon('lock')+'加密直传</span></div>'+
   '<div class="drop-area'+(canDrop?'':' picker-only')+'" id="drop-area">'+details+'</div><div class="send-card-note">'+
@@ -224,30 +225,30 @@ function sendPanel(pairedCount){
 function transferPage(){
  const discovered=state.devices.filter(device=>device.online&&!device.trusted);
  const paired=state.devices.filter(device=>device.trusted);
- return heading('传输中心','',pairButton())+connectionBanner()+
+ return (state.self.platform==='Windows'?'':heading('传输中心','',pairButton()))+connectionBanner()+
   '<div class="intro-grid">'+sendPanel(paired.length)+nearbyDevices(discovered)+'</div>'+
   (paired.length?devicesPage(paired):firstConnection())+footer();
 }
 function firstConnection(){
  return '<section id="home-devices" class="first-connection" aria-label="首次连接指南">'+
-  '<div><h2>连接第一台设备</h2><small>配对后，已认证的设备会显示在这里。</small></div>'+
+  '<div><h2>首次连接</h2></div>'+
   '<ol><li><span>'+icon('devices')+'</span>在两台设备上打开闪传</li>'+
   '<li><span>'+icon('wifi')+'</span>接入同一局域网</li>'+
-  '<li><span>'+icon('shield')+'</span>核对配对码并确认</li></ol>'+pairButton()+'</section>';
+  '<li><span>'+icon('shield')+'</span>核对配对码并确认</li></ol></section>';
 }
 function nearbyDevices(discovered){
  const related=discovered.slice(0,3),more=discovered.slice(3);
  const noNetwork=state.connection?.known&&!state.connection.lanAvailable;
- const emptyHeading=state.settings.discoverable===false?'设备发现已关闭':noNetwork?'等待连接局域网':'暂无待配对设备';
- const emptyDetails=state.settings.discoverable===false?'可以手动输入地址和匹配码。':'在另一台设备上打开闪传，连接同一个局域网。';
+ const emptyHeading=state.settings.discoverable===false?'设备发现已关闭':noNetwork?'等待连接局域网':'正在查找新设备';
+ const emptyDetails=state.settings.discoverable===false?'可以手动输入地址和配对码。':'请在同一网络的另一台设备上打开闪传。';
  const content=related.length?related.map(device=>deviceRow(device)).join(''):
   '<div class="nearby-empty"><span>'+icon('devices')+'</span><b>'+emptyHeading+'</b><p>'+emptyDetails+'</p></div>';
  const additional=more.length?'<details class="nearby-more" data-render-key="discovered-more" data-motion-disclosure><summary>更多待配对设备（'+more.length+'）</summary><div>'+
   more.map(device=>deviceRow(device)).join('')+'</div></details>':'';
  return '<section class="nearby-card"><div class="section-label"><div class="flex"><i class="live-radar"></i><h2>附近待配对</h2></div>'+
-  '<div class="nearby-heading-actions"><span class="muted">'+discovered.length+' 台</span>'+refreshButton(true)+'</div></div>'+
+  '<div class="nearby-heading-actions">'+(discovered.length?'<span class="muted">'+discovered.length+' 台</span>':'')+refreshButton(true)+'</div></div>'+
   '<div class="nearby-list" role="group" aria-label="待配对设备列表"'+(more.length?' tabindex="0"':'')+'>'+content+additional+'</div>'+
-  '<div class="nearby-footer"><button class="link" data-action="manual-address">手动输入连接地址 '+icon('arrow')+'</button></div></section>';
+  '<div class="nearby-footer"><button class="link" data-action="manual-address">手动连接 '+icon('arrow')+'</button></div></section>';
 }
 const progressTasks=()=>state.tasks.filter(t=>t.kind!=='text'&&(filter==='all'||t.direction===filter));
 function orderedProgressTasks(tasks){
@@ -349,22 +350,22 @@ function footer(){return '<footer class="footer-status"><span class="footer-secu
 function devicesPage(paired){
  const online=paired.filter(device=>device.online).length;
  const checking=paired.filter(device=>!device.online&&device.status==='checking').length;
- const counts=[online+' 台在线',checking?checking+' 台验证中':'',(paired.length-online-checking)+' 台离线'].filter(Boolean).join(' · ');
+ const counts=[online+' 台在线',checking?checking+' 台验证中':'',paired.length>online+checking?(paired.length-online-checking)+' 台离线':''].filter(Boolean).join(' · ');
  const deviceCards=paired.map(pairedDeviceCard).join('');
- return '<section id="home-devices"><div class="tasks-heading"><div><h2>我的设备 <span>'+paired.length+'</span></h2>'+
+ return '<section id="home-devices"><div class="tasks-heading"><div class="home-counts"><h2>我的设备</h2>'+
   '<p class="section-caption">'+(paired.length?counts:'已配对的设备会显示在这里')+
   '</p></div><div class="flex gap">'+refreshButton()+'</div></div><div class="device-list">'+deviceCards+'</div></section>';
 }
 function pairedDeviceCard(device){
  const id=esc(device.id),name=esc(device.name),online=device.online;
  const status=device.status==='transferring'?'正在传输':device.status==='online'?'在线 · 已验证':
-  device.status==='checking'?'正在验证身份':online?'已发现 · 连接时验证':'离线 · 保留配对与聊天记录';
+  device.status==='checking'?'正在验证身份':online?'已发现 · 连接时验证':'离线';
  const primary=online?'data-target-pick':'data-reconnect-peer';
  return '<article class="device-card release-device-card" data-presence="'+(online?'ready':device.status==='checking'?'checking':'offline')+'" data-render-key="device-'+id+'"><div class="device-card-top">'+
   '<span class="device-avatar '+(device.platform==='Android'?'android':'')+'">'+icon(deviceIcon(device.platform))+'</span>'+
-  '<div class="grow"><h3>'+name+'</h3><p>'+esc(device.platform)+' · 已配对</p></div>'+
+  '<div class="grow"><h3>'+name+'</h3><div class="device-connection-state" role="status"><span>'+esc(device.platform)+'</span><i class="presence-dot '+(online?'online':'')+'"></i><span>'+status+'</span></div></div>'+
   '<button class="icon-btn" data-device-info="'+id+'" aria-label="查看 '+name+' 的设备信息" title="设备信息">'+icon('info')+'</button></div>'+
-  '<div class="device-connection-state" role="status"><i class="presence-dot '+(online?'online':'')+'"></i><span>'+status+'</span></div>'+
+
   '<div class="device-card-actions"><button class="btn primary" '+primary+'="'+id+'">'+icon(online?'upload':'refresh')+(online?'发送文件':'连接设备')+'</button>'+
   '<button class="btn secondary" data-chat-start="'+id+'">'+icon('history')+'聊天</button>'+
   '<button class="icon-btn device-remove" data-forget="'+id+'" aria-label="移除 '+name+' 的信任" title="移除配对">'+icon('trash')+'</button></div>'+
@@ -654,7 +655,7 @@ function sizingSettings(){return [['uiScale','界面缩放','调整整体控件�
 function updatesPage(){
  return '<div class="update-layout">'+updateSettings()+
   '<section class="settings-group current-release"><h2>'+icon('log')+'当前版本更新日志</h2><b class="update-version">Lantern '+
-  esc(state.version||'0.7.46')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
+  esc(state.version||'0.7.47')+'</b><pre class="release-notes">'+esc(state.releaseNotes?.notes||'')+'</pre></section></div>';
 }
 const updateServers={auto:'自动选择',github:'GitHub',gitee:'Gitee'};
 const updateChannels={stable:'稳定版',beta:'测试版'};
@@ -781,8 +782,8 @@ function settingsPage(){const windows=state.self.platform==='Windows',apple=appl
 <section class="settings-group" data-render-key="settings-appearance"><h2>${icon('eye')} 外观</h2><div class="setting"><div class="grow"><b>颜色主题</b><small>同步应用与系统栏配色。</small></div><select data-setting="theme" aria-label="颜色主题">${[['system','跟随系统'],['dark','深色模式'],['light','浅色模式']].map(([v,l])=>'<option value="'+v+'" '+((state.settings.theme||'system')===v?'selected':'')+'>'+l+'</option>').join('')}</select></div>${accentChooser()}${sizingSettings()}</section>
 <section class="settings-group" data-render-key="settings-files"><h2>${icon('log')} 文件与记录</h2>${settingToggle('thumbnails','图片和视频缩略图','在本机生成预览；接收文件完成校验后才生成。')}${settingToggle('history','保存聊天与传输记录','文字、记录与缩略图加密保存在本机；关闭后仅保留当前会话。')}${windows?settingToggle('allowFileDrop','拖拽文件发送','拖入窗口任意位置，再选择一个或多个发送对象。'):''}<details class="advanced-settings" data-motion-disclosure><summary>高级传输选项</summary><div class="setting"><div class="grow"><b>发送速度上限</b><small>为其他应用预留带宽。</small></div><select data-setting="limitMiB" aria-label="发送速度上限">${[[0,'不限速'],[10,'10 MB/s'],[30,'30 MB/s'],[60,'60 MB/s']].map(([v,l])=>'<option value="'+v+'" '+(Number(state.settings.limitMiB)===v?'selected':'')+'>'+l+'</option>').join('')}</select></div></details></section>
 ${apple?'':`<section class="settings-group" data-render-key="settings-notifications"><h2>${icon('bell')} 通知</h2>${windows?settingToggle('windowsNotifications','系统传输通知','显示传输开始、完成与失败；点击通知返回应用。')+settingToggle('windowsTaskbarProgress','任务栏传输进度','在任务栏图标显示任务合并进度。'):settingToggle('transferNotifications','通知栏传输状态','合并显示进度、速度与结果；传输期间请保持应用运行。')}${settingToggle('notificationDetails','在通知中显示文件名','默认关闭，保护通知区域的内容隐私。')}${windows?'':'<div class="setting"><div class="grow"><b>系统通知权限</b><small>'+(status.enabled?'已允许系统通知，可在系统设置管理。':'需要系统授权才能显示通知栏传输状态。')+'</small></div><button class="btn secondary" data-action="'+(status.enabled?'notification-settings':'notification-permission')+'">'+(status.enabled?'系统设置':'允许通知')+'</button></div>'}</section>`}
-<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.46'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
-<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.46')}</span></h2></div><div class="about-actions">${!windows?'<button class="btn ghost" data-action="self">本机信息</button>':''}<button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
+<section class="settings-group" data-render-key="settings-updates"><h2>${icon('download')} 软件更新</h2><div class="setting"><div class="grow"><b>更新中心</b><small>${state.ota?.phase==='ready'?'安装包已就绪':state.ota?.phase==='available'?'发现可用更新':['downloading','verifying'].includes(state.ota?.phase)?'正在下载和校验更新':('当前版本 '+esc(state.version||'0.7.47'))}</small></div><button class="btn secondary" data-action="open-updates">打开更新中心</button></div></section>
+<section class="settings-group brand-about" data-render-key="settings-about"><div class="about-brand">${icon('bolt')}<div class="grow"><h2>闪传 Lantern <span class="version-pill">${esc(state.version||'0.7.47')}</span></h2></div><div class="about-actions">${!windows?'<button class="btn ghost" data-action="self">本机信息</button>':''}<button class="btn ghost" data-action="open-guide">使用引导</button><button class="btn ghost" data-action="privacy-info">隐私说明</button><button class="btn ghost" data-action="open-diagnostics">传输诊断</button></div></div><div class="about-security"><p><b>设备之间直接分享</b><br>文字与文件在局域网内加密传输，无云端中转。设备昵称与发现广播不是身份凭证。</p><p><b>每次连接都验证身份</b><br>记住设备密钥；连接通过认证后才能接收。传输加密并校验完整性，移除信任后需重新配对。</p></div></section></div>${footer()}`}
 let modalOrigin=null,modalRevision=0;
 function patchModalContent(html,type){
  const titlePattern=/<h2(?=\s|>)(?![^>]*\bid=)/i;

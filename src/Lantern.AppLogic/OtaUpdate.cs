@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.46";
-    public const int AndroidCode=79;
+    public const string Version="0.7.47";
+    public const int AndroidCode=80;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.46\n• Android 更新中心的主要操作移至底部，随手势导航、三键导航和键盘调整位置。设置页统一了图标、文字和分隔线的起点。\n• Android 和 Apple 客户端切换深浅外观时加入短暂过渡，跟随系统时同步调整主题色，并尊重系统的减弱动效设置。";
+    public const string Notes="0.7.47\n• 传输中心把选择文件和接收文件并排放置，字体较大或窗口较窄时自动换行。\n• 已配对的设备集中显示，点名称查看详情，右侧可直接聊天、发送或重新连接。附近出现新设备时会自动列出。\n• Windows 简化了传输中心的标题、拖放提示和设备状态，保留配对、多设备发送与连接测速。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

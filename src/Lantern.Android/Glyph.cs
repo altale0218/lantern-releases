@@ -85,25 +85,3 @@ internal sealed class Glyph(Context context,string shape,Color color):View(conte
     }
     protected override void Dispose(bool disposing){if(disposing)pen.Dispose();base.Dispose(disposing);}
 }
-
-internal sealed class FlightArt(Context context,Color ink):View(context)
-{
-    protected override void OnDraw(Canvas c)
-    {
-        base.OnDraw(c);
-        float d=Math.Min(Width/108f,Height/86f);
-        c.Save();c.Scale(d,d);
-        using var brush=new Paint(PaintFlags.AntiAlias){StrokeWidth=1.25f,StrokeCap=Paint.Cap.Round};
-        brush.SetStyle(Paint.Style.Stroke!);
-        for(int i=0;i<3;i++)
-        {
-            brush.Color=Color.Argb(48-i*10,ink.R,ink.G,ink.B);
-            c.DrawCircle(59,43,24+i*13,brush);
-        }
-        brush.SetStyle(Paint.Style.Fill!);brush.Color=ink;
-        using var p=new Path();
-        p.MoveTo(32,39);p.LineTo(83,17);p.LineTo(66,67);p.LineTo(55,49);p.LineTo(74,26);p.LineTo(50,44);p.Close();c.DrawPath(p,brush);
-        for(int i=0;i<3;i++)c.DrawCircle(41-i*7,53+i*5,2-i*.35f,brush);
-        c.DrawCircle(93,58,3,brush);c.DrawCircle(24,29,2,brush);c.Restore();
-    }
-}
