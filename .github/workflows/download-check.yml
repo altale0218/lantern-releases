@@ -14,13 +14,13 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           cat > expected.txt <<'DIGEST'
-          b17f41845f035be60e1051494f9e4383d9411b409cc3c8afd1a069fe878b1f54  Lantern-Android.apk
-          c00e4383af8b063640828411de6477598bcfd0f2bf779e23bb770a35e2bdf311  Lantern-Windows.zip
-          77594516b0fa8df034694434961496cea1b0ce234fc59861411f881a27dea75c  Lantern-iOS.ipa
-          4388f5ff6a638ecfd25133c0d55ba2e20658d0d6d50f86bc338cd765b7d7b17d  SHA256SUMS.txt
+          af405686184cea422516a56730ecdaf1db664b0d505e652df25229d27314d6cd  Lantern-Android.apk
+          6bc5f8cbb1e28d91b30d082ff208d40aa3e0b4437b4a8e9bb823b7c1eb9e0f67  Lantern-Windows.zip
+          569caaaa6aa48909994ec274d2b7a98eb76ce1d135b4ac2c103767094bdab55a  Lantern-iOS.ipa
+          825e9c22662508011042664da96444830be0dbf241afe26ef34608e1b7247287  SHA256SUMS.txt
           DIGEST
           while read -r digest file; do
-            url="https://github.com/$GITHUB_REPOSITORY/releases/download/v0.7.44/$file"
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/v0.7.48/$file"
             status="$(curl -q --proto '=https' -fsSL --retry 3 --max-time 100 -w '%{http_code}' "$url" -o "$file")"
             test "$status" = 200
             echo "$digest  $file" | sha256sum --check
