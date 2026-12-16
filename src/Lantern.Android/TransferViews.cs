@@ -247,7 +247,7 @@ internal sealed partial class NativeShell
                 yield return new("update","导出到手机公共目录","",()=>_=Call(new{type="export-received",id}));
             yield return new("trash","删除接收文件","保留传输记录",()=>Confirm("删除此任务全部接收文件？","此操作无法撤销。","删除文件",()=>_=Call(new{type="delete-received",id,confirmed=true})),"danger");
         }
-        yield return new("trash","删除记录","保留文件",()=>Delete([id]),"danger");
+        yield return new("trash","删除记录",t.S("kind")=="text"?"仅从本机移除":t.S("direction")=="send"?"保留原文件":"保留接收文件",()=>Delete([id]),"danger");
     }
     private Row FileRow(JsonElement f,JsonElement t,bool picked)
     {

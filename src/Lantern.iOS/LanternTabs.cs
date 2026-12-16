@@ -72,7 +72,8 @@ internal sealed partial class LanternTabs : UITabBarController
         Host = new AppleHost(Presenter);
         controller = new AppController(Host);
         discovery = new BonjourDiscovery(controller);
-        var roots = new UIViewController[] { new HomePage(this),new ProgressPage(this),new Conversations(this),new SettingsPage(this) };
+        UIViewController chat=Host.Platform=="iPadOS"?new ChatView(this,""):new Conversations(this);
+        var roots = new UIViewController[] { new HomePage(this),new ProgressPage(this),chat,new SettingsPage(this) };
         string[] labels = ["传输","进度","聊天","设置"];
         string[] symbols = ["arrow.left.arrow.right","chart.bar","bubble.left.and.bubble.right","gearshape"];
         using var config = UIImageSymbolConfiguration.Create(19, UIImageSymbolWeight.Medium, UIImageSymbolScale.Small);
@@ -105,7 +106,9 @@ internal sealed partial class LanternTabs : UITabBarController
     internal void Conversation(string key)
     {
         Select(2);
-        ((Conversations)stacks[2].ViewControllers![0]).Open(key);
+        var root=stacks[2].ViewControllers![0];
+        if(root is ChatView workspace){workspace.LoadViewIfNeeded();workspace.Open(key);}
+        else ((Conversations)root).Open(key);
     }
     public override void ViewDidAppear(bool animated)
     {
@@ -131,8 +134,10 @@ internal sealed partial class LanternTabs : UITabBarController
     public void Resume()
     {
         OnResume();
+        bool returning=suspended;
         suspended=false;
         if(!ready||closing)return;
+        if(returning)controller.ResumeListening();
         discovery.Refresh(restart:true);
         timer??=NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromMilliseconds(600),timer=>{ _ = RefreshAsync(); });
         _ = RefreshAsync(true);

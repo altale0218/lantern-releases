@@ -40,7 +40,8 @@ internal sealed partial class NativeShell:IDisposable
     private readonly LinearLayout header,footer,dock;
     private readonly ListView list;
     private readonly Feed adapter;
-    internal LinearLayout Root {get;}
+    private readonly FrostedEdge upper,lower;
+    internal EdgeLayout Root {get;}
     private readonly Stack<(string Page,string Key,int Top,int Offset,string Search)> history=new();
     private readonly Dictionary<string,string> drafts=new();
     private readonly HashSet<string> expanded=[],chosen=[],targets=[];
@@ -78,20 +79,55 @@ internal sealed partial class NativeShell:IDisposable
         owner=activity;this.controller=controller;this.host=host;this.notifications=notifications;
         panels=new(owner,controller,()=>{if(page=="pair")Back();});
         density=owner.Resources!.DisplayMetrics!.Density;
-        Root=Column();header=Line();footer=Line();dock=Line();
+        Root=new(owner);header=Line();footer=Line();dock=Line();
+        upper=new(owner,true);lower=new(owner,false);
         adapter=new Feed(this);
         list=new ListView(owner)
         {
             Divider=null,DividerHeight=0,VerticalScrollBarEnabled=false,Adapter=adapter,
             CacheColorHint=Color.Transparent,ChoiceMode=ChoiceMode.None,Selector=new ColorDrawable(Color.Transparent)
         };
-        list.SetClipToPadding(true);
+        list.SetClipToPadding(false);
+        list.Scroll+=(_,_)=>RefreshEdges();
+        panels.Surface.ScrollChange+=(_,_)=>{upper.Invalidate();lower.Invalidate();};
         list.ItemClick+=(_,e)=>{if(e.Position>=0&&e.Position<adapter.Count)Act(adapter[e.Position].Tap);};
-        Root.AddView(header,new LP(-1,-2));
-        Root.AddView(list,new LP(-1,0,1));
-        Root.AddView(panels.Surface,new LP(-1,0,1));
-        Root.AddView(dock,new LP(-1,-2));
-        Root.AddView(footer,new LP(-1,-2));
+        header.Clickable=footer.Clickable=dock.Clickable=true;
+        Root.AddView(list,new FrameLayout.LayoutParams(-1,-1));
+        Root.AddView(panels.Surface,new FrameLayout.LayoutParams(-1,-1));
+        Root.AddView(upper,new FrameLayout.LayoutParams(-1,0,GravityFlags.Top));
+        Root.AddView(lower,new FrameLayout.LayoutParams(-1,0,GravityFlags.Bottom));
+        Root.AddView(header,new FrameLayout.LayoutParams(-1,-2,GravityFlags.Top));
+        Root.AddView(dock,new FrameLayout.LayoutParams(-1,-2,GravityFlags.Bottom));
+        Root.AddView(footer,new FrameLayout.LayoutParams(-1,-2,GravityFlags.Bottom));
+        Root.FitContent=FitContent;
+    }
+    private void RefreshEdges(){upper.Invalidate();lower.Invalidate();}
+    private bool FitContent()
+    {
+        int above=header.MeasuredHeight;
+        int inset=keyboard?0:Math.Max(bottom,Dp(12));
+        int below=footer.Visibility==ViewStates.Visible?footer.MeasuredHeight:
+            inset+(dock.Visibility==ViewStates.Visible?dock.MeasuredHeight:0);
+        bool changed=false;
+        if(dock.LayoutParameters is FrameLayout.LayoutParams dockLayout&&dockLayout.BottomMargin!=inset)
+        {
+            dockLayout.BottomMargin=inset;changed=true;
+        }
+        void Size(FrostedEdge edge,int height)
+        {
+            var lp=edge.LayoutParameters!;
+            int target=height>0?height+edge.Feather:0;
+            if(lp.Height!=target){lp.Height=target;changed=true;}
+        }
+        Size(upper,above);Size(lower,below);
+        int padTop=above+Gap(7),padBottom=below+Gap(14);
+        if(list.PaddingTop!=padTop||list.PaddingBottom!=padBottom)
+        {
+            list.SetPadding(0,padTop,0,padBottom);
+            changed=true;
+        }
+        if(panels.Open)changed|=panels.Resize(above,below);
+        return changed;
     }
     internal void Insets(int l,int t,int r,int b,bool ime)
     {
@@ -106,8 +142,12 @@ internal sealed partial class NativeShell:IDisposable
         int safe=keyboard?bottom:Math.Max(bottom,Dp(12));
         // The navigation surface continues behind the home indicator. Only its
         // interactive contents move, so neither the bar nor the IME is counted twice.
-        Root.SetPadding(left,top,right,visible?0:safe);
+        Root.SetPadding(left,0,right,keyboard?bottom:0);
+        header.SetPadding(header.PaddingLeft,top+Dp(5),header.PaddingRight,Dp(5));
+        upper.Source=page=="pair"?panels.Surface:list;
+        lower.Source=upper.Source;
         footer.SetPadding(Dp(6),Dp(7),Dp(6),safe+Dp(9));
+        RefreshEdges();
     }
     internal void Resize()
     {
@@ -156,7 +196,7 @@ internal sealed partial class NativeShell:IDisposable
             stroke=Hex(dark?0x303946:0xe3e9ef);danger=Hex(dark?0xff9a92:0xb42f36);
             onAccent=dark?Hex(0x101820):Color.White;soft=Mix(surface,accent,dark?.17f:.105f);
             Root.SetBackgroundColor(background);
-            list.SetPadding(0,Gap(4),0,Gap(16));
+            upper.Style(background,dark);lower.Style(background,dark);
             canAnimate=Android.Animation.ValueAnimator.AreAnimatorsEnabled();
         }
         bool stick=page=="chat"&&list.LastVisiblePosition>=adapter.Count-2;
@@ -262,6 +302,7 @@ internal sealed partial class NativeShell:IDisposable
                 if(Join(i))items[i]=items[i] with{JoinedAbove=Join(i-1),JoinedBelow=Join(i+1)};
         }
         adapter.Submit(items,themeRevision);
+        RefreshEdges();
         UpdateDock();
     }
     private void Edit(){editing=!editing;chosen.Clear();Render();}
@@ -286,6 +327,7 @@ internal sealed partial class NativeShell:IDisposable
     public void Dispose()
     {
         disposed=true;refreshId++;
+        Root.FitContent=null;upper.Release();lower.Release();
         prompt?.Dismiss();panels.Dispose();
         list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;
     }

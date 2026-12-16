@@ -9,7 +9,7 @@ namespace Lantern.iOS;
 internal sealed record Row(string Symbol,string Title,string Detail="",Action? Tap=null,
     bool Selected=false,bool Danger=false,bool Hero=false,string? Toggle=null,double? Progress=null,
     string? Thumbnail=null,string? ThumbnailTask=null,string? FileId=null,bool? Sent=null,UIColor? Color=null,ProgressSummary? Summary=null,ProgressItem? Transfer=null,
-    UpdateDisplay? Update=null,bool Direct=false);
+    UpdateDisplay? Update=null,bool Direct=false,bool Highlighted=false,bool Failed=false);
 internal sealed record Group(string Header,Row[] Rows,string Footer="");
 
 internal abstract class NativeList : UITableViewController
@@ -27,11 +27,13 @@ internal abstract class NativeList : UITableViewController
     protected virtual bool Refreshable=>false;
     protected virtual bool ShowClose=>false;
     protected virtual bool ShowDisclosure=>true;
-    internal NativeList(LanternTabs app,string title):base(UITableViewStyle.InsetGrouped)
+    internal NativeList(LanternTabs app,string title,UITableViewStyle style=UITableViewStyle.InsetGrouped):base(style)
     {
         App=app;Title=title;App.Track(this);
     }
     protected abstract IEnumerable<Group> Build();
+    protected virtual void ConfigureRow(Row row,UIListContentConfiguration content,UIBackgroundConfiguration background){}
+    protected virtual bool UpdateVisible(UITableViewCell? cell,Row previous,Row current)=>false;
     protected static UIBarButtonItem Button(string symbol,string label,Action action) =>
         new(UIImage.GetSystemImage(symbol)!,UIBarButtonItemStyle.Plain,(_,_)=>action()){AccessibilityLabel=label};
     protected virtual void Buttons()
@@ -112,6 +114,7 @@ internal abstract class NativeList : UITableViewController
         {
             int i=index.Section,j=index.Row;
             var a=old[i].Rows[j];var b=next[i].Rows[j];
+            if(b.Sent!=null&&UpdateVisible(TableView.CellAt(index),a,b))continue;
             if(a.Transfer is {} current&&b.Transfer is {State:"transferring"} tick&&
                 current with{Amount=tick.Amount,Ratio=tick.Ratio,Note=tick.Note}==tick&&
                 (a with{Tap=null,Transfer=tick})==(b with{Tap=null})&&TableView.CellAt(index) is TransferCell cell)
@@ -163,13 +166,14 @@ internal abstract class NativeList : UITableViewController
             config.ImageProperties.ReservedLayoutSize=new CGSize((row.Hero?44:28)*App.Scale,0);
         }
         var background=UIBackgroundConfiguration.ListGroupedCellConfiguration;
-        background.BackgroundColor=row.Hero||outgoing?App.Accent.ColorWithAlpha(row.Hero?.14f:.1f):UIColor.SecondarySystemGroupedBackground;
+        background.BackgroundColor=row.Hero||outgoing||row.Highlighted?App.Accent.ColorWithAlpha(row.Hero?.14f:.12f):UIColor.SecondarySystemGroupedBackground;
         if(row.Sent!=null)
         {
             background.CornerRadius=16;
             background.BackgroundInsets=new NSDirectionalEdgeInsets(3,outgoing?36:0,3,outgoing?0:36);
             config.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(14,outgoing?50:14,14,outgoing?14:50);
         }
+        ConfigureRow(row,config,background);
         cell.BackgroundConfiguration=background;
         cell.ContentConfiguration=config;
         cell.AccessibilityIdentifier=row.Toggle??row.Symbol;
@@ -197,7 +201,7 @@ internal abstract class NativeList : UITableViewController
         if(row.Thumbnail is {Length:>0}||row.FileId!=null)_=Thumbnail(cell,row,indexPath);
         return cell;
     }
-    private async Task Thumbnail(UITableViewCell cell,Row row,NSIndexPath path)
+    protected async Task Thumbnail(UITableViewCell cell,Row row,NSIndexPath path)
     {
         string? data=row.Thumbnail;
         if(data==null)
@@ -211,7 +215,9 @@ internal abstract class NativeList : UITableViewController
             using var encoded=NSData.FromArray(Convert.FromBase64String(data[(data.IndexOf(',')+1)..]));
             using var image=UIImage.LoadFromData(encoded);
             if(image==null||!IsViewLoaded||path.Section>=groups.Length||path.Row>=groups[path.Section].Rows.Length||
-               groups[path.Section].Rows[path.Row]!=row||cell.ContentConfiguration is not UIListContentConfiguration config)return;
+               groups[path.Section].Rows[path.Row].ThumbnailTask!=row.ThumbnailTask||groups[path.Section].Rows[path.Row].FileId!=row.FileId)return;
+            if(cell is ChatBubbleCell bubble){bubble.Preview(row,image);return;}
+            if(cell.ContentConfiguration is not UIListContentConfiguration config||groups[path.Section].Rows[path.Row]!=row)return;
             config.Image=image;
             config.ImageProperties.MaximumSize=new CGSize(52,52);
             config.ImageProperties.CornerRadius=9;

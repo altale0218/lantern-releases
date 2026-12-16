@@ -199,6 +199,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     public DeviceIdentity LocalIdentity => me;
     public string? DiscoveryModel { get; private set; }
     public int ListeningPort => service.Port;
+    public void ResumeListening()=>service.ResumeListening();
     public string LocalAddress => Addresses();
     public bool IsDiscoverable => settings.Discoverable;
     private int discoveryRefresh;
@@ -665,10 +666,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         {
             await sendSlots.WaitAsync(cancel.Token); entered = true;
             lock (taskGate) item.State = "connecting";
-            if(await trust.FindAsync(item.PeerId) is not {} current||ConversationKey(current)!=item.ConversationKey)
-                throw new UnauthorizedAccessException("配对已更改，请重新选择接收设备");
-            if(service.Nearby.TryGetValue(item.PeerId,out var fresh)&&service.Presence(item.PeerId)=="online")target=fresh;
-            var connected = await service.ConnectAsync(target.Address, target.Port, null, item.PeerId, cancel.Token);
+            var connected=await ConnectForDeliveryAsync(item,target,cancel.Token);
             await using (connected.Channel)
             {
                 lock (taskGate) item.State = "waiting";
@@ -758,7 +756,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         {
             bool offline = task.Message == OfflineReason;
             task.State = cancelled && !offline ? "cancelled" : "failed";
-            if (!offline) task.Message = error is EndOfStreamException
+            if (!offline) task.Message = ConnectionRefused(error)?RefusedMessage:error is EndOfStreamException
                 ? "连接在传输完成前关闭，请查看接收端的失败详情或上传两端诊断日志"
                 : error.Message;
             task.Speed = 0;

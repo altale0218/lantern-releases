@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.43";
-    public const int AndroidCode=76;
+    public const string Version="0.7.44";
+    public const int AndroidCode=77;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.43\n• Android 和 iOS 更新中心改为独立页面，先显示更新状态和下一步操作，完整更新日志单独查看。\n• Android 的配对、本机信息、隐私与外观选项使用页面导航，返回时保留列表位置和搜索内容。\n• iPhone 和 iPad 将 AltStore 订阅与备用安装分开，手动选择下载后才会保存 IPA。\n• 发送前提示不可用的已选设备，聊天区分验证中与离线。诊断页面根据配置和错误记录显示可用操作。";
+    public const string Notes="0.7.44\n• iPad 聊天采用单一设备列表和右侧会话，窄窗口自动切换单栏。iPhone 调整搜索栏边界和聊天标题空间。\n• 新消息使用原生发送动效，时间和送达状态移至气泡外，支持减弱动态效果。\n• 精简 Apple 更新中心，分开本版更新日志、AltStore 订阅与备用下载。\n• Android 列表可滚入上下导航栏下方，加入局部模糊过渡并为末项和系统手势留出空间。\n• 恢复前台时检查接收监听。连接被拒绝时刷新设备地址并在发送内容之前尝试一次重连，保留身份与回执校验。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

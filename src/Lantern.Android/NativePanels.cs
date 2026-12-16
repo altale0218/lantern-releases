@@ -107,10 +107,13 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             _=Execute(new{type="invite-pairing",id=peerId});
         await Refresh();
     }
-    internal void Resize()
+    internal bool Resize(int top=0,int bottom=0)
     {
         int side=Dp(Math.Max(16,(owner.Resources!.Configuration!.ScreenWidthDp-530)/2));
-        Surface.SetPadding(side,Dp(10),side,Dp(14));
+        if(Surface.PaddingLeft==side&&Surface.PaddingTop==top+Dp(10)&&Surface.PaddingBottom==bottom+Dp(14))return false;
+        Surface.SetClipToPadding(false);
+        Surface.SetPadding(side,top+Dp(10),side,bottom+Dp(14));
+        return true;
     }
     internal void Close()
     {

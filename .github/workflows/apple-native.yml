@@ -82,7 +82,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" "$app"
-          if ! xcrun simctl launch --terminate-running-process "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-launch.txt"; then
+          if ! xcrun simctl launch --terminate-running-process --stderr="$RUNNER_TEMP/lantern-stderr.log" "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-launch.txt"; then
             xcrun simctl spawn "$device" log show --last 45s --predicate 'eventMessage CONTAINS[c] "com.lantern.transfer"' | tail -n 38
             exit 1
           fi
@@ -99,14 +99,25 @@ jobs:
               sleep 2
             done
             if [[ -f "$phase" ]]; then cat "$phase"; fi
+            grep -Eo '([[:alnum:]_.]+Exception|Lantern\.iOS\.[[:alnum:]_.]+)' "$RUNNER_TEMP/lantern-stderr.log" | head -n 16 || true
             return 1
           }
-          for scene in guide home devices pull info progress expanded chats thread settings updates notes available backup routes options dark success inbox; do
+          for scene in guide home devices pull info progress expanded chats thread settings updates subscription notes available backup routes options dark success inbox; do
             wait_for_phase "$scene"
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
             touch "$data/tmp/native-captured-$scene"
           done
           wait_for_phase passed
+          if [[ "$DEVICE_FAMILY" == iPad ]]; then
+            for width in 1366 720 719 390 320 1024; do grep -Fxq "window-$width" "$phase"; done
+            for name in widechat narrowchat; do
+              cp "$data/tmp/native-$name.png" "$RUNNER_TEMP/iPad-$name.png"
+            done
+            echo "PASS iPad chat column layout at 1366, 720, 719, 390, 320 and 1024 points"
+          fi
+          grep -Fxq "messages-verified" "$phase"
+          grep -Fxq "file-verified" "$phase"
+          echo "PASS Apple simulator authenticated loopback messages and attachment"
           test -f "$data/Library/Application Support/Lantern/settings.json"
           echo "PASS $DEVICE_FAMILY UIKit pages, unit zoom, overscroll, pairing lifetime and native switch"
           xcrun simctl launch "$device" com.apple.Preferences

@@ -144,7 +144,7 @@ internal sealed partial class NativeShell
         yield return new("folder","接收位置",host.ReceiveLocation,()=>_=Call(new{type="choose-receive-folder"}));
         yield return new("phone","本机信息",host.DeviceModel,()=>Open("local-info"),"compact");
         yield return new("","软件更新",Kind:"section");
-        yield return new("update","更新中心","闪传 "+AppRelease.Version+"  ·  "+(settings.S("updateChannel")=="beta"?"测试版":"稳定版"),Updates);
+        yield return new("update","更新中心","闪传 "+AppRelease.Version+"  ·  "+(settings.S("updateChannel")=="beta"?"测试渠道":"稳定渠道"),Updates);
         yield return new("","外观",Kind:"section");
         yield return Option("palette","外观模式","theme",[("system","跟随系统"),("light","浅色"),("dark","深色")]);
         yield return Option("palette","主题色","accent",[("jade","翡翠"),("ocean","海蓝"),("iris","紫藤"),("berry","莓红"),("amber","琥珀"),("lime","青柠")]);

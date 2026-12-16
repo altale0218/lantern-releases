@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -31,6 +32,45 @@ public sealed record ChatReceipt(string Id,string Sha256,bool Verified);
 public sealed partial class AppController
 {
     private readonly SemaphoreSlim chatSlots=new(4);
+    private const string RefusedMessage="对方设备暂未接受连接。请保持两台设备上的闪传都在前台，检查同一局域网后重试。";
+    private static bool ConnectionRefused(Exception e)=>
+        (e as SocketException??e.InnerException as SocketException)?.SocketErrorCode==SocketError.ConnectionRefused;
+
+    // This loop ends before the first message or file manifest is written. Never
+    // replay an unacknowledged payload automatically.
+    private async Task<AuthenticatedConnection> ConnectForDeliveryAsync(UiTask item,NearbyDevice route,CancellationToken token)
+    {
+        async Task VerifyAsync()
+        {
+            if(await trust.FindAsync(item.PeerId) is not {} current||ConversationKey(current)!=item.ConversationKey)
+                throw new UnauthorizedAccessException("配对已更改，请重新选择接收设备");
+        }
+        for(int attempt=0;;attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            await VerifyAsync();
+            if(service.Nearby.TryGetValue(item.PeerId,out var latest))route=latest;
+            try
+            {
+                var connected=await service.ConnectAsync(route.Address,route.Port,null,item.PeerId,token);
+                try{await VerifyAsync();return connected;}
+                catch{await connected.Channel.DisposeAsync();throw;}
+            }
+            catch(Exception e)when(ConnectionRefused(e))
+            {
+                service.InvalidateRefusedRoute(route);
+                if(attempt>0)throw;
+                Interlocked.Increment(ref discoveryRefresh);
+                service.RefreshDiscovery();
+                for(int poll=0;poll<14;poll++)
+                {
+                    await Task.Delay(125,token);
+                    if(service.Nearby.TryGetValue(item.PeerId,out var candidate)&&
+                        (candidate.Address!=route.Address||candidate.Port!=route.Port||service.Presence(item.PeerId)=="online"))break;
+                }
+            }
+        }
+    }
     private byte[] historyKey=[];
     private bool historyLoaded;
     private string EncryptedHistoryPath=>Path.Combine(host.DataDirectory,"conversations.bin");
@@ -97,21 +137,34 @@ public sealed partial class AppController
         var operation=Task.Run(async()=>
         {
             using var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);cancel.CancelAfter(TimeSpan.FromSeconds(30));
-            bool entered=false;controls[item.Id]=(new TransferControl(),cancel);
+            bool entered=false;string stage="chat-connect";controls[item.Id]=(new TransferControl(),cancel);
             try
             {
                 await chatSlots.WaitAsync(cancel.Token);entered=true;item.State="connecting";
-                if(await trust.FindAsync(peerId) is not {} current||ConversationKey(current)!=item.ConversationKey)throw new UnauthorizedAccessException("设备信任已变化");
-                var connected=await service.ConnectAsync(target.Address,target.Port,null,peerId,cancel.Token);
+                var connected=await ConnectForDeliveryAsync(item,target,cancel.Token);
                 await using(connected.Channel)
                 {
+                    stage="chat-send";
                     item.State="transferring";await connected.Channel.SendJsonAsync(message,cancel.Token);
+                    stage="chat-receipt";
                     var receipt=await connected.Channel.ReceiveJsonAsync<ChatReceipt>(cancel.Token);
                     if(!receipt.Verified||receipt.Id!=message.Id||receipt.Sha256!=message.Sha256)throw new CryptographicException("未收到有效消息校验回执，请确认对方已升级");
                     item.State="completed";item.Completed=item.Total;
                 }
             }
-            catch(Exception ex){item.State="failed";item.Message=ex is OperationCanceledException?"发送超时或已中断；请确认对方已升级，可重试":ex.Message;}
+            catch(Exception ex)when(ex is not OutOfMemoryException)
+            {
+                item.Message=ConnectionRefused(ex)?RefusedMessage:ex switch
+                {
+                    OperationCanceledException=>"发送超时或已中断，请确认对方在线后重试。",
+                    UnauthorizedAccessException or CryptographicException=>"设备身份或消息回执校验未通过，请核对配对关系。",
+                    IOException or SocketException when stage=="chat-receipt"=>"未收到对方的校验回执，请先确认对方是否收到消息。",
+                    IOException or SocketException=>"连接已中断，请检查局域网后重试。",
+                    _=>"消息未能发送，请查看传输诊断。"
+                };
+                item.State="failed";
+                RecordTransferFailure("send",stage,ex,item);
+            }
             finally{controls.TryRemove(item.Id,out _);if(entered)chatSlots.Release();await SaveHistoryAsync();}
         });
         outgoing[item.Id]=operation;_ = operation.ContinueWith(_=>outgoing.TryRemove(item.Id,out var ignored),TaskScheduler.Default);

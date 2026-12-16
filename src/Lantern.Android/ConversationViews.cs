@@ -27,7 +27,7 @@ internal sealed partial class NativeShell
         dock.Visibility=ViewStates.Gone;
         if(page is not ("chat" or "send" or "guide")&&!editing)return;
         dock.Visibility=ViewStates.Visible;
-        dock.SetBackgroundColor(surface);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
+        dock.SetBackgroundColor(Color.Transparent);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
         if(page=="guide")
         {
             var done=Control("完成",()=>Back(),true);
@@ -49,7 +49,7 @@ internal sealed partial class NativeShell
         dock.AddView(add);
         var editor=new EditText(owner)
         {
-            Hint="输入消息",TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(background,18),
+            Hint="输入消息",TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(surface,19,true),
             Gravity=GravityFlags.CenterVertical,InputType=Android.Text.InputTypes.ClassText|Android.Text.InputTypes.TextFlagMultiLine|Android.Text.InputTypes.TextFlagCapSentences
         };
         editor.SetPadding(Dp(13),Dp(9),Dp(13),Dp(9));editor.SetTextColor(ink);editor.SetHintTextColor(muted);
@@ -100,7 +100,24 @@ internal sealed partial class NativeShell
         if(result.B("ok")&&drafts.GetValueOrDefault(which)?.Trim()==text)
         {
             drafts.Remove(which);
-            if(page=="chat"&&key==which&&input!=null){input.Text="";ScrollEnd();}
+            if(page=="chat"&&key==which&&input!=null)
+            {
+                input.Text="";ScrollEnd();
+                var id=result.S("id");
+                if(canAnimate&&query=="")list.PostDelayed(()=>
+                {
+                    if(disposed||page!="chat"||key!=which||editing)return;
+                    for(int i=list.ChildCount-1;i>=0;i--)
+                    {
+                        if(list.GetChildAt(i) is not Holder row||row.Item?.TaskId!=id)continue;
+                        row.Animate()?.Cancel();row.PivotX=row.Width-Dp(18);row.PivotY=row.Height;
+                        row.TranslationY=Dp(18);row.ScaleX=row.ScaleY=.93f;row.Alpha=.38f;
+                        row.Animate()!.TranslationY(0)!.ScaleX(1)!.ScaleY(1)!.Alpha(1)!.SetDuration(245)!
+                            .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator())!.Start();
+                        break;
+                    }
+                },24);
+            }
         }
         UpdateDock();
     }
@@ -143,25 +160,52 @@ internal sealed partial class NativeShell
         {
             string id=t.S("id");
             bool text=t.S("kind")=="text",sent=t.S("direction")=="send";
-            string status=(sent?"我":"对方")+"  ·  "+t.Time()+"  ·  "+t.Status();
-            if(!text)status+="  ·  "+Bytes(t.N("total"));
+            string stateLabel=t.S("state") switch
+            {
+                "completed"=>sent?"已送达":"",
+                "failed"=>sent?"发送失败":"接收失败",
+                "connecting" or "transferring" or "queued" when text=>"发送中",
+                _=>t.Status()
+            };
+            string status=string.Join(" · ",new[]{text?"":Bytes(t.N("total")),t.Time(),stateLabel}.Where(s=>s!=""));
             yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),status,()=>
             {
                 if(editing){Select(t);return;}
                 Open("record",id);
-            },editing?"card":sent?"outgoing":"message",Marked:chosen.Contains(id));
+            },editing?"card":sent?"outgoing":"message",Marked:chosen.Contains(id),TaskId:id,Failed:t.S("state")=="failed");
         }
+    }
+    private View MessageBubble(Row row)
+    {
+        bool mine=row.Kind=="outgoing",file=row.Icon=="file";
+        var wrap=Column();wrap.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+        int limit=Math.Max(132,Math.Min(520,(int)(owner.Resources!.Configuration!.ScreenWidthDp*.78f)));
+        var group=Column();group.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+        var bubble=Line();bubble.Background=Shape(mine?soft:surface,19);
+        bubble.SetPadding(Dp(15),Dp(11),Dp(15),Dp(11));
+        if(file)bubble.AddView(new Glyph(owner,"file",accent),new LP(Dp(24),Dp(24)){RightMargin=Dp(9)});
+        var body=Text(row.Title,16,ink,file);body.SetMaxWidth(Dp(limit-(file?63:30)));
+        bubble.AddView(body,new LP(-2,-2));
+        group.AddView(bubble,new LP(-2,-2));
+        var meta=Text(row.Detail,12,row.Failed?danger:muted);
+        meta.Gravity=GravityFlags.Right;meta.SetMaxWidth(Dp(limit));
+        group.AddView(meta,new LP(-2,-2){TopMargin=Dp(4),Gravity=GravityFlags.Right});
+        wrap.AddView(group,new LP(-2,-2));
+        return wrap;
     }
     private IEnumerable<Row> Record()
     {
         var t=tasks.FirstOrDefault(t=>t.S("id")==key);
         if(t.S("id")==""){yield return new("file","记录已移除");yield break;}
         bool text=t.S("kind")=="text";
-        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),t.S("peer")+"  ·  "+t.Time()+"  ·  "+t.Status());
+        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),string.Join("  ·  ",new[]{t.S("peer"),t.Time(),t.Status()}.Where(x=>x!="")));
         if(text)yield return new("file","复制消息","",()=>{
             ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText("消息",t.S("chatText"));
             Notify("已复制消息");
         });
+        if(t.S("state")=="failed"&&t.S("message") is {Length:>0} error)
+            yield return new("info","未能送达",error.Contains("Connection refused",StringComparison.OrdinalIgnoreCase)?
+                "对方未接受连接，请打开另一台设备的闪传后重试。":error);
         foreach(var action in Operations(t))yield return action;
         foreach(var row in Details(t))yield return row;
     }
@@ -182,7 +226,8 @@ internal sealed partial class NativeShell
     private void Delete(string[] ids)
     {
         if(ids.Length is 0 or >500)return;
-        Confirm($"删除 {ids.Length} 条记录？","删除后无法恢复，已保存的文件会保留。","删除记录",async ()=>
+        bool files=tasks.Any(t=>ids.Contains(t.S("id"))&&t.S("kind")!="text");
+        Confirm($"删除 {ids.Length} 条记录？",files?"删除后无法恢复，已保存的文件会保留。":"只删除本机消息，删除后无法恢复。","删除记录",async ()=>
         {
             if(!(await Call(new{type="delete-records",ids,confirmed=true})).B("ok")||disposed)return;
             foreach(var id in ids)expanded.Remove(id);
