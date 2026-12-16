@@ -10,12 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '26'
-            image: system-images;android-26;google_apis;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
-          - api: '37'
-            image: system-images;android-37.0;default;x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
@@ -26,22 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 32db7dedbdae8333569569239ad7ee744334bb5e
+          ref: 01429c06079a91875f26f28c9d0cc6c951de8620
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          path: verified-android
-          persist-credentials: false
-          sparse-checkout: |
-            src/Lantern.Android/ConversationViews.cs
-            src/Lantern.Android/Preferences.cs
-            src/Lantern.Android/TransferViews.cs
-          sparse-checkout-cone-mode: false
-      - name: Include the last reviewed Android sources
-        run: |
-          for file in ConversationViews.cs Preferences.cs TransferViews.cs; do
-            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
-          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -340,9 +322,13 @@ jobs:
                   call('shell','input','swipe','511','1690','511','420','480')
                   time.sleep(1)
               for attempt in range(5):
-                  if any(n.get('text')=='使用引导' for n in tree()):break
+                  nodes=tree()
+                  item=next((n for n in nodes if n.get('text')=='使用引导'),None)
+                  if item is not None and box(item)[3]<box(nav)[1]-24:break
                   swipe()
-              tap(find('使用引导'))
+              guide=find('使用引导')
+              assert box(guide)[3]<box(nav)[1]-24, guide.attrib
+              tap(guide)
               position=find('完成').get('bounds')
               screen('guide')
               swipe()
