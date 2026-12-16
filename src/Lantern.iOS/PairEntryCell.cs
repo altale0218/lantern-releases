@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using UIKit;
 
@@ -7,7 +8,7 @@ namespace Lantern.iOS;
 internal sealed class PairEntryCell:UITableViewCell
 {
     internal readonly UITextField Code=new(){KeyboardType=UIKeyboardType.NumberPad,TextColor=UIColor.Clear,
-        TintColor=UIColor.Clear,TextContentType=UITextContentType.OneTimeCode,AccessibilityLabel="8 位配对码",
+        TintColor=UIColor.Clear,TextContentType=UITextContentType.OneTimeCode,AccessibilityLabel=L.T("8 位配对码"),
         AutocorrectionType=UITextAutocorrectionType.No,SpellCheckingType=UITextSpellCheckingType.No,
         TranslatesAutoresizingMaskIntoConstraints=false};
     internal readonly UILabel[] Digits=new UILabel[8];
@@ -41,18 +42,18 @@ internal sealed class PairEntryCell:UITableViewCell
                 field.EditingChanged+=(_,_)=>Paint();
                 content.AddArrangedSubview(field);return field;
             }
-            ip=Field("对方局域网地址","",UIKeyboardType.NumbersAndPunctuation);
-            port=Field("端口","53319",UIKeyboardType.NumberPad);
+            ip=Field(L.T("对方局域网地址"),"",UIKeyboardType.NumbersAndPunctuation);
+            port=Field(L.T("端口"),"53319",UIKeyboardType.NumberPad);
         }
         else
         {
-            var title=new UILabel{Text=name.Length==0?"附近设备":name,Lines=0,TextAlignment=UITextAlignment.Center,
+            var title=new UILabel{Text=name.Length==0?L.T("附近设备"):name,Lines=0,TextAlignment=UITextAlignment.Center,
                 Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(22*app.FontScale,UIFontWeight.Semibold)),
                 AdjustsFontForContentSizeCategory=true};
             content.AddArrangedSubview(title);
             content.SetCustomSpacing(6,title);
         }
-        content.AddArrangedSubview(new UILabel{Text="输入对方显示的 8 位配对码",Lines=0,TextAlignment=UITextAlignment.Center,
+        content.AddArrangedSubview(new UILabel{Text=L.T("输入对方显示的 8 位配对码"),Lines=0,TextAlignment=UITextAlignment.Center,
             Font=UIFont.PreferredSubheadline,TextColor=UIColor.SecondaryLabel,AdjustsFontForContentSizeCategory=true});
         var strip=new UIStackView{Axis=UILayoutConstraintAxis.Horizontal,Spacing=4,Distribution=UIStackViewDistribution.FillEqually,
             SemanticContentAttribute=UISemanticContentAttribute.ForceLeftToRight,AccessibilityElementsHidden=true,UserInteractionEnabled=false};
@@ -79,7 +80,7 @@ internal sealed class PairEntryCell:UITableViewCell
         Code.EditingDidEnd+=(_,_)=>Paint();
         Code.ShouldReturn=_=>{Send();return false;};
         var style=UIButtonConfiguration.FilledButtonConfiguration;
-        style.Title="连接";style.BaseBackgroundColor=tint;style.CornerStyle=UIButtonConfigurationCornerStyle.Large;
+        style.Title=L.T("连接");style.BaseBackgroundColor=tint;style.CornerStyle=UIButtonConfigurationCornerStyle.Large;
         style.BaseForegroundColor=UIColor.SystemBackground;
         Connect.Configuration=style;
         Connect.HeightAnchor.ConstraintGreaterThanOrEqualTo(48).Active=true;

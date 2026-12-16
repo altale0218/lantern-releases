@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -26,7 +27,7 @@ internal sealed class SpeedMeter
     }
 }
 public record Decision(bool Accept, string? Reason = null);
-internal sealed class TransferDeclinedException() : IOException("已拒绝接收");
+internal sealed class TransferDeclinedException() : IOException(L.T("已拒绝接收"));
 public record FileDigest(string Id, string Sha256);
 public record Receipt(string TaskId, bool Verified);
 public static class Transfers
@@ -68,8 +69,8 @@ public static class Transfers
             decisionTimeout.CancelAfter(TimeSpan.FromMinutes(2));
             var decision = await channel.ReceiveJsonAsync<Decision>(decisionTimeout.Token);
             if (!decision.Accept) throw new IOException(decision.Reason == "receiver-unavailable"
-                ? "接收端无法准备保存位置，请检查接收目录、可用空间和写入权限"
-                : "对方未接受传输，请检查接收端");
+                ? L.T("接收端无法准备保存位置，请检查接收目录、可用空间和写入权限")
+                : L.T("对方未接受传输，请检查接收端"));
         }
         int chunkSize = Math.Clamp(options.ChunkBytes, 64 * 1024, 1024 * 1024);
         var buffer = ArrayPool<byte>.Shared.Rent(chunkSize);
@@ -88,7 +89,7 @@ public static class Transfers
                     await control.WaitAsync(ct);
                     long chunkStart=Stopwatch.GetTimestamp();
                     int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(chunkSize, item.Size - fileCompleted)), ct);
-                    if (read == 0) throw new IOException("源文件在传输过程中发生变化");
+                    if (read == 0) throw new IOException(L.T("源文件在传输过程中发生变化"));
                     hash.AppendData(buffer, 0, read);
                     phase?.Invoke("send-content");
                     await channel.SendAsync(buffer.AsMemory(0, read), ct);
@@ -101,7 +102,7 @@ public static class Transfers
                         if (delay > 0) await Task.Delay(TimeSpan.FromSeconds(delay), ct);
                     }
                 }
-                if (await source.ReadAsync(buffer.AsMemory(0, 1), ct) != 0) throw new IOException("源文件大小发生变化");
+                if (await source.ReadAsync(buffer.AsMemory(0, 1), ct) != 0) throw new IOException(L.T("源文件大小发生变化"));
                 await channel.SendJsonAsync(new FileDigest(item.Id, Convert.ToHexString(hash.GetHashAndReset())), ct);
                 phase?.Invoke("verify-receipt");
                 var receipt = await channel.ReceiveJsonAsync<Receipt>(ct);
@@ -145,7 +146,7 @@ public static class Transfers
             Directory.CreateDirectory(inbox);
             root = Path.GetFullPath(inbox);
             if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("接收目录不能是链接");
+                throw new IOException(L.T("接收目录不能是链接"));
             directory = Path.Combine(root, "Transfer-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
         }

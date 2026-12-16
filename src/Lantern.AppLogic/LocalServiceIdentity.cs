@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -26,7 +27,7 @@ public static class LocalServiceIdentity
             model="Xiaomi 17 Pro Max";
         string label = CleanModel(model) ?? candidate.Platform switch
         {
-            "iOS" => "iPhone", "iPadOS" => "iPad", "Android" => "Android", "Windows" => "Windows", _ => "设备"
+            "iOS" => "iPhone", "iPadOS" => "iPad", "Android" => "Android", "Windows" => "Windows", _ => L.T("设备")
         };
         return candidate with { Name = label + " · " + candidate.Id[^4..].ToUpperInvariant() };
     }
@@ -38,8 +39,8 @@ public static class LocalServiceIdentity
         string suffix=" · "+number;
         string model=name.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)?name[..^suffix.Length]:name;
         if (platform=="Android" && (model==""||model.Equals("Android",StringComparison.OrdinalIgnoreCase)))
-            return ("Android 设备","未收到型号  ·  编号 "+number);
-        return (model,platform+"  ·  编号 "+number);
+            return (L.T("Android 设备"),L.T("未收到型号  ·  编号 ")+number);
+        return (model,platform+L.T("  ·  编号 ")+number);
     }
 
     public static byte[] ModelRecord(string? model)

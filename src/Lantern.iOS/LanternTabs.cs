@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using Foundation;
 using Lantern.AppLogic;
@@ -30,9 +31,9 @@ internal static class Values
         ? date.ToString(date.Date == DateTime.Today ? "HH:mm" : "MM/dd HH:mm") : "";
     public static string Status(this JsonElement t) => t.S("state") switch
     {
-        "completed" => "已完成", "failed" => "失败", "paused" => "已暂停", "saving" => "正在保存",
-        "cancelled" => "已取消", "rejected" => "已拒绝", "transferring" => "传输中",
-        "queued" => "排队中", "waiting" => "等待确认", _ => "正在连接"
+        "completed" => L.T("已完成"), "failed" => L.T("失败"), "paused" => L.T("已暂停"), "saving" => L.T("正在保存"),
+        "cancelled" => L.T("已取消"), "rejected" => L.T("已拒绝"), "transferring" => L.T("传输中"),
+        "queued" => L.T("排队中"), "waiting" => L.T("等待确认"), _ => L.T("正在连接")
     };
 }
 
@@ -73,11 +74,13 @@ internal sealed partial class LanternTabs : UITabBarController
     public LanternTabs()
     {
         Host = new AppleHost(Presenter);
+        L.ReadPreference(Host.DataDirectory);
+        displayedLanguage=L.Code;
         controller = new AppController(Host);
         discovery = new BonjourDiscovery(controller);
         UIViewController chat=Host.Platform=="iPadOS"?new ChatView(this,""):new Conversations(this);
         var roots = new UIViewController[] { new HomePage(this),new ProgressPage(this),chat,new SettingsPage(this) };
-        string[] labels = ["传输","进度","聊天","设置"];
+        string[] labels = [L.T("传输"),L.T("进度"),L.T("聊天"),L.T("设置")];
         string[] symbols = ["arrow.left.arrow.right","chart.bar","bubble.left.and.bubble.right","gearshape"];
         using var config = UIImageSymbolConfiguration.Create(19, UIImageSymbolWeight.Medium, UIImageSymbolScale.Small);
         stacks = roots.Select((root,i) => new UINavigationController(root)
@@ -98,7 +101,7 @@ internal sealed partial class LanternTabs : UITabBarController
     internal async Task CallPreview(string path)
     {
         try { await Host.OpenLocalFileAsync(path,false,false); }
-        catch (IOException) { Message("无法预览","文件已移动或删除。"); }
+        catch (IOException) { Message(L.T("无法预览"),L.T("文件已移动或删除。")); }
     }
     internal void Select(int index)
     {
@@ -131,7 +134,7 @@ internal sealed partial class LanternTabs : UITabBarController
         }
         catch(Exception e) when(e is not OutOfMemoryException)
         {
-            if(!closing) Message("闪传启动失败","请检查设备存储和局域网连接后重新打开。");
+            if(!closing) Message(L.T("闪传启动失败"),L.T("请检查设备存储和局域网连接后重新打开。"));
         }
     }
     public void Resume()
@@ -188,8 +191,24 @@ internal sealed partial class LanternTabs : UITabBarController
             if(pendingRefresh){pendingRefresh=false;_ = RefreshAsync(true);}
         }
     }
+    private string displayedLanguage;
     private void ApplyAppearance()
     {
+        if(displayedLanguage!=L.Code)
+        {
+            displayedLanguage=L.Code;
+            string[] labels=[L.T("传输"),L.T("进度"),L.T("聊天"),L.T("设置")];
+            UIViewController chat=Host.Platform=="iPadOS"?new ChatView(this,""):new Conversations(this);
+            UIViewController[] roots=[new HomePage(this),new ProgressPage(this),chat,new SettingsPage(this)];
+            for(int i=0;i<stacks.Length;i++)
+            {
+                stacks[i].SetViewControllers([roots[i]],false);
+                stacks[i].TabBarItem.Title=labels[i];
+            }
+            if(OperatingSystem.IsIOSVersionAtLeast(18)&&Host.Platform=="iPadOS")
+                SetTabs(stacks.Select((nav,i)=>new UITab(labels[i],nav.TabBarItem.Image!,"tab"+i,_=>nav)).ToArray(),false);
+            SelectedIndex=3;
+        }
         var mode=Settings.S("theme") switch
         {
             "dark"=>UIUserInterfaceStyle.Dark,"light"=>UIUserInterfaceStyle.Light,_=>UIUserInterfaceStyle.Unspecified
@@ -239,13 +258,13 @@ internal sealed partial class LanternTabs : UITabBarController
         {
             var input=JsonSerializer.SerializeToElement(command,AppController.Json);
             var result=JsonSerializer.SerializeToElement(await controller.DispatchAsync(input),AppController.Json);
-            if(!result.B("ok")&&result.S("message").Length>0) Message("操作未完成",result.S("message"));
+            if(!result.B("ok")&&result.S("message").Length>0) Message(L.T("操作未完成"),result.S("message"));
             if(refresh)await RefreshAsync(true);
             return result;
         }
         catch(Exception ex) when(ex is not OutOfMemoryException)
         {
-            if(!closing) Message("操作未完成","请稍后再试。");
+            if(!closing) Message(L.T("操作未完成"),L.T("请稍后再试。"));
             return default;
         }
     }
@@ -299,8 +318,8 @@ internal sealed partial class LanternTabs : UITabBarController
         var owner=Presenter();
         if(owner is UIAlertController||owner.IsBeingDismissed||owner.View?.Window==null)return;
         var alert=UIAlertController.Create(title,body,UIAlertControllerStyle.Alert);
-        if(ok!=null)alert.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
-        alert.AddAction(UIAlertAction.Create(action,destructive?UIAlertActionStyle.Destructive:UIAlertActionStyle.Default,_=>ok?.Invoke()));
+        if(ok!=null)alert.AddAction(UIAlertAction.Create(L.T("取消"),UIAlertActionStyle.Cancel,null));
+        alert.AddAction(UIAlertAction.Create(L.T(action),destructive?UIAlertActionStyle.Destructive:UIAlertActionStyle.Default,_=>ok?.Invoke()));
         owner.PresentViewController(alert,true,null);
     }
 
@@ -322,12 +341,12 @@ internal sealed partial class LanternTabs : UITabBarController
         if(owner.IsBeingDismissed||owner.IsBeingPresented||owner.View?.Window==null||owner is UIAlertController or UIDocumentPickerViewController)return;
         if(id!="")
         {
-            string body=pairing ? $"{pair.At("peer").S("name")} · {pair.At("peer").S("platform")}\n\n{pair.S("verificationCode")}\n\n请核对两台设备上的验证码，确认一致后再配对。"
-                : $"{offer.S("peer")} · {offer.N("count")} 个文件\n{Values.Bytes(offer.N("total"))}";
-            var alert=UIAlertController.Create(pairing?"确认配对":"接收文件",body,UIAlertControllerStyle.Alert);
+            string body=pairing ? L.F($"{pair.At("peer").S("name")} · {pair.At("peer").S("platform")}\n\n{pair.S("verificationCode")}\n\n请核对两台设备上的验证码，确认一致后再配对。")
+                : L.F($"{offer.S("peer")} · {offer.N("count")} 个文件\n{Values.Bytes(offer.N("total"))}");
+            var alert=UIAlertController.Create(pairing?L.T("确认配对"):L.T("接收文件"),body,UIAlertControllerStyle.Alert);
             void Answer(bool accept) => _=Call(new {type=pairing?"pair-decision":"decision",id,accept});
-            alert.AddAction(UIAlertAction.Create("拒绝",UIAlertActionStyle.Cancel,_=>Answer(false)));
-            alert.AddAction(UIAlertAction.Create(pairing?"确认配对":"接收",UIAlertActionStyle.Default,_=>Answer(true)));
+            alert.AddAction(UIAlertAction.Create(L.T("拒绝"),UIAlertActionStyle.Cancel,_=>Answer(false)));
+            alert.AddAction(UIAlertAction.Create(pairing?L.T("确认配对"):L.T("接收"),UIAlertActionStyle.Default,_=>Answer(true)));
             challenge=alert;alertId=id;
             owner.PresentViewController(alert,true,null);
             return;
@@ -363,7 +382,7 @@ internal sealed partial class LanternTabs : UITabBarController
         if(State.S("notice") is {Length:>0} note && lastNotice!=note)
         {
             lastNotice=note;
-            if(note.StartsWith("配对"))Message("配对",note);
+            if(note.StartsWith(L.T("配对")))Message(L.T("配对"),note);
         }
     }
     private bool welcomed;

@@ -145,11 +145,26 @@ await WaitPhase(phone,"current");
 Assert(!feed.Requests.Any(r=>r.Contains("/download/")),"Current channel never downloads an installer");
 Assert(Ok(await Cmd(phone,new{type="ota-options",channel="beta",source="auto"})),"Choose beta and automatic source");
 string settingsPath=Path.Combine(android.DataDirectory,"settings.json");
+foreach(var (lang,label) in new[]{("en","Settings"),("ko","설정"),("ja","設定"),("zh-Hant","設定"),("zh-Hans","设置")})
+{
+    Assert(Ok(await Cmd(phone,new{type="setting",key="language",value=lang})),"Switch language "+lang);
+    var state=Element(await phone.GetStateAsync());
+    Assert(state.GetProperty("settings").GetProperty("language").GetString()==lang,"Selected language");
+    Assert(Lantern.Core.UiText.T("设置")==label,"Localized settings title");
+    Assert(Lantern.Core.UiText.F($"已删除 {12} 条记录，文件保留").Contains("12"),"Count survives formatting");
+    Assert(state.GetProperty("releaseNotes").GetProperty("notes").GetString()!.Contains(AppRelease.Version),"Localized release version");
+    Lantern.Core.UiText.Select(null);
+    Lantern.Core.UiText.ReadPreference(android.DataDirectory);
+    Assert(Lantern.Core.UiText.Code==lang,"Language restored from disk");
+}
+Assert(!Ok(await Cmd(phone,new{type="setting",key="language",value="unsupported"})),"Invalid language rejected");
+Console.WriteLine("PASS language change, persistence, format arguments, unsupported locale and release version");
 string savedOptions=await File.ReadAllTextAsync(settingsPath);
 string blockedWrite=settingsPath+".tmp";
 Directory.CreateDirectory(blockedWrite);
 try
 {
+    Assert(!Ok(await Cmd(phone,new{type="setting",key="language",value="en"}))&&Lantern.Core.UiText.Code=="zh-Hans","Failed language save leaves UI unchanged");
     var failedSave=await Cmd(phone,new{type="ota-options",channel="stable",source="github"});
     Assert(!Ok(failedSave),"A blocked settings write must return a failure");
     var options=Element(await phone.GetStateAsync()).GetProperty("settings");

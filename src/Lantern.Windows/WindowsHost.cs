@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -58,7 +59,7 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     public string TransferInbox=>Storage.Location;
     public Task ChooseReceiveFolderAsync()
     {
-        using var dialog=new FolderBrowserDialog {Description="选择接收文件的默认保存文件夹",UseDescriptionForTitle=true,SelectedPath=ReceiveLocation,ShowNewFolderButton=true};
+        using var dialog=new FolderBrowserDialog {Description=L.T("选择接收文件的默认保存文件夹"),UseDescriptionForTitle=true,SelectedPath=ReceiveLocation,ShowNewFolderButton=true};
         if(dialog.ShowDialog(owner)==DialogResult.OK)Storage.SetLocation(dialog.SelectedPath);
         return Task.CompletedTask;
     }
@@ -67,7 +68,7 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     public ISecretStore Secrets { get; } = new DpapiStore();
     public async Task<IReadOnlyList<PickedFile>> PickAsync()
     {
-        using var dialog = new OpenFileDialog { Multiselect = true, Title = "选择需要安全传输的文件", CheckFileExists = true };
+        using var dialog = new OpenFileDialog { Multiselect = true, Title = L.T("选择需要安全传输的文件"), CheckFileExists = true };
         if (dialog.ShowDialog(owner) != DialogResult.OK) return [];
         return await PrepareFilesAsync(dialog.FileNames);
     }
@@ -76,11 +77,11 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
         var files=paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return Task.Run<IReadOnlyList<PickedFile>>(() =>
         {
-            if (files.Length > Transfers.MaxFiles) throw new IOException("一次最多选择 1000 个文件");
+            if (files.Length > Transfers.MaxFiles) throw new IOException(L.T("一次最多选择 1000 个文件"));
             var result = files.Select(file =>
             {
                 var info = new FileInfo(file);
-                if (!info.Exists) throw new IOException("请拖入本机文件；文件夹暂不支持");
+                if (!info.Exists) throw new IOException(L.T("请拖入本机文件；文件夹暂不支持"));
                 string localPath = info.FullName;
                 var source = new SourceFile(info.Name, info.Length, Mime(info.Extension), () =>
                     Task.FromResult<Stream>(new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
@@ -102,14 +103,14 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     public Task InstallWindowsUpdateAsync(string file, ServerRelease release)
     {
         if (updateProcess is { HasExited: false })
-            throw new IOException("Windows 更新窗口已经打开");
+            throw new IOException(L.T("Windows 更新窗口已经打开"));
         updateProcess?.Dispose();
         updateProcess = null;
 
         string installDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         string updater = Path.Combine(installDirectory, "Update-Windows.ps1");
         if (!File.Exists(updater))
-            throw new IOException("找不到 Windows 更新程序，请重新安装完整的 Windows 发布包");
+            throw new IOException(L.T("找不到 Windows 更新程序，请重新安装完整的 Windows 发布包"));
 
         string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         var start = new ProcessStartInfo(powershell)
@@ -122,13 +123,13 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
             "-InstallDirectory", installDirectory, "-VerifiedPackage", file, "-ExpectedSha256", release.Sha256,
             "-ExpectedVersion", release.Version })
             start.ArgumentList.Add(argument);
-        updateProcess = Process.Start(start) ?? throw new IOException("无法打开 Windows 更新程序");
+        updateProcess = Process.Start(start) ?? throw new IOException(L.T("无法打开 Windows 更新程序"));
         return Task.CompletedTask;
     }
     public Task OpenFolderAsync(string folder)
     {
         folder=Storage.ValidateFolder(folder);
-        if(!Directory.Exists(folder))throw new IOException("接收文件夹已移动或删除");
+        if(!Directory.Exists(folder))throw new IOException(L.T("接收文件夹已移动或删除"));
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }); return Task.CompletedTask;
     }
     public Task DeleteReceivedAsync(string folder)
@@ -147,7 +148,7 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     public Task OpenLocalFileAsync(string file,bool reveal,bool received)
     {
         string full=received?ValidateReceivedFile(file):Path.GetFullPath(file);
-        if(!File.Exists(full))throw new IOException("文件已移动或删除");
+        if(!File.Exists(full))throw new IOException(L.T("文件已移动或删除"));
         if(reveal)
         {
             var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){UseShellExecute=false};
@@ -159,11 +160,11 @@ public sealed class WindowsHost(Form owner) : IPlatformHost
     public Task CopyLocalFileAsync(string file,bool received)
     {
         string full=received?ValidateReceivedFile(file):Path.GetFullPath(file);
-        if(!File.Exists(full))throw new IOException("文件已移动或删除");
+        if(!File.Exists(full))throw new IOException(L.T("文件已移动或删除"));
         var data=new DataObject();data.SetFileDropList(new System.Collections.Specialized.StringCollection{full});
         data.SetData("Preferred DropEffect",new MemoryStream(BitConverter.GetBytes(1)));
         try{Clipboard.SetDataObject(data,true,5,100);}
-        catch(ExternalException){throw new IOException("剪贴板正在被其他程序使用，请稍后重试");}
+        catch(ExternalException){throw new IOException(L.T("剪贴板正在被其他程序使用，请稍后重试"));}
         return Task.CompletedTask;
     }
     public Task DeleteLocalFileAsync(string file)

@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "閃傳 Lantern";
+"NSLocalNetworkUsageDescription" = "閃傳需要查詢同一區域網的裝置，進行配對、加密傳輸和雙向測速。";

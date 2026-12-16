@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using Lantern.AppLogic;
 using System.Text.Json;
@@ -6,7 +7,7 @@ using static Lantern.iOS.Values;
 
 namespace Lantern.iOS;
 
-internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
+internal sealed class HomePage(LanternTabs app):NativeList(app,L.T("传输中心"))
 {
     protected override bool UpdateButton=>true;
     protected override bool Refreshable=>true;
@@ -26,7 +27,7 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
             cell.AccessoryView=new HomeActions(row.Title,device.B("online"),()=>App.Conversation(key),()=>
             {
                 var peer=App.Peers.FirstOrDefault(p=>p.S("conversationKey")==key&&p.B("trusted"));
-                if(!peer.B("trusted")){App.Message("设备已移除","请重新配对。");return;}
+                if(!peer.B("trusted")){App.Message(L.T("设备已移除"),L.T("请重新配对。"));return;}
                 if(peer.B("online"))_=SendPage.Pick(App,key);else PairPage.Reconnect(App,peer);
             });
         }
@@ -51,8 +52,8 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
     }
     protected override void Buttons()
     {
-        NavigationItem.LeftBarButtonItem=Button("info.circle","本机信息",App.PresentDeviceInfo);
-        NavigationItem.RightBarButtonItems=[Button("plus","配对新设备",()=>Pair(default)),Updates()];
+        NavigationItem.LeftBarButtonItem=Button("info.circle",L.T("本机信息"),App.PresentDeviceInfo);
+        NavigationItem.RightBarButtonItems=[Button("plus",L.T("配对新设备"),()=>Pair(default)),Updates()];
     }
     private void Pair(JsonElement device)=>App.Sheet(new PairPage(App,device));
     protected override IEnumerable<Group> Build()
@@ -60,30 +61,30 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,"传输中心")
         var peers=App.Peers;
         var known=peers.Where(p=>p.B("trusted")).ToArray();
         var nearby=peers.Where(p=>!p.B("trusted")&&p.B("online")).ToArray();
-        yield return new("",[new("send-receive","选择文件")]);
+        yield return new("",[new("send-receive",L.T("选择文件"))]);
         var jobs=App.Tasks.Where(t=>t.S("kind")!="text"&&!t.Done()).ToArray();
         if(jobs.Length!=0)
-            yield return new("",[new("arrow.up.arrow.down.circle.fill",$"{jobs.Length} 个传输任务",
+            yield return new("",[new("arrow.up.arrow.down.circle.fill",L.F($"{jobs.Length} 个传输任务"),
                 $"{Bytes(jobs.Sum(t=>t.N("completed")))} / {Bytes(jobs.Sum(t=>t.N("total")))}   ·   {Bytes(jobs.Sum(t=>t.N("speed")))}/s",()=>App.Select(1))]);
         if(known.Length>0)
         {
             var rows=known.Select(p=>new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),
                 ()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel,Direct:true,HomePeer:p.S("conversationKey"))).ToArray();
-            yield return new($"我的设备   {known.Count(p=>p.B("online"))} 台在线",rows);
+            yield return new(L.F($"我的设备   {known.Count(p=>p.B("online"))} 台在线"),rows);
         }
         var found=nearby.Select(p=>{
             var label=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id"));
             return new Row(p.Device(),label.Title,label.Detail,()=>Pair(p));
         }).ToList();
         if(!Settings.B("discoverable"))
-            found.Add(new("antenna.radiowaves.left.and.right.slash","设备发现已关闭","前往设置开启局域网发现",()=>App.Select(3)));
+            found.Add(new("antenna.radiowaves.left.and.right.slash",L.T("设备发现已关闭"),L.T("前往设置开启局域网发现"),()=>App.Select(3)));
         if(known.Length==0)
         {
-            found.Add(new("plus.circle","配对新设备",nearby.Length==0&&Settings.B("discoverable")?
-                "在同一网络的另一台设备上打开闪传":"查看配对码或手动连接",()=>Pair(default)));
-            found.Add(new("questionmark.circle","连接帮助","",()=>App.Sheet(new WelcomePage(App,true,true))));
+            found.Add(new("plus.circle",L.T("配对新设备"),nearby.Length==0&&Settings.B("discoverable")?
+                L.T("在同一网络的另一台设备上打开闪传"):L.T("查看配对码或手动连接"),()=>Pair(default)));
+            found.Add(new("questionmark.circle",L.T("连接帮助"),"",()=>App.Sheet(new WelcomePage(App,true,true))));
         }
-        if(found.Count>0)yield return new("附近设备",found.ToArray());
+        if(found.Count>0)yield return new(L.T("附近设备"),found.ToArray());
     }
 }
 
@@ -93,22 +94,22 @@ internal sealed class PeerPage(LanternTabs app,JsonElement original):NativeList(
     protected override IEnumerable<Group> Build()
     {
         var peer=App.Peers.FirstOrDefault(x=>x.S("conversationKey")==original.S("conversationKey"));
-        if(!peer.B("trusted")){yield return new("",[new("lock.slash","此设备的配对关系已失效")]);yield break;}
+        if(!peer.B("trusted")){yield return new("",[new("lock.slash",L.T("此设备的配对关系已失效"))]);yield break;}
         string id=peer.S("id"),key=peer.S("conversationKey");
         bool online=peer.B("online");
         yield return new("",[new(peer.Device(),peer.S("name"),peer.S("platform")+"  ·  "+peer.S("connectionLabel"),Hero:true),
-            new("bubble.left.and.bubble.right","聊天与记录","",()=>App.Conversation(key)),
-            new("paperplane","发送文件",online?"":"当前离线",online?()=>_=SendPage.Pick(App,key):null),
-            new("speedometer","双向测速","测试上传与下载速度",online?()=>Push(new SpeedPage(App,peer)):null)]);
-        yield return new("连接信息",[new("wifi","局域网地址",peer.S("address") is {Length:>0} addr?addr+" : "+peer.S("port"):"等待设备上线"),
-            new("checkmark.shield","配对时间",peer.S("pairedAt")),
-            new("link","手动重新连接","",()=>PairPage.Reconnect(App,peer))]);
-        yield return new("",[new("person.crop.circle.badge.minus","取消配对","",()=>Confirm("取消配对？","将中止与该设备的传输并撤销信任，聊天记录会保留。","取消配对",
+            new("bubble.left.and.bubble.right",L.T("聊天与记录"),"",()=>App.Conversation(key)),
+            new("paperplane",L.T("发送文件"),online?"":L.T("当前离线"),online?()=>_=SendPage.Pick(App,key):null),
+            new("speedometer",L.T("双向测速"),L.T("测试上传与下载速度"),online?()=>Push(new SpeedPage(App,peer)):null)]);
+        yield return new(L.T("连接信息"),[new("wifi",L.T("局域网地址"),peer.S("address") is {Length:>0} addr?addr+" : "+peer.S("port"):L.T("等待设备上线")),
+            new("checkmark.shield",L.T("配对时间"),peer.S("pairedAt")),
+            new("link",L.T("手动重新连接"),"",()=>PairPage.Reconnect(App,peer))]);
+        yield return new("",[new("person.crop.circle.badge.minus",L.T("取消配对"),"",()=>Confirm(L.T("取消配对？"),L.T("将中止与该设备的传输并撤销信任，聊天记录会保留。"),L.T("取消配对"),
             async ()=>{if((await App.Call(new{type="forget",id})).B("ok"))NavigationController?.PopViewController(true);}),Danger:true)]);
     }
 }
 
-internal sealed class PairPage(LanternTabs app,JsonElement device,string? invitation=null):NativeList(app,device.S("address")==""?"配对设备":"配对请求")
+internal sealed class PairPage(LanternTabs app,JsonElement device,string? invitation=null):NativeList(app,device.S("address")==""?L.T("配对设备"):L.T("配对请求"))
 {
     internal bool Known=>device.S("address")!="";
     private bool started,expired,closing,consumed,manual,details,performed;
@@ -117,7 +118,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
     private async void Submit(string address,int port,string code)
     {
         if(closing||Waiting)return;
-        if(Known&&device.S("id")==""){entry?.Reset();App.Message("设备已失效","请刷新后重新选择设备。");return;}
+        if(Known&&device.S("id")==""){entry?.Reset();App.Message(L.T("设备已失效"),L.T("请刷新后重新选择设备。"));return;}
         performed=true;
         var result=await App.Call(new{type="pair",address,port,code,expectedId=device.S("id")});
         if(!result.B("ok"))performed=false;
@@ -133,7 +134,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         if(entering)await App.Call(new{type="close-pairing"});
         else await NewCode();
         if(closing)return;
-        Title=entering?"手动配对":"配对设备";
+        Title=entering?L.T("手动配对"):L.T("配对设备");
         Render();TableView.LayoutIfNeeded();
         if(entering)entry?.Focus();
     }
@@ -148,7 +149,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         if(RowAt(indexPath).Symbol=="key.fill"&&code.Length==8&&!State.B("pairingBusy")&&State.Items("pairingRequests").Length==0)
         {
             var cell=tableView.DequeueReusableCell("digits") as PairCodeCell??new PairCodeCell();
-            cell.Display(App,code,DateTimeOffset.TryParse(pair.S("expires"),out var end)?$"有效至 {end.ToLocalTime():HH:mm:ss}":"仅本次有效");
+            cell.Display(App,code,DateTimeOffset.TryParse(pair.S("expires"),out var end)?L.F($"有效至 {end.ToLocalTime():HH:mm:ss}"):L.T("仅本次有效"));
             return cell;
         }
         return base.GetCell(tableView,indexPath);
@@ -192,12 +193,12 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
     {
         var owner=app.Presenter();
         if(owner is UIAlertController)return;
-        var prompt=UIAlertController.Create("重新连接",
-            peer.S("name") is {Length:>0} name?name:"填写另一台设备上显示的局域网地址和端口。",UIAlertControllerStyle.Alert);
-        prompt.AddTextField(f=>{f.Placeholder="局域网地址";f.Text=peer.S("address");f.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});
-        prompt.AddTextField(f=>{f.Placeholder="端口";f.Text=peer.N("port")>0?peer.S("port"):"53319";f.KeyboardType=UIKeyboardType.NumberPad;});
-        prompt.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
-        prompt.AddAction(UIAlertAction.Create("连接",UIAlertActionStyle.Default,async _=>
+        var prompt=UIAlertController.Create(L.T("重新连接"),
+            peer.S("name") is {Length:>0} name?name:L.T("填写另一台设备上显示的局域网地址和端口。"),UIAlertControllerStyle.Alert);
+        prompt.AddTextField(f=>{f.Placeholder=L.T("局域网地址");f.Text=peer.S("address");f.KeyboardType=UIKeyboardType.NumbersAndPunctuation;});
+        prompt.AddTextField(f=>{f.Placeholder=L.T("端口");f.Text=peer.N("port")>0?peer.S("port"):"53319";f.KeyboardType=UIKeyboardType.NumberPad;});
+        prompt.AddAction(UIAlertAction.Create(L.T("取消"),UIAlertActionStyle.Cancel,null));
+        prompt.AddAction(UIAlertAction.Create(L.T("连接"),UIAlertActionStyle.Default,async _=>
         {
             var fields=prompt.TextFields!;
             string address=fields[0].Text?.Trim()??"";
@@ -214,31 +215,31 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         if(Waiting)
         {
             entry?.Reset();
-            yield return new("",[new("lock.shield","正在验证设备","请在两台设备上核对并确认验证码。",Hero:true)]);
+            yield return new("",[new("lock.shield",L.T("正在验证设备"),L.T("请在两台设备上核对并确认验证码。"),Hero:true)]);
             yield break;
         }
         if(Known||manual)
         {
-            string message=performed&&State.S("notice").StartsWith("配对未")?"未能配对，请核对对方的新配对码后重试。":"";
+            string message=performed&&State.S("notice").StartsWith(L.T("配对未"))?L.T("未能配对，请核对对方的新配对码后重试。"):"";
             yield return new("",[new("pair-entry","")],message);
-            if(manual)yield return new("",[new("qrcode","显示本机配对码","",()=>Switch(false))]);
+            if(manual)yield return new("",[new("qrcode",L.T("显示本机配对码"),"",()=>Switch(false))]);
             yield break;
         }
         if(code.Length==8)
         {
             expired=true;
-            yield return new("本机配对码",[new("key.fill",code,"",Hero:true)]);
+            yield return new(L.T("本机配对码"),[new("key.fill",code,"",Hero:true)]);
         }
         var actions=new List<Row>();
-        if(invitation==null)actions.Add(new("keyboard","手动连接","",()=>Switch(true)));
-        actions.Add(new("arrow.clockwise","重新生成配对码",expired&&code==""?"之前的配对码已失效":"",()=>_=NewCode()));
-        if(invitation==null)actions.Add(new("wifi",details?"收起连接信息":"本机连接信息",details?State.S("address")+"  ·  "+State.S("port"):"",()=>{details=!details;Render();}));
-        yield return new("",actions.ToArray(),"仅向可信设备提供配对码，随后请在两端确认。");
+        if(invitation==null)actions.Add(new("keyboard",L.T("手动连接"),"",()=>Switch(true)));
+        actions.Add(new("arrow.clockwise",L.T("重新生成配对码"),expired&&code==""?L.T("之前的配对码已失效"):"",()=>_=NewCode()));
+        if(invitation==null)actions.Add(new("wifi",details?L.T("收起连接信息"):L.T("本机连接信息"),details?State.S("address")+"  ·  "+State.S("port"):"",()=>{details=!details;Render();}));
+        yield return new("",actions.ToArray(),L.T("仅向可信设备提供配对码，随后请在两端确认。"));
     }
 }
 
 internal sealed class SendPage(LanternTabs app,JsonElement result,string preferred)
-    :NativeList(app,"确认发送")
+    :NativeList(app,L.T("确认发送"))
 {
     private readonly HashSet<string> selected=preferred.Length==0?[]:[preferred];
     private bool busy;
@@ -271,20 +272,20 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
             app.Sheet(new SendConfirmation(app,result,key,files));
             await app.Call(new{type="refresh-devices"});
         }
-        catch(Exception ex) when(ex is not OutOfMemoryException){app.Message("无法选择文件","请检查文件是否已下载到本机，或重新选择。");}
+        catch(Exception ex) when(ex is not OutOfMemoryException){app.Message(L.T("无法选择文件"),L.T("请检查文件是否已下载到本机，或重新选择。"));}
         finally{picking=false;}
     }
     protected override void Buttons()
     {
         var nav=ParentViewController!.NavigationItem;
-        nav.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel="关闭"};
-        nav.RightBarButtonItem=new UIBarButtonItem("发送",UIBarButtonItemStyle.Done,(_,_)=>Send());
+        nav.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel=L.T("关闭")};
+        nav.RightBarButtonItem=new UIBarButtonItem(L.T("发送"),UIBarButtonItemStyle.Done,(_,_)=>Send());
     }
     private async void Send()
     {
         if(busy)return;
         string[] ids=Recipients();
-        if(ids.Length==0||ids.Length!=selected.Count){App.Message("请选择在线设备","部分设备已离线或配对关系已更改，请重新确认。");return;}
+        if(ids.Length==0||ids.Length!=selected.Count){App.Message(L.T("请选择在线设备"),L.T("部分设备已离线或配对关系已更改，请重新确认。"));return;}
         busy=true;Render();
         var sent=await App.Call(new{type="send",peerIds=ids,selectionId=result.S("selectionId")});
         busy=false;
@@ -305,7 +306,7 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
         if(ParentViewController is not SendConfirmation form)yield break;
         var nav=form.NavigationItem;
         nav.RightBarButtonItem!.Enabled=!busy&&selected.Count>0&&!stale;
-        nav.RightBarButtonItem.Title=busy?"发送中…":selected.Count>0?$"发送 ({selected.Count})":"发送";
+        nav.RightBarButtonItem.Title=busy?L.T("发送中…"):selected.Count>0?L.F($"发送 ({selected.Count})"):L.T("发送");
         nav.LeftBarButtonItem!.Enabled=!busy;
         form.Files.Enabled=!busy;
         form.ModalInPresentation=busy;
@@ -319,15 +320,15 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
                 if(busy)return;
                 if(!selected.Remove(key)&&online)
                 {
-                    if(selected.Count>=App.State.N("sendTargetLimit")){App.Message("已达选择上限","请减少接收设备后再试。");return;}
+                    if(selected.Count>=App.State.N("sendTargetLimit")){App.Message(L.T("已达选择上限"),L.T("请减少接收设备后再试。"));return;}
                     selected.Add(key);
                 }
                 Render();
             },Selected:picked,Color:online?null:UIColor.SecondaryLabel);
         }).ToList();
-        targets.Insert(0,new("arrow.clockwise","刷新设备","",busy?null:RefreshPeers,Color:App.Accent,Direct:true));
-        if(peers.Length==0)targets.Add(new("","没有已配对的设备","请返回传输中心配对后再发送。"));
-        yield return new("选择接收设备",targets.ToArray(),stale?"已选设备暂不可用，请取消勾选或等待重新连接。":"可选择多台在线设备。");
+        targets.Insert(0,new("arrow.clockwise",L.T("刷新设备"),"",busy?null:RefreshPeers,Color:App.Accent,Direct:true));
+        if(peers.Length==0)targets.Add(new("",L.T("没有已配对的设备"),L.T("请返回传输中心配对后再发送。")));
+        yield return new(L.T("选择接收设备"),targets.ToArray(),stale?L.T("已选设备暂不可用，请取消勾选或等待重新连接。"):L.T("可选择多台在线设备。"));
     }
 }
 
@@ -338,7 +339,7 @@ internal sealed class SendConfirmation(LanternTabs app,JsonElement result,string
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title="确认发送";
+        Title=L.T("确认发送");
         NavigationItem.BackButtonDisplayMode=UINavigationItemBackButtonDisplayMode.Minimal;
         var root=View!;
         root.BackgroundColor=UIColor.SystemGroupedBackground;
@@ -350,8 +351,8 @@ internal sealed class SendConfirmation(LanternTabs app,JsonElement result,string
         SetContentScrollView(Targets.TableView,NSDirectionalRectEdge.Top);
         var files=result.Items("selection");
         var config=UIButtonConfiguration.TintedButtonConfiguration;
-        config.Title=$"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}";
-        config.Subtitle=files.FirstOrDefault().S("name")+(files.Length>1?" 等":"");
+        config.Title=L.F($"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}");
+        config.Subtitle=files.FirstOrDefault().S("name")+(files.Length>1?L.T(" 等"):"");
         config.TitleLineBreakMode=UILineBreakMode.TailTruncation;
         config.SubtitleLineBreakMode=UILineBreakMode.MiddleTruncation;
         config.Image=UIImage.GetSystemImage("chevron.forward");
@@ -362,7 +363,7 @@ internal sealed class SendConfirmation(LanternTabs app,JsonElement result,string
         config.ContentInsets=new NSDirectionalEdgeInsets(12,16,12,16);
         Files.Configuration=config;
         Files.HorizontalAlignment=UIControlContentHorizontalAlignment.Fill;
-        Files.AccessibilityHint="查看待发送文件";
+        Files.AccessibilityHint=L.T("查看待发送文件");
         Files.TouchUpInside+=(_,_)=>NavigationController?.PushViewController(new PendingFiles(app,result,originals),true);
         root.AddSubview(Files);
         var safe=root.SafeAreaLayoutGuide;
@@ -374,12 +375,12 @@ internal sealed class SendConfirmation(LanternTabs app,JsonElement result,string
     }
 }
 
-internal sealed class PendingFiles(LanternTabs app,JsonElement result,IReadOnlyList<PickedFile>? originals):NativeList(app,"待发送文件")
+internal sealed class PendingFiles(LanternTabs app,JsonElement result,IReadOnlyList<PickedFile>? originals):NativeList(app,L.T("待发送文件"))
 {
     protected override IEnumerable<Group> Build()
     {
         var files=result.Items("selection");
-        yield return new($"{files.Length} 个文件   ·   {Bytes(files.Sum(f=>f.N("size")))}",files.Select((f,i)=>
+        yield return new(L.F($"{files.Length} 个文件   ·   {Bytes(files.Sum(f=>f.N("size")))}"),files.Select((f,i)=>
         {
             string? path=originals!=null&&i<originals.Count?originals[i].LocalPath:null;
             return new Row(ProgressPage.FileIcon(f),f.S("name"),Bytes(f.N("size")),path==null?null:()=>_=App.CallPreview(path),
@@ -388,7 +389,7 @@ internal sealed class PendingFiles(LanternTabs app,JsonElement result,IReadOnlyL
     }
 }
 
-internal sealed class SpeedPage(LanternTabs app,JsonElement peer):NativeList(app,"双向测速")
+internal sealed class SpeedPage(LanternTabs app,JsonElement peer):NativeList(app,L.T("双向测速"))
 {
     private bool started,starting,left;
     private string session="";
@@ -424,9 +425,9 @@ internal sealed class SpeedPage(LanternTabs app,JsonElement peer):NativeList(app
         bool active=s.S("phase") is "upload" or "download" or "negotiating" or "connecting";
         string Rate(string key)=>s.At(key).B("verified")?Bytes(s.At(key).N("bytesPerSecond"))+"/s":"—";
         yield return new("",[new("speedometer",peer.S("name"),s.S("message"),Hero:true),
-            new("arrow.up.circle","本机 → 对方",Rate("upload")),new("arrow.down.circle","对方 → 本机",Rate("download"))]);
+            new("arrow.up.circle",L.T("本机 → 对方"),Rate("upload")),new("arrow.down.circle",L.T("对方 → 本机"),Rate("download"))]);
         if(active)yield return new("",[new("waveform",Bytes(s.N("currentSpeed"))+"/s",Bytes(s.N("currentBytes")),Progress:s.N("progress")),
-            new("stop.circle","停止测速","",()=>_=App.Call(new{type="speed-test-cancel",id=s.S("id")}))]);
-        else if(!starting)yield return new("",[new("arrow.clockwise","重新测速","",Start,Direct:true)]);
+            new("stop.circle",L.T("停止测速"),"",()=>_=App.Call(new{type="speed-test-cancel",id=s.S("id")}))]);
+        else if(!starting)yield return new("",[new("arrow.clockwise",L.T("重新测速"),"",Start,Direct:true)]);
     }
 }

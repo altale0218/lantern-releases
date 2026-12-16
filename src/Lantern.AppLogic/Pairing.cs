@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Lantern.Core;
@@ -21,7 +22,7 @@ public sealed partial class AppController
         {
             invitation=null;pairCode=null;
             pairSuccess=new(Guid.NewGuid().ToString("N"),peer.Name,peer.Platform);
-            notice="双方已确认配对，设备密钥已安全保存";
+            notice=L.T("双方已确认配对，设备密钥已安全保存");
         }
     }
     private bool PairBusy=>pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty;
@@ -50,7 +51,7 @@ public sealed partial class AppController
         lock(pairingGate)
         {
             if(PairBusy||token!=null&&(!IsDiscoverable||token!=invitation||DateTimeOffset.UtcNow>=inviteUntil))
-                throw new IOException("邀请已失效或正在配对，请稍后再试");
+                throw new IOException(L.T("邀请已失效或正在配对，请稍后再试"));
             invitation=null;
             var p=service.Pairing.Open();
             pairCode=p;
@@ -76,11 +77,11 @@ public sealed partial class AppController
     {
         LocalNetwork.Parse(address);
         if(expectedId is {Length:>0}&&(!Guid.TryParseExact(expectedId,"N",out var target)||target==Guid.Empty||expectedId==me.Id))
-            throw new IOException("所选设备已失效，请刷新后重试");
-        if(code.Length!=8||!code.All(char.IsAsciiDigit)||port is <1024 or >65535)throw new IOException("请输入有效的局域网地址和 8 位匹配码");
+            throw new IOException(L.T("所选设备已失效，请刷新后重试"));
+        if(code.Length!=8||!code.All(char.IsAsciiDigit)||port is <1024 or >65535)throw new IOException(L.T("请输入有效的局域网地址和 8 位匹配码"));
         lock(pairingGate)
         {
-            if(pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty)throw new IOException("已有配对请求，请先完成或取消");
+            if(pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty)throw new IOException(L.T("已有配对请求，请先完成或取消"));
             invitation=null;
             service.Pairing.Close();pairCode=null;
             pairingCancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
@@ -91,21 +92,21 @@ public sealed partial class AppController
                 {
                     var connection=await service.ConnectAsync(address,port,code,expectedId,cancel.Token);
                     await using(connection.Channel)await connection.Channel.SendJsonAsync(new{PairOnly=true},cancel.Token);
-                    notice="双方已确认配对，设备密钥已安全保存";
+                    notice=L.T("双方已确认配对，设备密钥已安全保存");
                 }
-                catch(OperationCanceledException){if(!life.IsCancellationRequested)notice="配对已取消或超时，未建立新的信任";}
+                catch(OperationCanceledException){if(!life.IsCancellationRequested)notice=L.T("配对已取消或超时，未建立新的信任");}
                 catch(Exception ex) when(ex is not OutOfMemoryException)
-                {if(!life.IsCancellationRequested)notice=ex is UnauthorizedAccessException?"配对被拒绝或对方版本不支持双方确认，请检查两端版本":"配对未完成，请检查匹配码、两端版本与局域网连接后重试";}
+                {if(!life.IsCancellationRequested)notice=ex is UnauthorizedAccessException?L.T("配对被拒绝或对方版本不支持双方确认，请检查两端版本"):L.T("配对未完成，请检查匹配码、两端版本与局域网连接后重试");}
                 finally{lock(pairingGate){if(pairingCancel==cancel)pairingCancel=null;}cancel.Dispose();}
             });
         }
-        return new{ok=true,started=true,message="正在验证匹配码，随后请在两端确认设备"};
+        return new{ok=true,started=true,message=L.T("正在验证匹配码，随后请在两端确认设备")};
     }
     private object AnswerPairing(string id,bool accept)
     {
-        if(!pairingRequests.TryGetValue(id,out var request)||DateTimeOffset.UtcNow>=request.Expires)throw new IOException("配对请求已过期");
-        if(!request.Answer.TrySetResult(accept))throw new IOException("此请求已经处理");
-        return new{ok=true,message=accept?"已确认，等待对方确认":"已拒绝配对"};
+        if(!pairingRequests.TryGetValue(id,out var request)||DateTimeOffset.UtcNow>=request.Expires)throw new IOException(L.T("配对请求已过期"));
+        if(!request.Answer.TrySetResult(accept))throw new IOException(L.T("此请求已经处理"));
+        return new{ok=true,message=accept?L.T("已确认，等待对方确认"):L.T("已拒绝配对")};
     }
     private void CancelPairing()
     {

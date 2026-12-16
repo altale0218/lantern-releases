@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Provider;
@@ -28,12 +29,12 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
     public async Task<System.IO.Stream> OpenReceivedPreviewAsync(string path, CancellationToken token)
     {
         try { return await storage.OpenPreview(path, token); }
-        catch (Java.IO.FileNotFoundException) { throw new IOException("文件已移动或删除"); }
-        catch (Java.Lang.SecurityException) { throw new IOException("手机接收目录的读取授权已失效"); }
+        catch (Java.IO.FileNotFoundException) { throw new IOException(L.T("文件已移动或删除")); }
+        catch (Java.Lang.SecurityException) { throw new IOException(L.T("手机接收目录的读取授权已失效")); }
     }
     public async Task ChooseReceiveFolderAsync()
     {
-        if(folderPicker is not null)throw new IOException("文件夹选择器已打开");
+        if(folderPicker is not null)throw new IOException(L.T("文件夹选择器已打开"));
         folderPicker=new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
@@ -115,7 +116,7 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
     public ISecretStore Secrets {get;}=new KeystoreSecrets(activity);
     public async Task<IReadOnlyList<PickedFile>> PickAsync()
     {
-        if(picker is not null)throw new IOException("文件选择器已打开");
+        if(picker is not null)throw new IOException(L.T("文件选择器已打开"));
         picker=new(TaskCreationOptions.RunContinuationsAsynchronously);
         Intent? data;
         try
@@ -128,7 +129,7 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
         var uris=new List<Uri>();
         if(data.ClipData is {} clips)for(int i=0;i<clips.ItemCount;i++){if(clips.GetItemAt(i)?.Uri is {} uri)uris.Add(uri);}
         else if(data.Data is {} uri)uris.Add(uri);
-        if(uris.Count>Transfers.MaxFiles)throw new IOException("一次最多选择 1000 个文件");
+        if(uris.Count>Transfers.MaxFiles)throw new IOException(L.T("一次最多选择 1000 个文件"));
         return await Task.Run<IReadOnlyList<PickedFile>>(() =>
         {
             var selected = new List<(Uri Uri, PickedFile File)>();
@@ -137,11 +138,11 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
                 using var cursor = activity.ContentResolver!.Query(uri, [IOpenableColumns.DisplayName, IOpenableColumns.Size], null, null, null);
                 if (cursor is null || !cursor.MoveToFirst()) continue;
                 string name = cursor.GetString(0) ?? "file";
-                if (cursor.IsNull(1)) throw new IOException("请先将未知大小的云文件保存到本机");
+                if (cursor.IsNull(1)) throw new IOException(L.T("请先将未知大小的云文件保存到本机"));
                 long size = cursor.GetLong(1);
                 string mime = activity.ContentResolver.GetType(uri) ?? "application/octet-stream";
                 var source = new SourceFile(name, size, mime, () =>
-                    Task.FromResult(activity.ContentResolver.OpenInputStream(uri) ?? throw new IOException("无法打开文件")));
+                    Task.FromResult(activity.ContentResolver.OpenInputStream(uri) ?? throw new IOException(L.T("无法打开文件"))));
                 selected.Add((uri, new PickedFile(source, null)));
             }
 
@@ -205,7 +206,7 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
     }
     public Task OpenLocalFileAsync(string file,bool reveal,bool received)
     {
-        if(!received||reveal)throw new IOException("请选择已接收的文件");
+        if(!received||reveal)throw new IOException(L.T("请选择已接收的文件"));
         return storage.OpenFileAsync(file);
     }
     public Task OpenFolderAsync(string folder)
@@ -215,16 +216,16 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
         string root=Path.GetFullPath(Path.Combine(DataDirectory,"Inbox"))+Path.DirectorySeparatorChar;
         if(!Path.GetFullPath(folder).StartsWith(root,StringComparison.Ordinal))throw new IOException("Invalid folder");
         var files=Directory.GetFiles(folder);
-        new AlertDialog.Builder(activity)!.SetTitle("已接收的文件")!.SetItems(files.Select(Path.GetFileName).ToArray()!,(_,args)=>
+        new AlertDialog.Builder(activity)!.SetTitle(L.T("已接收的文件"))!.SetItems(files.Select(Path.GetFileName).ToArray()!,(_,args)=>
         {
             try
             {
                 var uri=ReceivedFiles.Register(files[args.Which]);
                 var intent=new Intent(Intent.ActionView);intent.SetDataAndType(uri,ReceivedFiles.Mime(files[args.Which]));intent.AddFlags(ActivityFlags.GrantReadUriPermission);
-                activity.StartActivity(Intent.CreateChooser(intent,"打开文件"));
+                activity.StartActivity(Intent.CreateChooser(intent,L.T("打开文件")));
             }
-            catch { new AlertDialog.Builder(activity)!.SetMessage("没有可打开此格式的应用")!.SetPositiveButton("确定",(_,_)=>{})!.Show(); }
-        })!.SetNegativeButton("关闭",(_,_)=>{})!.Show();
+            catch { new AlertDialog.Builder(activity)!.SetMessage(L.T("没有可打开此格式的应用"))!.SetPositiveButton(L.T("确定"),(_,_)=>{})!.Show(); }
+        })!.SetNegativeButton(L.T("关闭"),(_,_)=>{})!.Show();
         return Task.CompletedTask;
     }
 }
@@ -257,7 +258,7 @@ public sealed class KeystoreSecrets : ISecretStore
     {
         using var cipher=Cipher.GetInstance("AES/GCM/NoPadding")!;cipher.Init(CipherMode.EncryptMode,store.GetKey("lantern.master.v1",null));cipher.UpdateAAD(Encoding.UTF8.GetBytes(key));
         byte[] plain=Encoding.UTF8.GetBytes(value);
-        try{byte[] encrypted=cipher.DoFinal(plain)!;if(!preferences.Edit()!.PutString(key,Convert.ToBase64String(cipher.GetIV()!.Concat(encrypted).ToArray()))!.Commit())throw new IOException("设备密钥保存失败");}
+        try{byte[] encrypted=cipher.DoFinal(plain)!;if(!preferences.Edit()!.PutString(key,Convert.ToBase64String(cipher.GetIV()!.Concat(encrypted).ToArray()))!.Commit())throw new IOException(L.T("设备密钥保存失败"));}
         finally{System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain);}
         return Task.CompletedTask;
     }

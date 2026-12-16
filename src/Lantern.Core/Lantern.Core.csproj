@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup><PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../ui/locale.js" LogicalName="Lantern.UiText" /></ItemGroup>
 </Project>

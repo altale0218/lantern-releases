@@ -18,8 +18,8 @@ public final class CrashJournal implements Thread.UncaughtExceptionHandler {
         try {
             if(recording.compareAndSet(false,true)) {
                 StringWriter stack=new StringWriter();error.printStackTrace(new PrintWriter(stack));
-                String text=metadata.get()+"\n线程："+thread.getName()+"\n完整 Java 异常：\n"+stack;
-                if(text.length()>65536)text=text.substring(0,65536)+"\n[诊断已截断]";
+                String text=metadata.get()+BootLabels.t("\n线程：")+thread.getName()+BootLabels.t("\n完整 Java 异常：\n")+stack;
+                if(text.length()>65536)text=text.substring(0,65536)+BootLabels.t("\n[诊断已截断]");
                 File pending=new File(destination.getPath()+".tmp");
                 try(FileOutputStream output=new FileOutputStream(pending)) {
                     output.write(text.getBytes(StandardCharsets.UTF_8));output.flush();output.getFD().sync();

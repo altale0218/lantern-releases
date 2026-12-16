@@ -9,7 +9,8 @@ if(!(Test-Path -LiteralPath "$sourceRoot/src/Lantern.Core/Lantern.Core.csproj") 
 # Check the existing export before any cleanup or copy.
 & "$publicRoot/tools/Check-PublicSource.ps1" -StrictExport
 $allowed=@('.cs','.csproj','.java','.xml','.manifest','.js','.cjs','.css','.html','.svg','.ico','.ps1','.md','.txt')
-$reviewedAssets=@('tests/ui/package.json','tests/ui/package-lock.json','src/Lantern.iOS/Info.plist',
+$reviewedAssets=@('src/Lantern.iOS/Locales/zh-Hans.lproj/InfoPlist.strings','src/Lantern.iOS/Locales/zh-Hant.lproj/InfoPlist.strings','src/Lantern.iOS/Locales/en.lproj/InfoPlist.strings','src/Lantern.iOS/Locales/ja.lproj/InfoPlist.strings','src/Lantern.iOS/Locales/ko.lproj/InfoPlist.strings',
+    'tests/ui/package.json','tests/ui/package-lock.json','src/Lantern.iOS/Info.plist',
     'src/Lantern.iOS/PrivacyInfo.xcprivacy','src/Lantern.iOS/Assets.xcassets/Contents.json',
     'src/Lantern.iOS/Assets.xcassets/AppIcon.appiconset/Contents.json','src/Lantern.iOS/Assets.xcassets/AppIcon.appiconset/Lantern.png')
 $expected=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)

@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using UIKit;
 
@@ -64,8 +65,8 @@ internal sealed class ChatBubbleCell:UITableViewCell
         Meta.Text=item.Detail;
         Meta.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
         Accessory=item.Selected?UITableViewCellAccessory.Checkmark:UITableViewCellAccessory.None;
-        AccessibilityLabel=(item.Sent==true?"我发送的，":"收到的，")+item.Title+"，"+item.Detail;
-        AccessibilityHint=item.Failed?"轻点查看失败原因和重试选项":"轻点查看详情";
+        AccessibilityLabel=(item.Sent==true?L.T("我发送的，"):L.T("收到的，"))+item.Title+"，"+item.Detail;
+        AccessibilityHint=item.Failed?L.T("轻点查看失败原因和重试选项"):L.T("轻点查看详情");
     }
     internal void Preview(Row row,UIImage image)
     {

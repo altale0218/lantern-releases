@@ -466,6 +466,14 @@ internal sealed partial class LanternTabs
             Require(!Host.ReadSavedItems().Any(x=>x.Path==entry.Path),"saved file deletion failed");
             stacks[0].PopViewController(false);
             await CheckPeer();
+            foreach(string code in new[]{"en","ja","ko","zh-Hant","zh-Hans"})
+            {
+                await Call(new{type="setting",key="language",value=code});
+                for(int i=0;i<30&&Settings.S("language")!=code;i++)await Task.Delay(100);
+                await Task.Delay(350);
+                Require(Settings.S("language")==code&&Lantern.Core.UiText.Code==code,"Locale switch "+code);
+                Require(stacks[3].TopViewController is SettingsPage&&stacks[3].TabBarItem.Title==Lantern.Core.UiText.T("设置"),"Settings locale "+code);
+            }
             Require(layoutFailures.Count==0,string.Join(" / ",layoutFailures));
             Phase("passed");
         }

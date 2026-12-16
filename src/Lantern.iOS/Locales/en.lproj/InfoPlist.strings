@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "Lantern";
+"NSLocalNetworkUsageDescription" = "Lantern needs to find devices on the same local network for pairing, encrypted transfer, and bidirectional speed testing.";

@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using UIKit;
 
@@ -10,9 +11,9 @@ internal sealed class DeviceInfoController(AppleHost host, string address, int p
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        NavigationItem.Title = "本机信息";
+        NavigationItem.Title = L.T("本机信息");
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Close,
-            (_, _) => DismissViewController(true, null)) { AccessibilityLabel = "关闭" };
+            (_, _) => DismissViewController(true, null)) { AccessibilityLabel = L.T("关闭") };
         TableView.AllowsSelection = false;
         TableView.RowHeight = UITableView.AutomaticDimension;
         TableView.EstimatedRowHeight = 68;
@@ -25,9 +26,9 @@ internal sealed class DeviceInfoController(AppleHost host, string address, int p
         var (symbol, title, value) = indexPath.Row switch
         {
             0 => (host.Platform == "iPadOS" ? "ipad" : "iphone", host.DeviceModel, host.Platform),
-            1 => ("wifi", "局域网地址", address),
-            2 => ("network", "传输端口", port > 0 ? port.ToString() : "等待连接"),
-            _ => ("folder", "接收文件夹", host.ReceiveLocation)
+            1 => ("wifi", L.T("局域网地址"), address),
+            2 => ("network", L.T("传输端口"), port > 0 ? port.ToString() : L.T("等待连接")),
+            _ => ("folder", L.T("接收文件夹"), host.ReceiveLocation)
         };
         var cell = tableView.DequeueReusableCell("info") ?? new UITableViewCell(UITableViewCellStyle.Subtitle, "info");
         var content = cell.DefaultContentConfiguration;

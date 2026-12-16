@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Text.Json;
 
 namespace Lantern.AppLogic;
@@ -6,7 +7,7 @@ namespace Lantern.AppLogic;
 public sealed record ProgressSummary(int Count,long Total,long Completed,double Speed,int Active,string Filter)
 {
     public const int PageSize=40;
-    public const string Explanation="已传输包含等待校验的数据。剩余大小也计入失败或取消任务中尚未传输的部分。速度仅汇总当前筛选下正在传输的任务。";
+    public static string Explanation=>L.T("已传输包含等待校验的数据。剩余大小也计入失败或取消任务中尚未传输的部分。速度仅汇总当前筛选下正在传输的任务。");
     public static bool ActiveTask(JsonElement item)=>item.GetProperty("state").GetString() is
         "connecting" or "waiting" or "queued" or "transferring" or "paused" or "saving";
     public static JsonElement[] Filtered(IEnumerable<JsonElement> tasks,string filter)=>tasks
@@ -28,10 +29,10 @@ public sealed record ProgressSummary(int Count,long Total,long Completed,double 
     }
     public (string Label,string Value,string Hint)[] Metrics(Func<double,string> bytes)=>
     [
-        ("任务总大小",bytes(Total),Count+" 个任务 · "+(Filter=="send"?"仅发送":Filter=="receive"?"仅接收":"发送与接收")),
-        ("已传输大小",bytes(Completed),"剩余 "+bytes(Total-Completed)),
-        ("当前速度",Speed>0?bytes(Speed)+"/s":"—",Speed>0?"按当前筛选汇总":Active>0?"等待传输":"暂无传输"),
-        ("进行中的任务",Active+" 个",Active==0?"暂无进行中的任务":"含等待、暂停与保存")
+        (L.T("任务总大小"),bytes(Total),Count+L.T(" 个任务 · ")+(Filter=="send"?L.T("仅发送"):Filter=="receive"?L.T("仅接收"):L.T("发送与接收"))),
+        (L.T("已传输大小"),bytes(Completed),L.T("剩余 ")+bytes(Total-Completed)),
+        (L.T("当前速度"),Speed>0?bytes(Speed)+"/s":"—",Speed>0?L.T("按当前筛选汇总"):Active>0?L.T("等待传输"):L.T("暂无传输")),
+        (L.T("进行中的任务"),L.Code=="en"?Active.ToString():Active+L.T(" 个"),Active==0?L.T("暂无进行中的任务"):L.T("含等待、暂停与保存"))
     ];
 }
 
@@ -53,19 +54,19 @@ public sealed record ProgressItem(string Id,string Name,string State,bool Sent,s
         int seconds=speed>0?(int)Math.Min(int.MaxValue,Math.Ceiling((size-done)/speed)):0;
         string note=state switch
         {
-            "completed"=>"SHA-256 已校验",
+            "completed"=>L.T("SHA-256 已校验"),
             "failed" when Text("message").Contains("end of the stream",StringComparison.OrdinalIgnoreCase)
-                =>"连接提前中断，请确认对方仍在线后重试。",
-            "failed"=>Text("message") is {Length:>0} error?error:"未完成传输，请检查两端连接。",
-            "transferring" when speed>0=>bytes(speed)+"/s"+(seconds==0?"":seconds<60?$" · 约 {seconds} 秒":$" · 约 {Math.Ceiling(seconds/60d)} 分钟"),
-            "waiting"=>"正在等待对方接收", "saving"=>"正在保存已校验的文件",_=>""
+                =>L.T("连接提前中断，请确认对方仍在线后重试。"),
+            "failed"=>Text("message") is {Length:>0} error?error:L.T("未完成传输，请检查两端连接。"),
+            "transferring" when speed>0=>bytes(speed)+"/s"+(seconds==0?"":seconds<60?L.F($" · 约 {seconds} 秒"):L.F($" · 约 {Math.Ceiling(seconds/60d)} 分钟")),
+            "waiting"=>L.T("正在等待对方接收"), "saving"=>L.T("正在保存已校验的文件"),_=>""
         };
         string status=state switch
         {
-            "completed"=>"已完成","rejected"=>"已拒绝","failed"=>"传输失败","cancelled"=>"已取消",
-            "paused"=>"已暂停","transferring"=>"传输中","waiting"=>"待接收","saving"=>"保存中","queued"=>"排队中",_=>"连接中"
+            "completed"=>L.T("已完成"),"rejected"=>L.T("已拒绝"),"failed"=>L.T("传输失败"),"cancelled"=>L.T("已取消"),
+            "paused"=>L.T("已暂停"),"transferring"=>L.T("传输中"),"waiting"=>L.T("待接收"),"saving"=>L.T("保存中"),"queued"=>L.T("排队中"),_=>L.T("连接中")
         };
-        return new(Text("id"),Text("name"),state,sent,(sent?"发送至 ":"接收自 ")+Text("peer"),
-            (count>0?$"{count} 个文件  ·  ":"")+date,bytes(done)+" / "+bytes(size),ratio,note,status);
+        return new(Text("id"),Text("name"),state,sent,(sent?L.T("发送至 "):L.T("接收自 "))+Text("peer"),
+            (count>0?L.F($"{count} 个文件  ·  "):"")+date,bytes(done)+" / "+bytes(size),ratio,note,status);
     }
 }

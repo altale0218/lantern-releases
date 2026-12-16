@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -63,14 +64,14 @@ public sealed partial class AppController
     {
         endpoint = endpoint.Trim();
         if ((endpoint.Length > 0 || automatic) && !ValidDiagnosticEndpoint(endpoint))
-            throw new IOException("请输入以 /reports 结尾的 HTTPS 日志接收地址");
+            throw new IOException(L.T("请输入以 /reports 结尾的 HTTPS 日志接收地址"));
         lock (diagnosticGate)
         {
             var updated = new DiagnosticOptions(endpoint, automatic);
             WriteDiagnosticFile("diagnostic-settings.json", updated);
             diagnosticOptions = updated;
         }
-        return new { ok = true, message = "诊断设置已保存" };
+        return new { ok = true, message = L.T("诊断设置已保存") };
     }
 
     private void RecordTransferFailure(string direction, string stage, Exception error, UiTask? task)
@@ -92,7 +93,7 @@ public sealed partial class AppController
 
     private async Task<object> UploadDiagnosticsAsync(bool automatic = false)
     {
-        if (!diagnosticUpload.Wait(0)) return new { ok = false, message = "正在上传日志" };
+        if (!diagnosticUpload.Wait(0)) return new { ok = false, message = L.T("正在上传日志") };
         try
         {
             DiagnosticOptions options;
@@ -100,7 +101,7 @@ public sealed partial class AppController
             lock (diagnosticGate) { options = diagnosticOptions; entries = diagnosticEvents.ToArray(); }
             if (automatic && !options.Automatic) return new { ok = false };
             if (!ValidDiagnosticEndpoint(options.Endpoint) || entries.Length == 0)
-                return new { ok = false, message = "请先配置接收地址，并确认有可上传的传输日志" };
+                return new { ok = false, message = L.T("请先配置接收地址，并确认有可上传的传输日志") };
             var id = Guid.NewGuid().ToString("N");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -110,11 +111,11 @@ public sealed partial class AppController
             };
             using var response = await DiagnosticHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (response.StatusCode != HttpStatusCode.Created)
-                return new { ok = false, message = "服务器没有接收日志，可稍后重试" };
-            return new { ok = true, message = "日志已上传，报告编号 " + id };
+                return new { ok = false, message = L.T("服务器没有接收日志，可稍后重试") };
+            return new { ok = true, message = L.T("日志已上传，报告编号 ") + id };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
-        { return new { ok = false, message = "日志上传失败，日志仍在本机" }; }
+        { return new { ok = false, message = L.T("日志上传失败，日志仍在本机") }; }
         finally { diagnosticUpload.Release(); }
     }
 }

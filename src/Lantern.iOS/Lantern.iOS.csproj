@@ -7,8 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationId>com.lantern.transfer</ApplicationId>
-    <ApplicationDisplayVersion>0.7.48</ApplicationDisplayVersion>
-    <ApplicationVersion>81</ApplicationVersion>
+    <ApplicationDisplayVersion>0.7.49</ApplicationDisplayVersion>
+    <ApplicationVersion>82</ApplicationVersion>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>
@@ -16,5 +16,6 @@
     <ProjectReference Include="../Lantern.AppLogic/Lantern.AppLogic.csproj" />
     <TrimmerRootAssembly Include="Lantern.iOS;Lantern.AppLogic;Lantern.Core" />
     <BundleResource Include="PrivacyInfo.xcprivacy" />
+    <BundleResource Include="Locales/**/*.strings" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

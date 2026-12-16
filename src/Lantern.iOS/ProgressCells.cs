@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using Lantern.AppLogic;
 using UIKit;
@@ -10,7 +11,7 @@ internal sealed class ProgressOverviewCell : UITableViewCell
     private readonly UIStackView first=Band(),second=Band();
     private readonly UIView[] tiles=new UIView[4];
     private readonly UILabel[] values=new UILabel[4],hints=new UILabel[4];
-    internal readonly UISegmentedControl Filter=new(new[]{"全部","发送","接收"});
+    internal readonly UISegmentedControl Filter=new(new[]{L.T("全部"),L.SendFilter,L.ReceiveFilter});
     private readonly UILabel count=new(){Font=UIFont.BoldSystemFontOfSize(18),TextColor=UIColor.Label,AdjustsFontSizeToFitWidth=true,MinimumScaleFactor=.7f};
     private readonly UIButton expand=new(UIButtonType.System);
     private bool wide;
@@ -25,7 +26,7 @@ internal sealed class ProgressOverviewCell : UITableViewCell
         SelectionStyle=UITableViewCellSelectionStyle.None;
         BackgroundConfiguration=UIBackgroundConfiguration.ClearConfiguration;
         grid.AddArrangedSubview(first);grid.AddArrangedSubview(second);
-        string[] titles=["任务总大小","已传输大小","当前速度","进行中的任务"];
+        string[] titles=[L.T("任务总大小"),L.T("已传输大小"),L.T("当前速度"),L.T("进行中的任务")];
         for(int i=0;i<4;i++)
         {
             var box=new UIStackView{Axis=UILayoutConstraintAxis.Vertical,Spacing=5,LayoutMarginsRelativeArrangement=true,
@@ -38,7 +39,7 @@ internal sealed class ProgressOverviewCell : UITableViewCell
             (i<2?first:second).AddArrangedSubview(box);
         }
         var explain=new UIButton(UIButtonType.System);
-        explain.SetTitle("统计说明",UIControlState.Normal);
+        explain.SetTitle(L.T("统计说明"),UIControlState.Normal);
         explain.TouchUpInside+=(_,_)=>owner.Explain();
         expand.TouchUpInside+=(_,_)=>owner.ExpandAll();
         var tools=new UIStackView([count,explain,expand]){Axis=UILayoutConstraintAxis.Horizontal,Spacing=14};
@@ -77,9 +78,9 @@ internal sealed class ProgressOverviewCell : UITableViewCell
             values[i].TextColor=i==2&&summary.Speed>0?app.Accent:UIColor.Label;
         }
         Filter.SelectedSegment=summary.Filter switch{"send"=>1,"receive"=>2,_=>0};
-        count.Text="传输任务 "+summary.Count;
+        count.Text=L.T("传输任务 ")+summary.Count;
         expand.Hidden=!hasTasks;
-        expand.SetTitle(summary.Count>ProgressSummary.PageSize?(collapse?"合并已显示":"展开已显示"):(collapse?"全部合并":"全部展开"),UIControlState.Normal);
+        expand.SetTitle(summary.Count>ProgressSummary.PageSize?(collapse?L.T("合并已显示"):L.T("展开已显示")):(collapse?L.T("全部合并"):L.T("全部展开")),UIControlState.Normal);
     }
 }
 
@@ -117,7 +118,7 @@ internal sealed class TransferCell : UITableViewCell
         meter.ProgressTintColor=tone;
         note.Lines=open?0:2;
         note.TextColor=item.Failed?UIColor.SystemRed:UIColor.SecondaryLabel;
-        expand.Text=editing&&item.State is not ("completed" or "cancelled" or "failed" or "rejected")?"任务结束后可选择":"";
+        expand.Text=editing&&item.State is not ("completed" or "cancelled" or "failed" or "rejected")?L.T("任务结束后可选择"):"";
         expand.Hidden=expand.Text=="";
         Accessory=editing&&selected?UITableViewCellAccessory.Checkmark:UITableViewCellAccessory.None;
         UpdateMeter(item,false);

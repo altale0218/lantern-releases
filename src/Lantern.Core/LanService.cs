@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -15,7 +16,7 @@ public static class LocalNetwork
     }
     public static IPAddress Parse(string address)
     {
-        if (!IPAddress.TryParse(address, out var ip) || !IsPrivate(ip)) throw new InvalidDataException("只允许局域网 IPv4 地址");
+        if (!IPAddress.TryParse(address, out var ip) || !IsPrivate(ip)) throw new InvalidDataException(L.T("只允许局域网 IPv4 地址"));
         return ip;
     }
 }
@@ -39,7 +40,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
     public async Task InviteAsync(string id,CancellationToken ct)
     {
         if(!Nearby.TryGetValue(id,out var peer)||Presence(id)=="offline"||id==me.Id)
-            throw new IOException("请刷新附近设备后重试");
+            throw new IOException(L.T("请刷新附近设备后重试"));
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         using var client=new TcpClient();
@@ -234,7 +235,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
                 // Compatible with existing pairing-only clients; heartbeats use the same encrypted control message.
                 if(first.TryGetProperty("PairOnly",out var pairOnly)&&pairOnly.ValueKind==JsonValueKind.True)return;
                 if(first.TryGetProperty("SpeedTest",out _))
-                {if(!speedTests.Wait(0)){await connection.Channel.SendJsonAsync(new SpeedTestReply(1,SpeedTests.RequestId(first),false,"对方正在测速，请稍后重试"),firstTimeout.Token);return;}speedEntered=true;}
+                {if(!speedTests.Wait(0)){await connection.Channel.SendJsonAsync(new SpeedTestReply(1,SpeedTests.RequestId(first),false,L.T("对方正在测速，请稍后重试")),firstTimeout.Token);return;}speedEntered=true;}
                 else if(first.TryGetProperty("Chat",out _))
                 {if(!messages.Wait(0))return;messageEntered=true;}
                 else {if(!transfers.Wait(0)){await connection.Channel.SendJsonAsync(new Decision(false),ct);return;}entered=true;}
@@ -242,7 +243,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             }
         }
         catch(Exception ex) when(ex is not OutOfMemoryException)
-        {if(!ct.IsCancellationRequested&&authenticated)Error?.Invoke("连接已关闭：传输中断或设备已离线");}
+        {if(!ct.IsCancellationRequested&&authenticated)Error?.Invoke(L.T("连接已关闭：传输中断或设备已离线"));}
         finally{client.Dispose();if(entered)transfers.Release();if(messageEntered)messages.Release();if(speedEntered)speedTests.Release();admissions.Release();}
     }
     public Task<AuthenticatedConnection> ConnectAsync(string address,int port,string? code,string? peerId,CancellationToken ct)=>
@@ -306,7 +307,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             Changed?.Invoke();
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
-            catch(Exception ex) when(ex is not OutOfMemoryException){Error?.Invoke("设备状态检查暂不可用，将自动重试");System.Diagnostics.Trace.TraceWarning("Presence retry: {0}",ex.Message);}
+            catch(Exception ex) when(ex is not OutOfMemoryException){Error?.Invoke(L.T("设备状态检查暂不可用，将自动重试"));System.Diagnostics.Trace.TraceWarning("Presence retry: {0}",ex.Message);}
             // A failed probe already spent up to two seconds waiting for a reply.
             // Confirm once promptly rather than adding another full idle interval.
             if(await probePulse.WaitAsync(TimeSpan.FromSeconds(2),ct))

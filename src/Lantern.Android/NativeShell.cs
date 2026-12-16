@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Graphics;
@@ -25,8 +26,8 @@ internal static class ViewData
     public static bool Done(this JsonElement t)=>t.S("state") is "completed" or "failed" or "cancelled" or "rejected";
     public static string Status(this JsonElement t)=>t.S("state") switch
     {
-        "completed"=>"已完成","failed"=>"传输失败","rejected"=>"已拒绝","paused"=>"已暂停","queued"=>"排队中",
-        "waiting"=>"等待确认","cancelled"=>"已取消","transferring"=>"传输中","saving"=>"保存中",_=>"连接中"
+        "completed"=>L.T("已完成"),"failed"=>L.T("传输失败"),"rejected"=>L.T("已拒绝"),"paused"=>L.T("已暂停"),"queued"=>L.T("排队中"),
+        "waiting"=>L.T("等待确认"),"cancelled"=>L.T("已取消"),"transferring"=>L.T("传输中"),"saving"=>L.T("保存中"),_=>L.T("连接中")
     };
 }
 
@@ -65,11 +66,11 @@ internal sealed partial class NativeShell:IDisposable
     private static Color Hex(int rgb)=>new(unchecked((int)0xff000000)|rgb);
     private string NavTitle=>page switch
     {
-        "transfer"=>"传输中心","progress"=>"传输进度","history"=>"设备聊天","settings"=>"设置",
-        "send"=>"确认发送","outbox"=>"待发送文件","chat"=>Peer(key).S("name") is {Length:>0} name?name:"历史会话","speed"=>"双向测速",
-        "device"=>"设备详情","record"=>"记录详情","diagnostics"=>"传输诊断","guide"=>"使用引导",
-        "updates"=>"更新中心","release-notes"=>"更新日志","update-source"=>"更新源","update-channel"=>"更新渠道",
-        "privacy"=>"安全与隐私","local-info"=>"本机信息","options"=>optionTitle,"pair"=>"配对设备",_=>"闪传"
+        "transfer"=>L.T("传输中心"),"progress"=>L.T("传输进度"),"history"=>L.T("设备聊天"),"settings"=>L.T("设置"),
+        "send"=>L.T("确认发送"),"outbox"=>L.T("待发送文件"),"chat"=>Peer(key).S("name") is {Length:>0} name?name:L.T("历史会话"),"speed"=>L.T("双向测速"),
+        "device"=>L.T("设备详情"),"record"=>L.T("记录详情"),"diagnostics"=>L.T("传输诊断"),"guide"=>L.T("使用引导"),
+        "updates"=>L.T("更新中心"),"release-notes"=>L.T("更新日志"),"update-source"=>L.T("更新源"),"update-channel"=>L.T("更新渠道"),
+        "privacy"=>L.T("安全与隐私"),"local-info"=>L.T("本机信息"),"options"=>optionTitle,"pair"=>L.T("配对设备"),_=>L.T("闪传")
     };
     private bool Primary=>page is "transfer" or "progress" or "history" or "settings";
     private JsonElement Peer(string id)=>peers.FirstOrDefault(p=>p.B("trusted")&&p.S("conversationKey")==id);
@@ -180,7 +181,8 @@ internal sealed partial class NativeShell:IDisposable
         bool wasDark=dark;
         Color oldBackground=background;
         dark=(scheme=="system"?host.SystemTheme:scheme)=="dark";
-        var next=$"{dark}/{settings.S("accent")}/{settings.N("fontScale")}/{settings.N("uiScale")}/{owner.Resources!.Configuration!.Orientation}";
+        if(page=="options"&&key=="language"){optionTitle=L.T("语言");choices=L.Options();}
+        var next=$"{L.Code}/{dark}/{settings.S("accent")}/{settings.N("fontScale")}/{settings.N("uiScale")}/{owner.Resources!.Configuration!.Orientation}";
         if(style!=next)
         {
             style=next;themeRevision++;chrome="";
@@ -220,7 +222,7 @@ internal sealed partial class NativeShell:IDisposable
     {
         if(disposed||owner.IsFinishing||action==null)return;
         try{action();}
-        catch(Exception ex) when(ex is not OutOfMemoryException){Notify("当前操作未完成，请稍后重试");}
+        catch(Exception ex) when(ex is not OutOfMemoryException){Notify(L.T("当前操作未完成，请稍后重试"));}
     }
     private void Notify(string text)
     {
@@ -237,7 +239,7 @@ internal sealed partial class NativeShell:IDisposable
             if(refresh)await Refresh();
             return result;
         }
-        catch(Exception ex)when(ex is not OutOfMemoryException){Notify("操作暂时无法完成，请重试");return default;}
+        catch(Exception ex)when(ex is not OutOfMemoryException){Notify(L.T("操作暂时无法完成，请重试"));return default;}
     }
     private void HideKeyboard()
     {
@@ -355,7 +357,7 @@ internal sealed partial class NativeShell:IDisposable
         catch(Exception e)when(e is not OutOfMemoryException)
         {
             if(!disposed&&page=="pair")Back();
-            Notify("暂时无法打开，请重试");
+            Notify(L.T("暂时无法打开，请重试"));
         }
     }
     public void Dispose()

@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -59,8 +60,8 @@ public sealed class TransferNotifications(Activity activity)
     private void EnsureChannel()
     {
         if(channelCreated)return;
-        using var channel=new NotificationChannel(ChannelId,"文件传输进度（静默）",NotificationImportance.Low);
-        channel.Description="静默更新进度、速度与结果，不反复弹出或发声。";
+        using var channel=new NotificationChannel(ChannelId,L.T("文件传输进度（静默）"),NotificationImportance.Low);
+        channel.Description=L.T("静默更新进度、速度与结果，不反复弹出或发声。");
         channel.SetSound(null,null);channel.EnableVibration(false);channel.LockscreenVisibility=NotificationVisibility.Private;
         Manager.CreateNotificationChannel(channel);
         channelCreated=true;
@@ -99,7 +100,7 @@ public sealed class TransferNotifications(Activity activity)
             .SetProgress(100,frame.Percent,frame.Indeterminate);
         using var publicBuilder=new Notification.Builder(activity,ChannelId);
         using var publicVersion=publicBuilder.SetSmallIcon(Resource.Drawable.ic_transfer_notification)
-            .SetContentTitle("闪传 · 文件传输").SetContentText("解锁查看传输状态").Build();
+            .SetContentTitle(L.T("闪传 · 文件传输")).SetContentText(L.T("解锁查看传输状态")).Build();
         builder.SetPublicVersion(publicVersion);
         if(preview||!frame.Ongoing)builder.SetTimeoutAfter(preview?seconds*1000:8000);
         if(island)
@@ -118,14 +119,14 @@ public sealed class TransferNotifications(Activity activity)
     {
         try
         {
-            if(previewStop is not null){StopPreview();return "通知测试已停止。";}
-            if(!CanNotify()){RequestPermission();return "请允许系统通知后再开启测试。";}
+            if(previewStop is not null){StopPreview();return L.T("通知测试已停止。");}
+            if(!CanNotify()){RequestPermission();return L.T("请允许系统通知后再开启测试。");}
             previewStop=new();previewUntil=SystemClock.ElapsedRealtime()+20000;
             bool island=useIsland&&appIdConfigured&&focusAllowed==true&&protocol>=2;
             _=RunPreviewAsync(previewStop,island);
-            return island?"已开始 20 秒测试，可切回桌面观察。":"未取得超级岛准入，已改为 20 秒普通静默通知测试。";
+            return island?L.T("已开始 20 秒测试，可切回桌面观察。"):L.T("未取得超级岛准入，已改为 20 秒普通静默通知测试。");
         }
-        catch(Exception ex){Android.Util.Log.Warn("Lantern.Island",ex.ToString());return "系统未能显示测试通知，请检查通知设置。";}
+        catch(Exception ex){Android.Util.Log.Warn("Lantern.Island",ex.ToString());return L.T("系统未能显示测试通知，请检查通知设置。");}
     }
     private async Task RunPreviewAsync(CancellationTokenSource source,bool island)
     {
@@ -136,7 +137,7 @@ public sealed class TransferNotifications(Activity activity)
                 int remaining=Math.Max(0,(int)Math.Ceiling((previewUntil-SystemClock.ElapsedRealtime())/1000d));
                 if(remaining==0)break;
                 int progress=Math.Clamp((20-remaining)*5,0,99);
-                using var notification=Build(new("传输通知测试",$"模拟进度 {progress}% · 剩余 {remaining} 秒 · 未发送文件",$"{remaining}秒",progress,false,true,1),island,true,remaining);
+                using var notification=Build(new(L.T("传输通知测试"),L.F($"模拟进度 {progress}% · 剩余 {remaining} 秒 · 未发送文件"),L.F($"{remaining}秒"),progress,false,true,1),island,true,remaining);
                 Manager.Notify(PreviewId,notification);
                 await Task.Delay((int)Math.Min(4000,Math.Max(1,previewUntil-SystemClock.ElapsedRealtime())),source.Token);
             }
@@ -172,10 +173,10 @@ public sealed class TransferNotifications(Activity activity)
         var prefs=activity.GetSharedPreferences("lantern.notifications",FileCreationMode.Private)!;
         if(prefs.GetBoolean("invited",false))return;
         invitationShown=true;prefs.Edit()!.PutBoolean("invited",true)!.Apply();
-        new AlertDialog.Builder(activity)!.SetTitle("允许显示传输通知？")!
-            .SetMessage("通知栏可显示当前传输进度、速度与结果。默认不显示文件名，可在设置中关闭；不允许通知仍可在应用内传输。")!
-            .SetPositiveButton("允许通知",(_,_)=>RequestPermission())!
-            .SetNegativeButton("暂不",(_,_)=>{})!.Show();
+        new AlertDialog.Builder(activity)!.SetTitle(L.T("允许显示传输通知？"))!
+            .SetMessage(L.T("通知栏可显示当前传输进度、速度与结果。默认不显示文件名，可在设置中关闭；不允许通知仍可在应用内传输。"))!
+            .SetPositiveButton(L.T("允许通知"),(_,_)=>RequestPermission())!
+            .SetNegativeButton(L.T("暂不"),(_,_)=>{})!.Show();
     }
     public void OpenSettings()
     {

@@ -1,9 +1,10 @@
+using L = Lantern.Core.UiText;
 namespace Lantern.AppLogic;
 
 public static class AppBrand
 {
-    public const string Name="闪传 Lantern";
-    public const string Motto="同一网络，文件轻松互传";
+    public static string Name=>L.T("闪传 Lantern");
+    public static string Motto=>L.T("同一网络，文件轻松互传");
 }
 
 // Unknown status is deliberately silent; Internet reachability is not required for LAN transfers.

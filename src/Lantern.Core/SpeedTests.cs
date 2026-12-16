@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -10,7 +11,7 @@ public sealed record SpeedTestReply(int SpeedTest,string Id,bool Accept,string? 
 public sealed record SpeedTestMeasurement(long Bytes,double Seconds,double BytesPerSecond,bool Verified);
 public sealed record SpeedTestProgress(string Direction,long Bytes,double Seconds,double BytesPerSecond,SpeedTestMeasurement? Result=null);
 public sealed record SpeedTestResult(SpeedTestMeasurement Upload,SpeedTestMeasurement Download);
-public sealed class SpeedTestUnsupportedException() : IOException("未收到兼容的测速响应，请确认对方在线且双端均为 0.7.0 或以上");
+public sealed class SpeedTestUnsupportedException() : IOException(L.T("未收到兼容的测速响应，请确认对方在线且双端均为 0.7.0 或以上"));
 
 // Runs only inside an already authenticated SecureChannel. No file-system access or peer clock is used.
 public static class SpeedTests
@@ -22,7 +23,7 @@ public static class SpeedTests
     {
         if(request.SpeedTest!=1||!Guid.TryParseExact(request.Id,"N",out _)||request.DurationMs is <250 or >5000||
            request.MaxBytes is <1048576 or >MaxDirectionBytes||request.ChunkBytes is <65536 or >1048576||request.ChunkBytes%65536!=0)
-            throw new InvalidDataException("测速请求超出协议限制");
+            throw new InvalidDataException(L.T("测速请求超出协议限制"));
     }
     public static string RequestId(JsonElement request)=>request.TryGetProperty("Id",out var id)&&id.ValueKind==JsonValueKind.String&&Guid.TryParseExact(id.GetString(),"N",out _)?id.GetString()!:"";
     private static SpeedTestMeasurement Measurement(long bytes,long start)
@@ -41,7 +42,7 @@ public static class SpeedTests
             try{reply=await channel.ReceiveJsonAsync<SpeedTestReply>(negotiation.Token);}
             catch(Exception ex) when(ex is EndOfStreamException or JsonException){throw new SpeedTestUnsupportedException();}
             if(reply.SpeedTest!=1||reply.Id!=request.Id)throw new SpeedTestUnsupportedException();
-            if(!reply.Accept)throw new IOException(reply.Message is {Length:>0 and <=200}?reply.Message:"对方暂时无法测速");
+            if(!reply.Accept)throw new IOException(reply.Message is {Length:>0 and <=200}?reply.Message:L.T("对方暂时无法测速"));
         }
         var upload=await SendBurstAsync(channel,request,"upload",progress,ct);
         var download=await ReceiveBurstAsync(channel,request,"download",progress,ct);
@@ -74,7 +75,7 @@ public static class SpeedTests
             byte[] end=new byte[json.Length+1];end[0]=2;json.CopyTo(end,1);await channel.SendAsync(end,ct);
             var receipt=await channel.ReceiveJsonAsync<BurstReceipt>(ct);
             if(receipt.Id!=request.Id||receipt.Direction!=direction||receipt.Bytes!=total||!receipt.Verified||!HashEquals(receipt.Sha256,hash))
-                throw new CryptographicException("测速数据未收到有效校验回执");
+                throw new CryptographicException(L.T("测速数据未收到有效校验回执"));
             var result=Measurement(total,start);progress(new(direction,total,result.Seconds,result.BytesPerSecond,result));return result;
         }
         finally{CryptographicOperations.ZeroMemory(buffer);}
@@ -91,21 +92,21 @@ public static class SpeedTests
             while(true)
             {
                 int count=await channel.ReceiveIntoAsync(frame.AsMemory(0,capacity),ct);
-                if(count<2)throw new InvalidDataException("测速数据帧无效");
+                if(count<2)throw new InvalidDataException(L.T("测速数据帧无效"));
                 if(frame[0]==1)
                 {
                     int length=count-1;
-                    if(length!=Math.Min(request.ChunkBytes,request.MaxBytes-total))throw new InvalidDataException("测速数据超出协定大小");
+                    if(length!=Math.Min(request.ChunkBytes,request.MaxBytes-total))throw new InvalidDataException(L.T("测速数据超出协定大小"));
                     digest.AppendData(frame,1,length);total+=length;
                     if(Stopwatch.GetElapsedTime(last).TotalMilliseconds>=150)
                     {var sample=Measurement(total,start);progress(new(direction,total,sample.Seconds,sample.BytesPerSecond));last=Stopwatch.GetTimestamp();}
                     continue;
                 }
-                if(frame[0]!=2||count>1024)throw new InvalidDataException("测速结束帧无效");
-                var end=JsonSerializer.Deserialize<BurstEnd>(frame.AsSpan(1,count-1))??throw new InvalidDataException("测速数据无效");
+                if(frame[0]!=2||count>1024)throw new InvalidDataException(L.T("测速结束帧无效"));
+                var end=JsonSerializer.Deserialize<BurstEnd>(frame.AsSpan(1,count-1))??throw new InvalidDataException(L.T("测速数据无效"));
                 string hash=Convert.ToHexString(digest.GetHashAndReset());
                 if(total<1||end.Id!=request.Id||end.Direction!=direction||end.Bytes!=total||!HashEquals(end.Sha256,hash))
-                    throw new CryptographicException("测速数据完整性校验失败");
+                    throw new CryptographicException(L.T("测速数据完整性校验失败"));
                 var result=Measurement(total,start);
                 await channel.SendJsonAsync(new BurstReceipt(request.Id,direction,total,hash,true),ct);
                 progress(new(direction,total,result.Seconds,result.BytesPerSecond,result));return result;

@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using Foundation;
 using UIKit;
@@ -10,9 +11,9 @@ internal sealed class Conversations : NativeList
 {
     private readonly Action<string>? select;
     private string search="",activeKey="";
-    internal readonly UISearchTextField SearchBox=new(CGRect.Empty){Placeholder="搜索设备或消息",ReturnKeyType=UIReturnKeyType.Search};
+    internal readonly UISearchTextField SearchBox=new(CGRect.Empty){Placeholder=L.T("搜索设备或消息"),ReturnKeyType=UIReturnKeyType.Search};
     private readonly UIView header=new(new CGRect(0,0,320,56));
-    internal Conversations(LanternTabs app,Action<string>? select=null):base(app,"设备聊天",UITableViewStyle.Plain){this.select=select;}
+    internal Conversations(LanternTabs app,Action<string>? select=null):base(app,L.T("设备聊天"),UITableViewStyle.Plain){this.select=select;}
     protected override bool UpdateButton=>select==null;
     protected override bool ShowDisclosure=>false;
     private const int CardInset=16;
@@ -21,7 +22,7 @@ internal sealed class Conversations : NativeList
         base.ViewDidLoad();
         TableView.SeparatorStyle=UITableViewCellSeparatorStyle.None;
         TableView.SectionHeaderTopPadding=0;
-        SearchBox.AccessibilityLabel="搜索设备或消息";
+        SearchBox.AccessibilityLabel=L.T("搜索设备或消息");
         SearchBox.EditingChanged+=(_,_)=>{search=SearchBox.Text?.Trim()??"";Render();};
         SearchBox.ShouldReturn=_=>{SearchBox.ResignFirstResponder();return true;};
         header.AddSubview(SearchBox);
@@ -59,16 +60,16 @@ internal sealed class Conversations : NativeList
             var d=devices.GetValueOrDefault(key);
             var history=byKey.GetValueOrDefault(key,[]);
             var last=history.FirstOrDefault();
-            var name=d.B("trusted")?d.S("name"):last.S("peer")+" · 历史会话";
+            var name=d.B("trusted")?d.S("name"):last.S("peer")+L.T(" · 历史会话");
             if(search!=""&&!name.Contains(search,StringComparison.OrdinalIgnoreCase)&&!history.Any(t=>(t.S("chatText")+t.S("name")).Contains(search,StringComparison.OrdinalIgnoreCase)))continue;
             string preview=last.S("kind")=="text"?last.S("chatText"):last.S("name");
             preview=preview.Replace('\n',' ').Replace('\r',' ').Trim();
             if(preview.Length>50)preview=preview[..(char.IsHighSurrogate(preview[49])?49:50)]+"…";
-            string status=d.B("trusted")?d.S("connectionLabel"):"已解除配对";
+            string status=d.B("trusted")?d.S("connectionLabel"):L.T("已解除配对");
             rows.Add(new(d.B("trusted")?d.Device():"archivebox",name,status+"   "+last.When()+(preview.Length>0?"\n"+preview:""),()=>Open(key),
                 Color:d.B("online")?App.Accent:UIColor.SecondaryLabel,Highlighted:activeKey==key));
         }
-        if(rows.Count==0)rows.Add(search!=""?new("magnifyingglass","没有匹配的会话"):new("bubble.left.and.bubble.right","与设备开始聊天","先与同一网络下的设备配对。",()=>App.Sheet(new PairPage(App,default))));
+        if(rows.Count==0)rows.Add(search!=""?new("magnifyingglass",L.T("没有匹配的会话")):new("bubble.left.and.bubble.right",L.T("与设备开始聊天"),L.T("先与同一网络下的设备配对。"),()=>App.Sheet(new PairPage(App,default))));
         yield return new("",rows.ToArray());
     }
 }
@@ -85,7 +86,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
     private Conversations? sidebar;
     private UIView? divider;
     private bool wide;
-    private readonly UILabel empty=new(){Text="选择左侧设备开始聊天",Font=UIFont.PreferredHeadline,
+    private readonly UILabel empty=new(){Text=L.T("选择左侧设备开始聊天"),Font=UIFont.PreferredHeadline,
         TextColor=UIColor.SecondaryLabel,TextAlignment=UITextAlignment.Center,Lines=0,TranslatesAutoresizingMaskIntoConstraints=false};
     private UIBarButtonItem[] actions=[];
     private UIBarButtonItem? updateItem;
@@ -101,8 +102,8 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
         var keyboard=root.KeyboardLayoutGuide;
         UIBarButtonItem Button(string icon,string label,Action action)=>
             new(UIImage.GetSystemImage(icon)!,UIBarButtonItemStyle.Plain,(_,_)=>action()){AccessibilityLabel=label};
-        updateItem=Button("arrow.down.circle","更新中心",()=>NavigationController?.PushViewController(new UpdatePage(app),true));
-        actions=[Button("ellipsis.circle","会话操作",()=>log.Manage()),Button("magnifyingglass","搜索聊天",()=>log.Search())];
+        updateItem=Button("arrow.down.circle",L.T("更新中心"),()=>NavigationController?.PushViewController(new UpdatePage(app),true));
+        actions=[Button("ellipsis.circle",L.T("会话操作"),()=>log.Manage()),Button("magnifyingglass",L.T("搜索聊天"),()=>log.Search())];
         UIView Embed(UIViewController child)
         {
             AddChildViewController(child);
@@ -127,7 +128,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
         var list=Embed(log);
         SetContentScrollView(log.TableView,NSDirectionalRectEdge.Top);
         input.BackgroundColor=UIColor.SecondarySystemGroupedBackground;
-        input.AccessibilityLabel="输入消息";input.Layer.CornerRadius=18;
+        input.AccessibilityLabel=L.T("输入消息");input.Layer.CornerRadius=18;
         input.TextContainerInset=new UIEdgeInsets(10,10,10,10);
         input.AdjustsFontForContentSizeCategory=true;
         input.Changed+=(_,_)=>{app.Drafts[key]=input.Text??"";Resize();send.Enabled=Device.B("online")&&!sending&&!string.IsNullOrWhiteSpace(input.Text);};
@@ -138,7 +139,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
             button.WidthAnchor.ConstraintEqualTo(44).Active=true;
             button.HeightAnchor.ConstraintEqualTo(44).Active=true;
         }
-        Icon(send,"arrow.up.circle.fill","发送消息");Icon(attach,"plus.circle","添加文件");
+        Icon(send,"arrow.up.circle.fill",L.T("发送消息"));Icon(attach,"plus.circle",L.T("添加文件"));
         send.TouchUpInside+=(_,_)=>Send();
         attach.TouchUpInside+=(_,_)=>{if(Device.B("online"))_=SendPage.Pick(app,key);};
         composer.TranslatesAutoresizingMaskIntoConstraints=false;
@@ -197,7 +198,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
         log.View!.Hidden=!reading;
         NavigationItem.RightBarButtonItems=reading?actions:[updateItem!];
         NavigationItem.LeftBarButtonItem=sidebar!=null&&!wide&&reading?
-            new UIBarButtonItem(UIImage.GetSystemImage("chevron.backward")!,UIBarButtonItemStyle.Plain,(_,_)=>Open("")){AccessibilityLabel="返回会话列表"}:null;
+            new UIBarButtonItem(UIImage.GetSystemImage("chevron.backward")!,UIBarButtonItemStyle.Plain,(_,_)=>Open("")){AccessibilityLabel=L.T("返回会话列表")}:null;
         SetContentScrollView(railOnly?sidebar!.TableView:log.TableView,NSDirectionalRectEdge.Top);
         UpdateComposer();
     }
@@ -221,7 +222,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
     {
         var peer=Device;
         bool online=peer.B("online");
-        Title=key==""?"设备聊天":peer.B("trusted")?peer.S("name")+(online?"":" · "+peer.S("connectionLabel")):"历史会话";
+        Title=key==""?L.T("设备聊天"):peer.B("trusted")?peer.S("name")+(online?"":" · "+peer.S("connectionLabel")):L.T("历史会话");
         attach.Enabled=online&&!sending;send.Enabled=online&&!sending&&!string.IsNullOrWhiteSpace(input.Text);
         input.Editable=peer.B("trusted");
         input.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(16*app.FontScale));
@@ -244,7 +245,7 @@ internal sealed class ChatView(LanternTabs app,string initial):UIViewController
     }
 }
 
-internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消息",UITableViewStyle.Plain)
+internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,L.T("消息"),UITableViewStyle.Plain)
 {
     private string key="",query="",latest="";
     internal string ActiveKey=>key;
@@ -309,27 +310,27 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
     private JsonElement[] History()=>App.Tasks.Where(t=>t.S("conversationKey")==key).ToArray();
     internal void Manage()
     {
-        var menu=UIAlertController.Create("会话操作",null,UIAlertControllerStyle.Alert);
-        menu.AddAction(UIAlertAction.Create("更新中心",UIAlertActionStyle.Default,async _=>
+        var menu=UIAlertController.Create(L.T("会话操作"),null,UIAlertControllerStyle.Alert);
+        menu.AddAction(UIAlertAction.Create(L.T("更新中心"),UIAlertActionStyle.Default,async _=>
         {
             await Task.Delay(350);if(ViewIfLoaded?.Window!=null)Push(new UpdatePage(App));
         }));
-        menu.AddAction(UIAlertAction.Create(managing?"结束多选":"选择记录",UIAlertActionStyle.Default,_=>{managing=!managing;selected.Clear();Render();}));
-        menu.AddAction(UIAlertAction.Create("清空本会话记录",UIAlertActionStyle.Destructive,async _=>
+        menu.AddAction(UIAlertAction.Create(managing?L.T("结束多选"):L.T("选择记录"),UIAlertActionStyle.Default,_=>{managing=!managing;selected.Clear();Render();}));
+        menu.AddAction(UIAlertAction.Create(L.T("清空本会话记录"),UIAlertActionStyle.Destructive,async _=>
         {
             string[] ids=History().Where(t=>t.Done()).Select(t=>t.S("id")).ToArray();
             await Task.Delay(400);
             ProgressPage.Delete(App,ids,()=>{managing=false;selected.Clear();Render();});
         }));
-        menu.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
+        menu.AddAction(UIAlertAction.Create(L.T("取消"),UIAlertActionStyle.Cancel,null));
         App.Presenter().PresentViewController(menu,true,null);
     }
     internal void Search()
     {
-        var alert=UIAlertController.Create("查找聊天记录",null,UIAlertControllerStyle.Alert);
-        alert.AddTextField(f=>{f.Placeholder="消息或文件名";f.Text=query;});
-        alert.AddAction(UIAlertAction.Create("取消",UIAlertActionStyle.Cancel,null));
-        alert.AddAction(UIAlertAction.Create("查找",UIAlertActionStyle.Default,_=>{query=alert.TextFields![0].Text?.Trim()??"";Render();}));
+        var alert=UIAlertController.Create(L.T("查找聊天记录"),null,UIAlertControllerStyle.Alert);
+        alert.AddTextField(f=>{f.Placeholder=L.T("消息或文件名");f.Text=query;});
+        alert.AddAction(UIAlertAction.Create(L.T("取消"),UIAlertActionStyle.Cancel,null));
+        alert.AddAction(UIAlertAction.Create(L.T("查找"),UIAlertActionStyle.Default,_=>{query=alert.TextFields![0].Text?.Trim()??"";Render();}));
         App.Presenter().PresentViewController(alert,true,null);
     }
     protected override IEnumerable<Group> Build()
@@ -337,10 +338,10 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
         if(key=="")yield break;
         var items=History();
         latest=items.FirstOrDefault().S("id");
-        if(query!="")yield return new("",[new("xmark.circle","结束搜索",query,()=>{query="";Render();Latest();})]);
+        if(query!="")yield return new("",[new("xmark.circle",L.T("结束搜索"),query,()=>{query="";Render();Latest();})]);
         selected.IntersectWith(items.Where(t=>t.Done()).Select(t=>t.S("id")));
-        if(managing)yield return new("",[selected.Count==0?new("","请选择已结束的记录"):
-            new("trash",$"删除选中的 {selected.Count} 条记录","",()=>ProgressPage.Delete(App,selected.ToArray(),()=>{managing=false;selected.Clear();Render();}),Danger:true)]);
+        if(managing)yield return new("",[selected.Count==0?new("",L.T("请选择已结束的记录")):
+            new("trash",L.F($"删除选中的 {selected.Count} 条记录"),"",()=>ProgressPage.Delete(App,selected.ToArray(),()=>{managing=false;selected.Clear();Render();}),Danger:true)]);
         var rows=new List<Row>();
         foreach(var item in items.Reverse())
         {
@@ -350,12 +351,12 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
             if(!title.Contains(query,StringComparison.OrdinalIgnoreCase))continue;
             string status=item.S("state") switch
             {
-                "completed"=>sent?"已送达":"",
-                "failed"=>"发送失败",
-                "queued" or "connecting" or "transferring" when text=>"发送中",
+                "completed"=>sent?L.T("已送达"):"",
+                "failed"=>L.T("发送失败"),
+                "queued" or "connecting" or "transferring" when text=>L.T("发送中"),
                 _=>item.Status()
             };
-            if(!sent&&item.S("state")=="failed")status="接收失败";
+            if(!sent&&item.S("state")=="failed")status=L.T("接收失败");
             string detail=string.Join(" · ",new[]{text?"":Bytes(item.N("total")),item.When(),status}.Where(x=>x.Length>0));
             var first=item.Items("files").FirstOrDefault();
             rows.Add(new(text?"":ProgressPage.FileIcon(first),title,detail,()=>
@@ -365,7 +366,7 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
                 Render();
             },Selected:selected.Contains(id),Sent:sent,ThumbnailTask:id,FileId:first.B("hasPreview")?first.S("id"):null,Failed:item.S("state")=="failed"));
         }
-        if(rows.Count==0)rows.Add(new("bubble.left.and.bubble.right",query==""?"开始对话":"没有搜索结果"));
+        if(rows.Count==0)rows.Add(new("bubble.left.and.bubble.right",query==""?L.T("开始对话"):L.T("没有搜索结果")));
         yield return new("",rows.ToArray());
     }
 }

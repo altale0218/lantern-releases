@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using Lantern.AppLogic;
 using System.Text.Json;
@@ -6,7 +7,7 @@ using static Lantern.iOS.Values;
 
 namespace Lantern.iOS;
 
-internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度")
+internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输进度"))
 {
     private string filter="";
     private readonly HashSet<string> expanded=[];
@@ -15,21 +16,21 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
     protected override bool UpdateButton=>true;
     protected override void Buttons()
     {
-        NavigationItem.LeftBarButtonItem=new UIBarButtonItem(editing?"取消":"批量管理",UIBarButtonItemStyle.Plain,(_,_)=>{
+        NavigationItem.LeftBarButtonItem=new UIBarButtonItem(editing?L.T("取消"):L.T("批量管理"),UIBarButtonItemStyle.Plain,(_,_)=>{
             editing=!editing;chosen.Clear();Buttons();Render();
         });
         NavigationItem.RightBarButtonItems=editing?
-            [Button("trash","删除选中记录",()=>Delete(App,chosen.ToArray(),()=>{chosen.Clear();editing=false;Buttons();Render();}))]:
-            [Updates(),Button("folder","接收文件",()=>Push(new ReceivedPage(App)))];
+            [Button("trash",L.T("删除选中记录"),()=>Delete(App,chosen.ToArray(),()=>{chosen.Clear();editing=false;Buttons();Render();}))]:
+            [Updates(),Button("folder",L.T("接收文件"),()=>Push(new ReceivedPage(App)))];
     }
     internal static void Delete(LanternTabs app,string[] ids,Action after)
     {
-        if(ids.Length is 0 or >500){app.Message("请选择记录","一次可删除 1 至 500 条已结束的记录。");return;}
+        if(ids.Length is 0 or >500){app.Message(L.T("请选择记录"),L.T("一次可删除 1 至 500 条已结束的记录。"));return;}
         bool files=app.Tasks.Any(t=>ids.Contains(t.S("id"))&&t.S("kind")!="text");
-        app.Message($"删除 {ids.Length} 条记录？",files?"记录无法恢复。已保存的文件仍可在「传输 → 接收文件」中管理。":"只删除本机消息，删除后无法恢复。",async ()=>
+        app.Message(L.F($"删除 {ids.Length} 条记录？"),files?L.T("记录无法恢复。已保存的文件仍可在「传输 → 接收文件」中管理。"):L.T("只删除本机消息，删除后无法恢复。"),async ()=>
         {
             if((await app.Call(new{type="delete-records",ids,confirmed=true})).B("ok"))after();
-        },"删除记录",true);
+        },L.T("删除记录"),true);
     }
     internal static string FileIcon(JsonElement f)
     {
@@ -49,7 +50,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
     private bool wide;
     private JsonElement[] visible=[];
     private ProgressSummary? summary;
-    internal void Explain()=>App.Message("统计说明",ProgressSummary.Explanation);
+    internal void Explain()=>App.Message(L.T("统计说明"),ProgressSummary.Explanation);
     internal void FilterBy(int index)
     {
         filter=index switch{1=>"send",2=>"receive",_=>""};chosen.Clear();limit=ProgressSummary.PageSize;Render();
@@ -90,7 +91,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             var job=visible.First(t=>t.S("id")==row.Title);
             var options=Operations(App,job,false).ToList();
             if(job.S("direction")=="receive"&&job.S("folder")!=""&&job.S("state")=="completed")
-                options.Add(new("","打开文件","",()=>_=App.Call(new{type="open-folder",id=row.Title})));
+                options.Add(new("",L.T("打开文件"),"",()=>_=App.Call(new{type="open-folder",id=row.Title})));
             options.Add(new("",row.Detail,"",row.Tap));
             var cell=tableView.DequeueReusableCell("action-bar") as ActionBarCell??new ActionBarCell();
             cell.Bind(App,options);
@@ -110,7 +111,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         if(editing)
         {
             if(NavigationItem.RightBarButtonItems?.FirstOrDefault() is {} delete)delete.Enabled=chosen.Count>0;
-            yield return new("",[new("",$"已选 {chosen.Count} 条",chosen.Count>0?"取消全选":"选择已显示的结束任务（最多 500 条）",()=>
+            yield return new("",[new("",L.F($"已选 {chosen.Count} 条"),chosen.Count>0?L.T("取消全选"):L.T("选择已显示的结束任务（最多 500 条）"),()=>
             {
                 if(chosen.Count>0)chosen.Clear();else foreach(var id in eligible.Take(500))chosen.Add(id);
                 Render();
@@ -118,7 +119,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         }
         if(jobs.Length==0)
         {
-            yield return new("",[new("tray","暂无传输任务",filter==""?"去选择文件":"查看全部任务",()=>{if(filter=="")App.Select(0);else FilterBy(0);})]);
+            yield return new("",[new("tray",L.T("暂无传输任务"),filter==""?L.T("去选择文件"):L.T("查看全部任务"),()=>{if(filter=="")App.Select(0);else FilterBy(0);})]);
         }
         foreach(var job in visible)
         {
@@ -136,7 +137,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             };
             if(!editing)
             {
-                rows.Add(new("task-actions",id,open?"收起详情":"文件详情",rows[0].Tap));
+                rows.Add(new("task-actions",id,open?L.T("收起详情"):L.T("文件详情"),rows[0].Tap));
                 if(open)
                 {
                     rows.AddRange(Files(App,job));
@@ -145,27 +146,27 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             }
             yield return new("",rows.ToArray());
         }
-        if(jobs.Length>visible.Length)yield return new("",[new("","加载更多任务",$"剩余 {jobs.Length-visible.Length} 项",()=>{limit+=ProgressSummary.PageSize;Render();})]);
+        if(jobs.Length>visible.Length)yield return new("",[new("",L.T("加载更多任务"),L.F($"剩余 {jobs.Length-visible.Length} 项"),()=>{limit+=ProgressSummary.PageSize;Render();})]);
     }
 
     internal static IEnumerable<Row> Operations(LanternTabs app,JsonElement job,bool includeError=true)
     {
         string id=job.S("id");
         if(job.S("state") is "paused" or "transferring")
-            yield return new("pause.circle",job.S("state")=="paused"?"继续传输":"暂停传输","",()=>_=app.Call(new{type="pause",id}));
+            yield return new("pause.circle",job.S("state")=="paused"?L.T("继续传输"):L.T("暂停传输"),"",()=>_=app.Call(new{type="pause",id}));
         if(!job.Done()&&job.S("state")!="saving")
-            yield return new("xmark.circle","取消传输","",()=>app.Message("取消传输？",job.S("name"),()=>_=app.Call(new{type="cancel",id}),"停止传输",true),Danger:true);
+            yield return new("xmark.circle",L.T("取消传输"),"",()=>app.Message(L.T("取消传输？"),job.S("name"),()=>_=app.Call(new{type="cancel",id}),L.T("停止传输"),true),Danger:true);
         if(job.S("state")=="failed")
         {
             if(includeError)
             {
                 var explanation=job.S("message");
                 if(explanation.Contains("Connection refused",StringComparison.OrdinalIgnoreCase))
-                    explanation="连接被拒绝。请在对方设备上打开闪传，确认两端接入同一局域网后重试。";
-                yield return new("exclamationmark.triangle",job.S("kind")=="text"?"消息未送达":"未能传输",explanation);
+                    explanation=L.T("连接被拒绝。请在对方设备上打开闪传，确认两端接入同一局域网后重试。");
+                yield return new("exclamationmark.triangle",job.S("kind")=="text"?L.T("消息未送达"):L.T("未能传输"),explanation);
             }
             if(job.S("direction")=="send")
-                yield return new("arrow.clockwise","重试发送","",()=>
+                yield return new("arrow.clockwise",L.T("重试发送"),"",()=>
                 {
                     if(job.S("kind")=="text")_=app.Call(new{type="chat-retry",id});
                     else _=SendPage.Pick(app,job.S("conversationKey"),id);
@@ -180,10 +181,10 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             string fileId=file.S("id");
             bool received=job.S("direction")=="receive";
             bool open=file.B("canOpen")&&job.Done()&&(!received||job.S("state")=="completed");
-            yield return new(FileIcon(file),file.S("name"),file.B("deleted")?"已删除":job.Done()?Bytes(file.N("size")):Bytes(file.N("completed"))+" / "+Bytes(file.N("size")),
+            yield return new(FileIcon(file),file.S("name"),file.B("deleted")?L.T("已删除"):job.Done()?Bytes(file.N("size")):Bytes(file.N("completed"))+" / "+Bytes(file.N("size")),
                 open?()=>_=app.Call(new{type="open-file",id,fileId}):null,
                 ThumbnailTask:id,FileId:file.B("hasPreview")?fileId:null);
-            if(open&&received)yield return new("square.and.arrow.up","另存到“文件”","",()=>_=app.Call(new{type="export-apple-file",id,fileId}));
+            if(open&&received)yield return new("square.and.arrow.up",L.T("另存到“文件”"),"",()=>_=app.Call(new{type="export-apple-file",id,fileId}));
         }
     }
     internal static IEnumerable<Row> Deletion(LanternTabs app,JsonElement job,Action after)
@@ -191,20 +192,20 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         if(!job.Done())yield break;
         string id=job.S("id");
         if(job.S("direction")=="receive"&&job.S("folder")!="")
-            yield return new("trash","删除接收文件","保留传输记录",()=>app.Message("删除此任务接收的全部文件？","此操作无法撤销。",()=>_=app.Call(new{type="delete-received",id,confirmed=true}),"删除文件",true),Danger:true);
-        yield return new("trash","删除记录",job.S("kind")=="text"?"仅从本机移除":job.S("direction")=="send"?"保留原文件":"保留接收文件",()=>Delete(app,[id],after),Danger:true);
+            yield return new("trash",L.T("删除接收文件"),L.T("保留传输记录"),()=>app.Message(L.T("删除此任务接收的全部文件？"),L.T("此操作无法撤销。"),()=>_=app.Call(new{type="delete-received",id,confirmed=true}),L.T("删除文件"),true),Danger:true);
+        yield return new("trash",L.T("删除记录"),job.S("kind")=="text"?L.T("仅从本机移除"):job.S("direction")=="send"?L.T("保留原文件"):L.T("保留接收文件"),()=>Delete(app,[id],after),Danger:true);
     }
 }
 
-internal sealed class RecordPage(LanternTabs app,string id):NativeList(app,"记录详情")
+internal sealed class RecordPage(LanternTabs app,string id):NativeList(app,L.T("记录详情"))
 {
     protected override IEnumerable<Group> Build()
     {
         var item=App.Tasks.FirstOrDefault(t=>t.S("id")==id);
-        if(item.S("id")==""){yield return new("",[new("tray","记录已移除")]);yield break;}
+        if(item.S("id")==""){yield return new("",[new("tray",L.T("记录已移除"))]);yield break;}
         string text=item.S("chatText");
         yield return new(item.Status()+"  ·  "+item.When(),[new(text==""?"doc":"bubble.left",text==""?item.S("name"):text)]);
-        if(text!="")yield return new("",[new("doc.on.doc","复制消息","",()=>UIPasteboard.General.String=text,Direct:true)]);
+        if(text!="")yield return new("",[new("doc.on.doc",L.T("复制消息"),"",()=>UIPasteboard.General.String=text,Direct:true)]);
         yield return new("",ProgressPage.Operations(App,item).ToArray());
         yield return new("",ProgressPage.Files(App,item).ToArray());
         yield return new("",ProgressPage.Deletion(App,item,()=>NavigationController?.PopViewController(true)).ToArray());

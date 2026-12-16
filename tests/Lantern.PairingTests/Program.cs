@@ -17,7 +17,24 @@ async Task Until(Func<Task<bool>> test,string message,int milliseconds=8000){var
 async Task<JsonElement[]> Requests(AppController c)=>(await State(c)).GetProperty("pairingRequests").EnumerateArray().ToArray();
 async Task<bool> Trusted(AppController c,string id)=>(await State(c)).GetProperty("devices").EnumerateArray().Any(d=>d.GetProperty("id").GetString()==id&&d.GetProperty("trusted").GetBoolean());
 async Task<string> Id(AppController c)=>(await State(c)).GetProperty("self").GetProperty("id").GetString()!;
-async Task Begin(AppController a,AppController b){var code=(await Cmd(b,new{type="open-pairing"})).GetProperty("code").GetString();var r=await Cmd(a,new{type="pair",address="127.0.0.1",port=Service(b).Port,code});Assert(r.GetProperty("ok").GetBoolean()&&r.GetProperty("started").GetBoolean(),"pairing starts without blocking bridge");await Until(async()=> (await Requests(a)).Length==1&&(await Requests(b)).Length==1,"both approval dialogs");}
+async Task WaitForReceiverAsync(AppController receiver)
+{
+    // Cancellation removes the request before the receiver releases its reserved
+    // pairing window. Wait for the existing handlers, not a fixed sleep or a new code.
+    var handlers=(ConcurrentDictionary<int,Task>)typeof(LanService)
+        .GetField("handlers",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Service(receiver))!;
+    await Task.WhenAll(handlers.Values.ToArray()).WaitAsync(TimeSpan.FromSeconds(8));
+}
+async Task Begin(AppController a,AppController b)
+{
+    await WaitForReceiverAsync(b);
+    var opened=await Cmd(b,new{type="open-pairing"});
+    if(!opened.GetProperty("ok").GetBoolean()||!opened.TryGetProperty("code",out var pin))
+        throw new InvalidOperationException("Receiver failed to open a new pairing window after cleanup");
+    var r=await Cmd(a,new{type="pair",address="127.0.0.1",port=Service(b).Port,code=pin.GetString()});
+    Assert(r.GetProperty("ok").GetBoolean()&&r.GetProperty("started").GetBoolean(),"pairing starts without blocking bridge");
+    await Until(async()=> (await Requests(a)).Length==1&&(await Requests(b)).Length==1,"both approval dialogs");
+}
 async Task Decide(AppController c,bool accept){var request=(await Requests(c)).Single();var r=await Cmd(c,new{type="pair-decision",id=request.GetProperty("id").GetString(),accept});Assert(r.GetProperty("ok").GetBoolean(),accept?"local confirmation accepted":"local rejection accepted");}
 async Task Complete(AppController a,AppController b){await Begin(a,b);await Decide(a,true);await Decide(b,true);var aid=await Id(a);var bid=await Id(b);await Until(async()=>await Trusted(a,bid)&&await Trusted(b,aid),"mutual pairing commit");await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"pairing task completion");}
 if(args.Length==2&&args[0]=="--matrix")
@@ -168,9 +185,7 @@ Assert(mismatched.GetProperty("started").GetBoolean(),"Selected-target check sta
 await Until(async()=>!(await State(a)).GetProperty("pairingBusy").GetBoolean(),"target mismatch closes initiator");
 // The server can still be authenticating when the initiator has already rejected
 // the identity. A momentarily empty challenge list does not mean the handler exited.
-var pendingHandlers=(ConcurrentDictionary<int,Task>)typeof(LanService)
-    .GetField("handlers",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Service(b))!;
-await Task.WhenAll(pendingHandlers.Values.ToArray()).WaitAsync(TimeSpan.FromSeconds(8));
+await WaitForReceiverAsync(b);
 await Until(async()=>(await Requests(b)).Length==0,"target mismatch closes receiver");
 Assert(!await Trusted(a,bid)&&!await Trusted(b,aid)&&(await Requests(a)).Length==0,"Valid code from a different selected target cannot create trust");
 await Cmd(b,new{type="close-pairing"});

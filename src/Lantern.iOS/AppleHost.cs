@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using Foundation;
 using ImageIO;
@@ -23,7 +24,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     public string DataDirectory { get; } = Path.Combine(Folder(NSSearchPathDirectory.ApplicationSupportDirectory), "Lantern");
     private string Documents => Folder(NSSearchPathDirectory.DocumentDirectory);
     public string TransferInbox => Path.Combine(DataDirectory, "Incoming");
-    public string ReceiveLocation => "文件 App / 我的" + DeviceFamily + " / 闪传 Lantern / Received";
+    public string ReceiveLocation => L.T("文件 App / 我的") + DeviceFamily + L.T(" / 闪传 Lantern / Received");
     private string Received => Path.Combine(Documents, "Received");
     internal sealed record SavedItem(string Path,string Title,long Size,DateTime Written);
     internal SavedItem[] ReadSavedItems()
@@ -32,7 +33,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         // Never treat a partial batch in Application Support as a delivered file.
         string root=Received;
         if(!Directory.Exists(root))return [];
-        if(IsLink(root))throw new IOException("接收目录已移动");
+        if(IsLink(root))throw new IOException(L.T("接收目录已移动"));
         var files=new List<SavedItem>();
         foreach(string dir in Directory.EnumerateDirectories(root,"Transfer-*"))
         {
@@ -56,7 +57,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     internal void ValidateSavedItem(SavedItem item)
     {
         var f=new FileInfo(ReceivedFile(item.Path));
-        if(f.Length!=item.Size||f.LastWriteTimeUtc!=item.Written)throw new IOException("文件已更改，请刷新后再操作");
+        if(f.Length!=item.Size||f.LastWriteTimeUtc!=item.Written)throw new IOException(L.T("文件已更改，请刷新后再操作"));
     }
     public ISecretStore Secrets { get; } = new KeychainStore();
 
@@ -75,12 +76,12 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         var owner = presenter();
         if (owner is UIAlertController || owner.View?.Window is null) return Task.FromResult(false);
         var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var line = source == "gitee" ? "国内 · Gitee" : "国际 · GitHub";
-        var alert = UIAlertController.Create("使用" + line + "？",
-            "闪传会记住这条线路。以后可从「备用方式」手动切换。AltStore 内已有的订阅需要单独管理。",
+        var line = source == "gitee" ? L.T("国内 · Gitee") : L.T("国际 · GitHub");
+        var alert = UIAlertController.Create(L.T("使用") + line + "？",
+            L.T("闪传会记住这条线路。以后可从「备用方式」手动切换。AltStore 内已有的订阅需要单独管理。"),
             UIAlertControllerStyle.Alert);
-        alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, _ => result.TrySetResult(false)));
-        alert.AddAction(UIAlertAction.Create("确认使用", UIAlertActionStyle.Default, _ => result.TrySetResult(true)));
+        alert.AddAction(UIAlertAction.Create(L.T("取消"), UIAlertActionStyle.Cancel, _ => result.TrySetResult(false)));
+        alert.AddAction(UIAlertAction.Create(L.T("确认使用"), UIAlertActionStyle.Default, _ => result.TrySetResult(true)));
         owner.PresentViewController(alert, true, null);
         return result.Task;
     }
@@ -96,11 +97,11 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
             using var url = new NSUrl($"{scheme}://{action}?url={Uri.EscapeDataString(target)}");
             if (await UIApplication.SharedApplication.OpenUrlAsync(url, new UIApplicationOpenUrlOptions())) return;
         }
-        var alert = UIAlertController.Create("未能打开 AltStore Classic",
-            "安装 AltStore Classic 后，可在「来源」中粘贴闪传测试源地址。", UIAlertControllerStyle.Alert);
-        alert.AddAction(UIAlertAction.Create("复制订阅地址", UIAlertActionStyle.Default,
+        var alert = UIAlertController.Create(L.T("未能打开 AltStore Classic"),
+            L.T("安装 AltStore Classic 后，可在「来源」中粘贴闪传测试源地址。"), UIAlertControllerStyle.Alert);
+        alert.AddAction(UIAlertAction.Create(L.T("复制订阅地址"), UIAlertActionStyle.Default,
             _ => UIPasteboard.General.String = feed));
-        alert.AddAction(UIAlertAction.Create("取消", UIAlertActionStyle.Cancel, null));
+        alert.AddAction(UIAlertAction.Create(L.T("取消"), UIAlertActionStyle.Cancel, null));
         presenter().PresentViewController(alert, true, null);
     }
 
@@ -108,20 +109,20 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     {
         string folder = Path.Combine(Documents, "Updates");
         Directory.CreateDirectory(folder);
-        if (IsLink(folder)) throw new IOException("更新目录不可用");
+        if (IsLink(folder)) throw new IOException(L.T("更新目录不可用"));
         string name = "Lantern-" + version + ".ipa";
         string destination = Path.Combine(folder, name);
-        if (File.Exists(destination) && IsLink(destination)) throw new IOException("更新文件位置不可用");
+        if (File.Exists(destination) && IsLink(destination)) throw new IOException(L.T("更新文件位置不可用"));
         File.Move(verifiedFile, destination, overwrite: true);
-        return $"“文件” → 我的{DeviceFamily} → 闪传 Lantern → Updates → {name}";
+        return L.F($"“文件” → 我的{DeviceFamily} → 闪传 Lantern → Updates → {name}");
     }
 
     private static string Folder(NSSearchPathDirectory location) => NSFileManager.DefaultManager
-        .GetUrls(location, NSSearchPathDomain.User)[0].Path ?? throw new IOException("无法打开本机目录");
+        .GetUrls(location, NSSearchPathDomain.User)[0].Path ?? throw new IOException(L.T("无法打开本机目录"));
 
     public async Task<IReadOnlyList<PickedFile>> PickAsync()
     {
-        if (picking) throw new IOException("文件选择器已打开");
+        if (picking) throw new IOException(L.T("文件选择器已打开"));
         picking = true;
         try
         {
@@ -132,12 +133,12 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
             picker.WasCancelled += (_, _) => answer.TrySetResult([]);
             presenter().PresentViewController(picker, true, null);
             string[] paths = await answer.Task;
-            if (paths.Length > Transfers.MaxFiles) throw new IOException("一次最多选择 1000 个文件");
+            if (paths.Length > Transfers.MaxFiles) throw new IOException(L.T("一次最多选择 1000 个文件"));
             var files = new List<PickedFile>();
             foreach (string path in paths.Distinct(StringComparer.Ordinal))
             {
                 var item = new FileInfo(path);
-                if (!item.Exists || IsLink(item.FullName)) throw new IOException("文件已移动或无法读取");
+                if (!item.Exists || IsLink(item.FullName)) throw new IOException(L.T("文件已移动或无法读取"));
                 string mime = UTType.CreateFromExtension(item.Extension.TrimStart('.'))?.PreferredMimeType ?? "application/octet-stream";
                 files.Add(new(new(item.Name, item.Length, mime, () => Task.FromResult<Stream>(Read(item.FullName))),
                     files.Count < 12 ? await ThumbnailAsync(item.FullName, mime) : null, item.FullName));
@@ -195,7 +196,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         ct.ThrowIfCancellationRequested();
         string staged = BatchFolder(folder, TransferInbox);
         Directory.CreateDirectory(Received);
-        if (IsLink(Received)) throw new IOException("接收位置无法使用");
+        if (IsLink(Received)) throw new IOException(L.T("接收位置无法使用"));
         string destination = Path.Combine(Received, Path.GetFileName(staged));
         Directory.Move(staged, destination);
         return Task.FromResult(destination);
@@ -228,7 +229,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     public Task OpenLocalFileAsync(string file, bool reveal, bool received)
     {
         string path = received ? ReceivedFile(file) : Path.GetFullPath(file);
-        if (!File.Exists(path) || IsLink(path)) throw new IOException("文件已移动或删除");
+        if (!File.Exists(path) || IsLink(path)) throw new IOException(L.T("文件已移动或删除"));
         if (reveal && received) return OpenFolderAsync(Path.GetDirectoryName(path)!);
         ShowPreview([path]);
         return Task.CompletedTask;
@@ -256,7 +257,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
     {
         string path = Path.GetFullPath(file);
         BatchFolder(Path.GetDirectoryName(path)!, Received);
-        if (!File.Exists(path) || IsLink(path)) throw new IOException("文件已移动或删除");
+        if (!File.Exists(path) || IsLink(path)) throw new IOException(L.T("文件已移动或删除"));
         return path;
     }
 
@@ -266,7 +267,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
         string name = Path.GetFileName(path);
         if (!name.StartsWith("Transfer-", StringComparison.Ordinal) || !Guid.TryParseExact(name[9..], "N", out _) ||
             Path.GetDirectoryName(path) != root || !Directory.Exists(path) || IsLink(root) || IsLink(path))
-            throw new IOException("接收文件夹已移动或无法读取");
+            throw new IOException(L.T("接收文件夹已移动或无法读取"));
         return path;
     }
 
@@ -276,7 +277,7 @@ internal sealed class AppleHost(Func<UIViewController> presenter) : IPlatformHos
 
     private void ShowPreview(string[] paths)
     {
-        if (paths.Length == 0) throw new IOException("没有可打开的接收文件");
+        if (paths.Length == 0) throw new IOException(L.T("没有可打开的接收文件"));
         var preview = new FilePreview(paths);
         preview.NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Done, (_, _) =>
             preview.DismissViewController(true, null));
