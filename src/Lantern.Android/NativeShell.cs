@@ -129,9 +129,10 @@ internal sealed partial class NativeShell:IDisposable
     }
     internal void Insets(int l,int t,int r,int b,bool ime)
     {
+        bool pin=page=="chat"&&AtChatEnd();
         left=l;top=t;right=r;bottom=b;keyboard=ime;
         LayoutBars();
-        if(page=="chat"&&keyboard)ScrollEnd();
+        if(pin&&keyboard)ScrollEnd();
     }
     private void LayoutBars()
     {
@@ -213,9 +214,10 @@ internal sealed partial class NativeShell:IDisposable
             upper.Style(background,dark);lower.Style(background,dark);
         }
         panels.Update(state,dark,accent);
-        bool stick=page=="chat"&&list.LastVisiblePosition>=adapter.Count-2;
+        bool stick=page=="chat"&&AtChatEnd();
+        int previousCount=adapter.Count;
         Render();
-        if(stick)ScrollEnd();
+        if(stick&&adapter.Count>previousCount)ScrollEnd();
         started=true;
     }
     private void Act(Action? action)
@@ -247,9 +249,15 @@ internal sealed partial class NativeShell:IDisposable
             manager.HideSoftInputFromWindow(Root.WindowToken,Android.Views.InputMethods.HideSoftInputFlags.None);
         owner.CurrentFocus?.ClearFocus();
     }
+    private bool AtChatEnd()=>adapter.Count==0||list.ChildCount==0||
+        list.LastVisiblePosition==adapter.Count-1&&list.GetChildAt(list.ChildCount-1)!.Bottom<=list.Height-list.PaddingBottom+Dp(24);
     private void ScrollEnd()
     {
-        if(!disposed&&adapter.Count>0)list.SetSelection(adapter.Count-1);
+        if(disposed||page!="chat"||adapter.Count==0)return;
+        if(adapter.Count==1){list.SetSelectionFromTop(0,0);return;}
+        // ListView backfills the available space above the last row. With
+        // StackFromBottom disabled a short thread keeps its normal top inset.
+        list.SetSelection(adapter.Count-1);
     }
     internal bool Back()
     {
@@ -293,14 +301,14 @@ internal sealed partial class NativeShell:IDisposable
     }
     private void Navigate(string target,string id="",bool returning=false,int first=0,int offset=0,string search="")
     {
-        FinishDetails();
+        StopFilter();FinishDetails();
         if(page is "chat" or "pair")HideKeyboard();
         if(page=="speed")LeaveSpeed();
         if(page=="pair")panels.Close();
         if((page is "send" or "outbox")&&target is not ("send" or "outbox")){targets.Clear();selection=default;}
         page=target;key=id;editing=false;chosen.Clear();query=search;chrome="";
         list.Visibility=page=="pair"?ViewStates.Gone:ViewStates.Visible;
-        list.StackFromBottom=page=="chat";
+        list.StackFromBottom=false;
         Render();
         if(page=="chat"&&!returning)ScrollEnd();else list.SetSelectionFromTop(Math.Max(0,first),offset);
         View moving=page=="pair"?panels.Surface:list;
@@ -341,7 +349,7 @@ internal sealed partial class NativeShell:IDisposable
         RefreshEdges();
         UpdateDock();
     }
-    private void Edit(){FinishDetails();editing=!editing;chosen.Clear();Render();}
+    private void Edit(){StopFilter();FinishDetails();editing=!editing;chosen.Clear();Render();}
     private void Pair(JsonElement p=default,string? invitation=null)=>_=ShowPanel(new{type="native-pair",id=p.S("id"),name=LocalServiceIdentity.NearbyLabel(p.S("name"),p.S("platform"),p.S("id")).Title,invitation,
         lastSuccess=state.Get("pairSuccess").S("id"),input=p.S("address")!="",address=p.S("address"),port=p.N("port")>0?(int)p.N("port"):53319,tint=Tint});
     private void Updates()
@@ -362,7 +370,7 @@ internal sealed partial class NativeShell:IDisposable
     }
     public void Dispose()
     {
-        disposed=true;refreshId++;FinishDetails();
+        disposed=true;refreshId++;StopFilter();FinishDetails();
         Root.Animate()?.Cancel();Root.FitContent=null;upper.Release();lower.Release();
         prompt?.Dismiss();panels.Dispose();
         list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;

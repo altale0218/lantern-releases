@@ -214,12 +214,19 @@ internal sealed partial class LanternTabs
                     State=JsonSerializer.SerializeToElement(fixture);
                     progress.Render();
                     Require(ReferenceEquals(live,progress.TableView.VisibleCells.OfType<TransferCell>().First()),"replaced live task during byte update");
+                    var metric=progress.TableView.VisibleCells.OfType<ProgressOverviewCell>().Single();
                     progress.FilterBy(2);
+                    await Task.Delay(350);
+                    Require(ReferenceEquals(metric,progress.TableView.VisibleCells.OfType<ProgressOverviewCell>().Single()),"filter rebuilt segmented control");
                     Require(progress.TableView.NumberOfSections()==2,"receive filter");
-                    progress.FilterBy(0);progress.ExpandAll();
+                    progress.FilterBy(1);progress.FilterBy(0);
+                    await Task.Delay(380);
+                    progress.ExpandAll();
                     await Capture("expanded");
                     Require(progress.TableView.NumberOfRowsInSection(1)>2,"file details missing");
                     progress.ExpandAll();
+                    await Task.Delay(360);
+                    Require(progress.TableView.NumberOfRowsInSection(1)==2,"collapse left detail rows");
                     State=original;
                     progress.Render();
                 }

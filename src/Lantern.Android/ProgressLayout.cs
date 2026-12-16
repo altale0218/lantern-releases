@@ -49,9 +49,9 @@ internal sealed partial class NativeShell
             {
                 var metric=metrics[i];
                 var tile=Column();tile.Background=Shape(surface,18,true);
-                tile.SetPadding(Gap(12),Gap(12),Gap(12),Gap(11));
+                tile.SetPadding(Gap(12),Gap(10),Gap(12),Gap(10));
                 var label=Text(metric.Label,13,muted);
-                var value=Text(metric.Value,21,i==2&&summary.Speed>0?accent:ink,true);
+                var value=Text(metric.Value,18,i==2&&summary.Speed>0?accent:ink,true);
                 var hint=Text(metric.Hint,12,muted);
                 void Add(TextView text,int min,int max,int height)
                 {
@@ -60,7 +60,7 @@ internal sealed partial class NativeShell
                     text.SetAutoSizeTextTypeUniformWithConfiguration(min,Math.Max(min+1,(int)(max*font)),1,(int)Android.Util.ComplexUnitType.Sp);
                     tile.AddView(text,new LP(-1,Gap(height)));
                 }
-                Add(label,10,14,20);Add(value,11,23,37);Add(hint,9,12,19);
+                Add(label,10,13,19);Add(value,11,19,31);Add(hint,9,12,19);
                 band.AddView(tile,new LP(0,-2,1){LeftMargin=i==offset?0:Dp(9)});
             }
         }
@@ -70,9 +70,9 @@ internal sealed partial class NativeShell
     {
         var stack=Column();
         var heading=Line();
-        var title=Text(L.T("传输任务  ")+row.Title,18,ink,true);
+        var title=Text(L.T("传输任务  ")+row.Title,16,ink,true);
         title.SetSingleLine(true);
-        title.SetAutoSizeTextTypeUniformWithConfiguration(11,Math.Max(14,(int)(18*font)),1,(int)Android.Util.ComplexUnitType.Sp);
+        title.SetAutoSizeTextTypeUniformWithConfiguration(11,Math.Max(14,(int)(16*font)),1,(int)Android.Util.ComplexUnitType.Sp);
         heading.AddView(title,new LP(0,Dp(42),1));
         title.Gravity=GravityFlags.CenterVertical;
         if(!editing)heading.AddView(Icon("info",L.T("统计说明"),()=>Dialog(L.T("统计说明"),ProgressSummary.Explanation),false,40));
@@ -87,17 +87,38 @@ internal sealed partial class NativeShell
         var bar=Line();
         var manage=Control(editing?L.T("完成"):L.T("批量管理"),Edit);manage.Background=Shape(soft,14);
         bar.AddView(manage,new LP(Dp(89),Dp(44)){RightMargin=Dp(10)});
-        var choices=Line();choices.Background=Shape(Mix(surface,muted,dark?.20f:.1f),15);
+        var rail=new FrameLayout(owner){Background=Shape(Mix(surface,muted,dark?.20f:.1f),15)};
+        var track=Line();track.SetPadding(Dp(3),Dp(3),Dp(3),Dp(3));
+        var choices=Line();
+        string? previous=slideFrom;slideFrom=null;
+        static int Index(string value)=>value=="send"?1:value=="receive"?2:0;
         choices.SetPadding(Dp(3),Dp(3),Dp(3),Dp(3));
         foreach(var (id,label) in new[]{("",L.T("全部")),("send",L.SendFilter),("receive",L.ReceiveFilter)})
         {
             var option=Control(label,()=>FilterProgress(id));
             option.SetPadding(0,0,0,0);option.Selected=filter==id;
             option.SetTextColor(option.Selected?accent:muted);
-            if(option.Selected)option.Background=Shape(surface,12);
+            var tile=new View(owner);
+            track.AddView(tile,new LP(0,Dp(38),1));
+            if(option.Selected)
+            {
+                tile.Background=Shape(surface,12);
+                if(previous!=null&&canAnimate)
+                {
+                    int delta=Index(previous)-Index(id);
+                    tile.LayoutChange+=(_,_)=>{
+                        if(delta==0||disposed||tile.Width<=0)return;
+                        tile.TranslationX=delta*tile.Width;delta=0;
+                        tile.Animate()!.TranslationX(0).SetDuration(210)!
+                            .SetInterpolator(new Android.Views.Animations.PathInterpolator(.2f,.85f,.25f,1))!.Start();
+                    };
+                }
+            }
             choices.AddView(option,new LP(0,Dp(38),1));
         }
-        bar.AddView(choices,new LP(0,-2,1));
+        rail.AddView(track,new FrameLayout.LayoutParams(-1,-2));
+        rail.AddView(choices,new FrameLayout.LayoutParams(-1,-2));
+        bar.AddView(rail,new LP(0,-2,1));
         stack.AddView(bar,new LP(-1,-2){TopMargin=Dp(2),BottomMargin=Dp(4)});
         return stack;
     }
@@ -113,7 +134,7 @@ internal sealed partial class NativeShell
         var icon=new FrameLayout(owner){Background=Shape(soft,12)};
         icon.AddView(new Glyph(owner,job.Sent?"upload":"update",accent),new FrameLayout.LayoutParams(Dp(20),Dp(20),GravityFlags.Center));
         head.AddView(icon,new LP(Dp(35),Dp(35)){RightMargin=Dp(10)});
-        var name=Text(job.Name,16,ink,true);
+        var name=Text(job.Name,15,ink,true);
         if(!open){name.SetSingleLine(true);name.Ellipsize=Android.Text.TextUtils.TruncateAt.Middle;}
         head.AddView(name,new LP(0,-2,1));
         var badge=Text(job.Status,12,status,true);badge.Gravity=GravityFlags.Center;

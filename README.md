@@ -2,7 +2,7 @@
 
 让分享回归设备之间。快速直连，尊重每一份隐私。
 
-局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.49**，Android versionCode **82**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
+局域网文件传输及设备聊天工具，提供 Windows 与 Android 客户端，以及 iPhone 与 iPad 通用项目。当前源码版本 **0.7.50**，Android versionCode **83**。本仓库准备包仅含源码、项目资源与开发文档，不含已签名客户端、个人设备数据或原始开发历史。
 
 ## 功能
 
@@ -32,7 +32,7 @@
 | --- | --- |
 | src/Lantern.Core | 配对、身份认证、AES-GCM、发现和流式文件传输 |
 | src/Lantern.AppLogic | 共享业务、聊天记录、设置、任务与 OTA |
-| src/Lantern.Windows | WinForms、WebView2、DPAPI、通知和文件管理 |
+| src/Lantern.Windows | WPF 原生桌面界面、DPAPI、通知和文件管理 |
 | src/Lantern.Android | Android 原生视图、系统文件选择器、Keystore 与公开存储 |
 | src/Lantern.iOS | iPhone 与 iPad 通用项目，UIKit、Quick Look、Bonjour 和钥匙串 |
 | ui | Windows 页面、离线交互演示与项目内编写的 SVG |

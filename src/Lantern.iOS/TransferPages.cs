@@ -11,6 +11,42 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,L.T("传输中心
 {
     protected override bool UpdateButton=>true;
     protected override bool Refreshable=>true;
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        TableView.SeparatorStyle=UITableViewCellSeparatorStyle.None;
+        TableView.SectionHeaderTopPadding=0;
+    }
+    private bool Devices(nint section)=>RowAt(NSIndexPath.FromRowSection(0,section)).HomePeer!=null;
+    public override System.Runtime.InteropServices.NFloat GetHeightForFooter(UITableView tableView,nint section)=>1;
+    public override System.Runtime.InteropServices.NFloat GetHeightForHeader(UITableView tableView,nint section)=>
+        Devices(section)?54:section==0?12:string.IsNullOrEmpty(TitleForHeader(tableView,section))?9:42;
+    public override UIView GetViewForHeader(UITableView tableView,nint section)
+    {
+        bool known=Devices(section);
+        var title=known?L.T("我的设备"):TitleForHeader(tableView,section);
+        if(string.IsNullOrEmpty(title))return new UIView();
+        var label=new UILabel{Text=title,Font=UIFont.SystemFontOfSize(16*App.FontScale,UIFontWeight.Semibold),
+            TextColor=UIColor.Label,AdjustsFontSizeToFitWidth=true,MinimumScaleFactor=.72f};
+        var stack=new UIStackView{Axis=UILayoutConstraintAxis.Horizontal,Alignment=UIStackViewAlignment.Center,
+            LayoutMarginsRelativeArrangement=true,LayoutMargins=new UIEdgeInsets(5,4,0,0),Spacing=6};
+        stack.AddArrangedSubview(label);
+        if(known)
+        {
+            var count=new UILabel{Text=App.Peers.Count(p=>p.B("trusted")&&p.B("online"))+" "+L.T("台在线"),
+                Font=UIFont.SystemFontOfSize(13),TextColor=UIColor.SecondaryLabel,TextAlignment=UITextAlignment.Right};
+            count.SetContentCompressionResistancePriority(800,UILayoutConstraintAxis.Horizontal);
+            var refresh=new UIButton(UIButtonType.System){AccessibilityLabel=L.T("刷新设备")};
+            refresh.SetImage(UIImage.GetSystemImage("arrow.clockwise"),UIControlState.Normal);
+            refresh.WidthAnchor.ConstraintEqualTo(44).Active=refresh.HeightAnchor.ConstraintEqualTo(44).Active=true;
+            refresh.TouchUpInside+=async (_,_)=>{
+                refresh.Enabled=false;
+                try{await App.Call(new{type="refresh-devices"});}finally{refresh.Enabled=true;}
+            };
+            stack.AddArrangedSubview(count);stack.AddArrangedSubview(refresh);
+        }
+        return stack;
+    }
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
     {
         var row=RowAt(indexPath);
@@ -42,12 +78,14 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,L.T("传输中心
         content.ImageProperties.ReservedLayoutSize=new CoreGraphics.CGSize(26,23);
         content.ImageToTextPadding=11;
         content.TextToSecondaryTextVerticalPadding=3;
+        background.BackgroundInsets=new NSDirectionalEdgeInsets(4,0,4,0);
+        background.CornerRadius=17;
         if(row.HomePeer!=null)
         {
             content.TextProperties.Color=UIColor.Label;
             content.TextProperties.NumberOfLines=2;
             content.TextProperties.LineBreakMode=UILineBreakMode.TailTruncation;
-            content.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(13*App.Scale,14,13*App.Scale,6);
+            content.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(16*App.Scale,14,16*App.Scale,6);
         }
     }
     protected override void Buttons()
@@ -68,7 +106,7 @@ internal sealed class HomePage(LanternTabs app):NativeList(app,L.T("传输中心
                 $"{Bytes(jobs.Sum(t=>t.N("completed")))} / {Bytes(jobs.Sum(t=>t.N("total")))}   ·   {Bytes(jobs.Sum(t=>t.N("speed")))}/s",()=>App.Select(1))]);
         if(known.Length>0)
         {
-            var rows=known.Select(p=>new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),
+            var rows=known.OrderByDescending(p=>p.B("online")).Select(p=>new Row(p.Device(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel"),
                 ()=>Push(new PeerPage(App,p)),Color:p.B("online")?App.Accent:UIColor.SecondaryLabel,Direct:true,HomePeer:p.S("conversationKey"))).ToArray();
             yield return new(L.F($"我的设备   {known.Count(p=>p.B("online"))} 台在线"),rows);
         }

@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Windows.Forms;
 using L = Lantern.Core.UiText;
 using Lantern.AppLogic;
 

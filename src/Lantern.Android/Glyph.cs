@@ -39,7 +39,16 @@ internal sealed class Glyph(Context context,string shape,Color color):View(conte
             case "plus":Line(5,12,19,12);Line(12,5,12,19);break;
             case "chevron":Right(14,12);break;
             case "back":Line(4,12,20,12);Line(4,12,11,5);Line(4,12,11,19);break;
-            case "refresh":c.DrawArc(4,4,20,20,-55,293,false,pen);Line(18,3,18,9);Line(12,9,18,9);break;
+            case "refresh":
+                // One continuous circular arrow, tangent to the arc at its tip.
+                using(var arrow=new Path())
+                {
+                    arrow.MoveTo(20,4);arrow.LineTo(20,10);arrow.LineTo(14,10);
+                    c.DrawPath(arrow,pen);
+                }
+                c.DrawArc(4,4,20,20,18,312,false,pen);
+                Line(18.93f,8,20,10);
+                break;
             case "update":Line(12,3,12,15);Line(7,10,12,15);Line(17,10,12,15);Line(4,16,4,20);Line(20,16,20,20);Line(4,20,20,20);break;
             case "upload":Line(12,3,12,15);Line(7,8,12,3);Line(17,8,12,3);Line(4,16,4,20);Line(20,16,20,20);Line(4,20,20,20);break;
             case "phone":Box(6,2,18,22,2.5f);Line(11,18,13,18);break;

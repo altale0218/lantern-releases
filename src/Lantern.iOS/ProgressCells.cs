@@ -12,7 +12,7 @@ internal sealed class ProgressOverviewCell : UITableViewCell
     private readonly UIView[] tiles=new UIView[4];
     private readonly UILabel[] values=new UILabel[4],hints=new UILabel[4];
     internal readonly UISegmentedControl Filter=new(new[]{L.T("全部"),L.SendFilter,L.ReceiveFilter});
-    private readonly UILabel count=new(){Font=UIFont.BoldSystemFontOfSize(18),TextColor=UIColor.Label,AdjustsFontSizeToFitWidth=true,MinimumScaleFactor=.7f};
+    private readonly UILabel count=new(){Font=UIFont.SystemFontOfSize(16,UIFontWeight.Semibold),TextColor=UIColor.Label,AdjustsFontSizeToFitWidth=true,MinimumScaleFactor=.7f};
     private readonly UIButton expand=new(UIButtonType.System);
     private bool wide;
     private static UIStackView Band()=>new(){Axis=UILayoutConstraintAxis.Horizontal,Distribution=UIStackViewDistribution.FillEqually,Spacing=10};
@@ -29,11 +29,11 @@ internal sealed class ProgressOverviewCell : UITableViewCell
         string[] titles=[L.T("任务总大小"),L.T("已传输大小"),L.T("当前速度"),L.T("进行中的任务")];
         for(int i=0;i<4;i++)
         {
-            var box=new UIStackView{Axis=UILayoutConstraintAxis.Vertical,Spacing=5,LayoutMarginsRelativeArrangement=true,
-                LayoutMargins=new UIEdgeInsets(13,13,13,13),BackgroundColor=UIColor.SecondarySystemGroupedBackground};
+            var box=new UIStackView{Axis=UILayoutConstraintAxis.Vertical,Spacing=4,LayoutMarginsRelativeArrangement=true,
+                LayoutMargins=new UIEdgeInsets(11,12,11,12),BackgroundColor=UIColor.SecondarySystemGroupedBackground};
             box.Layer.CornerRadius=18;
-            var caption=Label(14);caption.Text=titles[i];box.AddArrangedSubview(caption);
-            values[i]=Label(21,true);hints[i]=Label(12);
+            var caption=Label(13);caption.Text=titles[i];box.AddArrangedSubview(caption);
+            values[i]=Label(18,true);hints[i]=Label(12);
             box.AddArrangedSubview(values[i]);box.AddArrangedSubview(hints[i]);
             tiles[i]=box;
             (i<2?first:second).AddArrangedSubview(box);
@@ -74,7 +74,7 @@ internal sealed class ProgressOverviewCell : UITableViewCell
         for(int i=0;i<4;i++)
         {
             values[i].Text=metrics[i].Value;hints[i].Text=metrics[i].Hint;
-            values[i].Font=UIFont.BoldSystemFontOfSize(21*app.FontScale);
+            values[i].Font=UIFont.MonospacedDigitSystemFontOfSize(18*app.FontScale,UIFontWeight.Semibold);
             values[i].TextColor=i==2&&summary.Speed>0?app.Accent:UIColor.Label;
         }
         Filter.SelectedSegment=summary.Filter switch{"send"=>1,"receive"=>2,_=>0};
@@ -112,7 +112,7 @@ internal sealed class TransferCell : UITableViewCell
     internal void Bind(LanternTabs app,ProgressItem item,bool open,bool editing,bool selected)
     {
         var tone=item.Failed?UIColor.SystemRed:item.State is "cancelled" or "rejected"?UIColor.SecondaryLabel:app.Accent;
-        name.Text=item.Name;name.Font=UIFont.SystemFontOfSize(16*app.FontScale,UIFontWeight.Semibold);
+        name.Text=item.Name;name.Font=UIFont.SystemFontOfSize(15*app.FontScale,UIFontWeight.Semibold);
         peer.Text=item.Caption;spec.Text=item.Spec;
         status.Text="  "+item.Status+"  ";status.TextColor=tone;status.BackgroundColor=tone.ColorWithAlpha(.12f);
         meter.ProgressTintColor=tone;

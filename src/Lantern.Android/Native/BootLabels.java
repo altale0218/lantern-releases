@@ -17,14 +17,14 @@ final class BootLabels {
             case "原生 Application.onCreate 完成；准备创建 MainActivity": forms=new String[]{"原生 Application.onCreate 完成；準備建立 MainActivity","Native Application.onCreate completed; preparing to create MainActivity","ネイティブ Application.onCreate が完了；MainActivity の作成準備中","원생 Application.onCreate 완료; MainActivity 생성 준비"};break;
             case "原生启动进程，尚未加载 .NET": forms=new String[]{"原生啟動程序，尚未載入 .NET","Native process started, .NET not yet loaded","ネイティブの起動プロセス；.NET まだ読み込み中","원생 프로세스 시작; .NET 로드 전"};break;
             case "未知": forms=new String[]{"未知","Unknown","未知","알 수 없음"};break;
-            case "Lantern Android 0.7.49\n来源：原生 Java 未捕获异常\n设备：": forms=new String[]{"Lantern Android 0.7.49\n來源：原生 Java 未捕獲異常\n裝置：","Lantern Android 0.7.49\nSource: Uncaught exception in native Java\nDevice:","Lantern Android 0.7.49\nソース：ネイティブ Java 未捕獲例外\nデバイス：","Lantern Android 0.7.49\n원생 Java 미수용 예외\n장치:"};break;
+            case "Lantern Android 0.7.50\n来源：原生 Java 未捕获异常\n设备：": forms=new String[]{"Lantern Android 0.7.50\n來源：原生 Java 未捕獲異常\n裝置：","Lantern Android 0.7.50\nSource: Uncaught exception in native Java\nDevice:","Lantern Android 0.7.50\nソース：ネイティブ Java 未捕獲例外\nデバイス：","Lantern Android 0.7.50\n원생 Java 미수용 예외\n장치:"};break;
             case "时间：": forms=new String[]{"時間：","Time:","時間：","시간:"};break;
             case "进程：": forms=new String[]{"程序：","Process:","プロセス：","프로세스:"};break;
             case "阶段：": forms=new String[]{"階段：","Phase:","フェーズ：","단계:"};break;
             case "线程：": forms=new String[]{"執行緒：","Thread:","スレッド：","스레드:"};break;
             case "完整 Java 异常：": forms=new String[]{"完整 Java 異常：","Full Java exception:","完全な Java 例外：","완전한 Java 예외:"};break;
             case "[诊断已截断]": forms=new String[]{"[診斷已截斷]","[Diagnosis truncated]","[診断が切り取られています]","[진단이 잘림]"};break;
-            case "Lantern Android 0.7.49\n系统记录的上次异常退出\n设备：": forms=new String[]{"Lantern Android 0.7.49\n系統記錄的上次異常退出\n裝置：","Lantern Android 0.7.49\nLast exception recorded by the system\nDevice:","Lantern Android 0.7.49\nシステムが記録した最後の例外終了\nデバイス：","Lantern Android 0.7.49\n시스템이 기록한 마지막 예외 종료\n장치:"};break;
+            case "Lantern Android 0.7.50\n系统记录的上次异常退出\n设备：": forms=new String[]{"Lantern Android 0.7.50\n系統記錄的上次異常退出\n裝置：","Lantern Android 0.7.50\nLast exception recorded by the system\nDevice:","Lantern Android 0.7.50\nシステムが記録した最後の例外終了\nデバイス：","Lantern Android 0.7.50\n시스템이 기록한 마지막 예외 종료\n장치:"};break;
             case "退出原因：": forms=new String[]{"退出原因：","Exit reason:","終了原因：","종료 원인:"};break;
             case "/ 状态：": forms=new String[]{"/ 狀態：","/ Status:","/ 状態：","/ 상태:"};break;
             case "说明：": forms=new String[]{"說明：","Note:","説明：","설명:"};break;
@@ -36,7 +36,7 @@ final class BootLabels {
             case "Lantern 启动诊断": forms=new String[]{"Lantern 啟動診斷","Lantern startup diagnostics","Lantern の起動診断","Lantern 시작 진단"};break;
             case "诊断已复制": forms=new String[]{"診斷已複製","Diagnosis copied","診断がコピーされました","진단이 복사되었습니다"};break;
             case "重试启动": forms=new String[]{"重試啟動","Retry start","再起動を試す","재시작"};break;
-            case "Lantern 0.7.49\n无法打开主界面：": forms=new String[]{"Lantern 0.7.49\n無法開啟主介面：","Lantern 0.7.49\nCannot open main interface:","Lantern 0.7.49\n主画面を開けられません：","Lantern 0.7.49\n주 화면 열 수 없습니다："};break;
+            case "Lantern 0.7.50\n无法打开主界面：": forms=new String[]{"Lantern 0.7.50\n無法開啟主介面：","Lantern 0.7.50\nCannot open main interface:","Lantern 0.7.50\n主画面を開けられません：","Lantern 0.7.50\n주 화면 열 수 없습니다："};break;
             default: return raw;
         }
         return raw.replace(key,forms[index]);

@@ -36,7 +36,7 @@ internal sealed partial class NativeShell
             base.OnMeasure(widthMeasureSpec,heightMeasureSpec);
             if(Item is not {Nested:true,TaskId:{} id})return;
             float f=shell.movingDetails.Contains(id)?shell.detailFraction:1f;
-            Alpha=f;
+            Alpha=Math.Clamp(f*1.4f-.12f,0,1);
             if(f<1)SetMeasuredDimension(MeasuredWidth,Math.Max(1,(int)Math.Round(MeasuredHeight*f)));
         }
     }
@@ -62,7 +62,7 @@ internal sealed partial class NativeShell
         {
             var box=convertView as Holder??new Holder(screen);
             var item=data[position];
-            if(box.Item?.Nested==true||box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
+            if(box.Item?.Transfer!=null&&box.Item.Transfer.Id!=item.Transfer?.Id||box.Item?.Nested==true||box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
             {
                 box.Animate()?.Cancel();box.Alpha=box.ScaleX=box.ScaleY=1;box.TranslationY=0;
             }
