@@ -240,16 +240,16 @@ internal sealed partial class NativeShell
             yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),status,()=>
             {
                 if(editing){Select(t);return;}
-                Open("record",id);
+                MessageMenu(id);
             },editing?"card":sent?"outgoing":"message",Marked:chosen.Contains(id),TaskId:id,Failed:t.S("state")=="failed");
         }
     }
-    private View MessageBubble(Row row)
+    private View MessageBubble(Row row,Holder holder)
     {
         bool mine=row.Kind=="outgoing",file=row.Icon=="file";
         var wrap=Column();wrap.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
         int limit=Math.Max(132,Math.Min(520,(int)(owner.Resources!.Configuration!.ScreenWidthDp*.78f)));
-        var group=Column();group.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+        var group=Column();holder.Bubble=group;group.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
         var bubble=Line();bubble.Background=Shape(mine?soft:surface,19);
         bubble.SetPadding(Dp(15),Dp(11),Dp(15),Dp(11));
         if(file)bubble.AddView(new Glyph(owner,"file",accent),new LP(Dp(24),Dp(24)){RightMargin=Dp(9)});
@@ -262,21 +262,59 @@ internal sealed partial class NativeShell
         wrap.AddView(group,new LP(-2,-2));
         return wrap;
     }
-    private IEnumerable<Row> Record()
+    private PopupWindow? actionMenu;
+    private void MessageMenu(string id)
     {
-        var t=tasks.FirstOrDefault(t=>t.S("id")==key);
-        if(t.S("id")==""){yield return new("file",L.T("记录已移除"));yield break;}
-        bool text=t.S("kind")=="text";
-        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),string.Join("  ·  ",new[]{t.S("peer"),t.Time(),t.Status()}.Where(x=>x!="")));
-        if(text)yield return new("file",L.T("复制消息"),"",()=>{
-            ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),t.S("chatText"));
-            Notify(L.T("已复制消息"));
-        });
-        if(t.S("state")=="failed"&&t.S("message") is {Length:>0} error)
-            yield return new("info",L.T("未能送达"),error.Contains("Connection refused",StringComparison.OrdinalIgnoreCase)?
-                L.T("对方未接受连接，请打开另一台设备的闪传后重试。"):error);
-        foreach(var action in Operations(t))yield return action;
-        foreach(var row in Details(t))yield return row;
+        if(editing||page!="chat"||disposed)return;
+        var item=tasks.FirstOrDefault(t=>t.S("id")==id&&t.S("conversationKey")==key);
+        if(item.S("id")=="")return;
+        var anchor=Enumerable.Range(0,list.ChildCount).Select(i=>list.GetChildAt(i)).OfType<Holder>()
+            .FirstOrDefault(h=>h.Item?.TaskId==id)?.Bubble;
+        if(anchor==null||!anchor.IsAttachedToWindow)return;
+        actionMenu?.Dismiss();
+        var items=Column();
+        var scroll=new ScrollView(owner){VerticalScrollBarEnabled=false,OverScrollMode=OverScrollMode.Never};
+        scroll.AddView(items);
+        int width=Math.Min(list.Width-2*Gutter(),Dp(236));
+        if(width<1)return;
+        var popup=new PopupWindow(scroll,width,-2,true){OutsideTouchable=true,Elevation=Dp(12)};
+        popup.SetBackgroundDrawable(Shape(surface,19,true));
+        items.SetPadding(Dp(6),Dp(6),Dp(6),Dp(6));
+        void Add(string label,Action? action,string symbol,bool destructive=false)
+        {
+            if(action==null)return;
+            var row=Line();row.SetMinimumHeight(Dp(46));row.SetPadding(Dp(10),Dp(7),Dp(10),Dp(7));
+            row.AddView(new Glyph(owner,symbol,destructive?danger:accent),new LP(Dp(21),Dp(21)){RightMargin=Dp(11)});
+            var title=Text(label,14.5f,destructive?danger:ink);
+            title.SetMaxLines(2);title.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
+            row.AddView(title,new LP(0,-2,1));
+            Tappable(row,()=>{
+                popup.Dismiss();
+                if(page=="chat"&&tasks.Any(t=>t.S("id")==id&&t.S("conversationKey")==key))action();
+            },label);
+            items.AddView(row,new LP(-1,-2));
+        }
+        if(item.S("kind")=="text")
+            Add(L.T("复制消息"),()=>{
+                ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),item.S("chatText"));
+                Notify(L.T("已复制消息"));
+            },"copy");
+        if(item.S("state")=="failed"&&item.S("message") is {Length:>0} reason)
+            Add(L.T("未能送达"),()=>Dialog(L.T("未能送达"),reason),"info");
+        foreach(var row in Operations(item))Add(row.Title,row.Tap,row.Icon,row.Icon=="stop");
+        if(item.Done())Add(L.T("选择记录"),()=>{editing=true;chosen.Clear();chosen.Add(id);Render();},"check");
+        foreach(var row in Details(item))Add(row.Title,row.Tap,row.Icon,row.Kind=="danger");
+        if(items.ChildCount==0)return;
+        items.Measure(View.MeasureSpec.MakeMeasureSpec(width,MeasureSpecMode.Exactly),View.MeasureSpec.MakeMeasureSpec(0,MeasureSpecMode.Unspecified));
+        popup.Height=Math.Min(items.MeasuredHeight,Math.Max(Dp(54),popup.GetMaxAvailableHeight(anchor)-Dp(14)));
+        popup.DismissEvent+=(_,_)=>{if(actionMenu==popup)actionMenu=null;};
+        actionMenu=popup;
+        if(canAnimate&&Android.Animation.ValueAnimator.AreAnimatorsEnabled())
+        {
+            popup.SetEnterTransition(new Android.Transitions.Fade().SetDuration(155));
+            popup.SetExitTransition(new Android.Transitions.Fade().SetDuration(110));
+        }
+        popup.ShowAsDropDown(anchor,0,Dp(5),item.S("direction")=="send"?GravityFlags.Right:GravityFlags.Left);
     }
     private void Select(JsonElement t)
     {
@@ -300,7 +338,7 @@ internal sealed partial class NativeShell
         {
             if(!(await Call(new{type="delete-records",ids,confirmed=true})).B("ok")||disposed)return;
             foreach(var id in ids)expanded.Remove(id);
-            if(page=="record")Back();else if(editing)Edit();else Render();
+            if(editing)Edit();else Render();
         });
     }
 }

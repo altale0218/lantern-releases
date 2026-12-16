@@ -7,11 +7,11 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.49";
-    public const int AndroidCode=82;
+    public const string Version="0.7.50";
+    public const int AndroidCode=83;
     public const string PackageId="com.lantern.transfer";
     public static string LocalNotes=>L.Notes(Notes,Version);
-    public const string Notes="0.7.49\n• 新增简体中文、繁体中文、英语、日语和韩语，可在设置中切换。\n• 更新说明、文件预览、通知和错误提示将使用所选语言。";
+    public const string Notes="0.7.50\n• 调整传输进度字号。展开详情与切换收发筛选时，列表平滑过渡。\n• Windows 使用原生桌面界面，重做侧栏、滚动条与选项菜单。\n• 三端支持就地操作消息。短聊天从顶部开始显示，优化移动端设备列表和刷新图标。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null,string Outcome="");

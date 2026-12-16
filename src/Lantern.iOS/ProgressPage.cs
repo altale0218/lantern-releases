@@ -53,7 +53,9 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输�
     internal void Explain()=>App.Message(L.T("统计说明"),ProgressSummary.Explanation);
     internal void FilterBy(int index)
     {
-        filter=index switch{1=>"send",2=>"receive",_=>""};chosen.Clear();limit=ProgressSummary.PageSize;Render();
+        var next=index switch{1=>"send",2=>"receive",_=>""};
+        if(next==filter)return;
+        filter=next;chosen.Clear();limit=ProgressSummary.PageSize;AnimateList(true);
     }
     internal void ExpandAll()
     {
@@ -62,7 +64,72 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输�
         {
             if(collapse)expanded.Remove(t.S("id"));else expanded.Add(t.S("id"));
         }
-        Render();
+        AnimateList(false);
+    }
+    private bool userChange,filterChange;
+    private void AnimateList(bool filtering)
+    {
+        userChange=TableView.Window!=null&&!UIAccessibility.IsReduceMotionEnabled&&UIView.AnimationsEnabled;
+        filterChange=filtering;
+        try{Render();}finally{userChange=false;}
+    }
+    protected override bool UpdateVisible(UITableViewCell? cell,Row previous,Row current)
+    {
+        if(cell is not ProgressOverviewCell overview||current.Summary==null)return false;
+        overview.Bind(App,current.Summary,current.Selected,wide,!editing&&visible.Length>0);
+        return true;
+    }
+    protected override bool Transition(Group[] old,Group[] next)
+    {
+        if(!userChange||old.Length==0||next.Length==0||old[0].Rows[0].Summary==null)return false;
+        userChange=false;
+        var table=TableView;
+        var remove=new List<NSIndexPath>();
+        var add=new List<NSIndexPath>();
+        var changed=new List<int>();
+        if(!filterChange)
+        {
+            if(old.Length!=next.Length)return false;
+            for(int i=1;i<old.Length;i++)
+            {
+                var before=old[i].Rows;var after=next[i].Rows;
+                if(before[0].Transfer?.Id!=after[0].Transfer?.Id)return false;
+                if(before.Length==after.Length)continue;
+                if(before[0].Transfer==null||Math.Min(before.Length,after.Length)!=2)return false;
+                changed.Add(i);
+                for(int j=2;j<before.Length;j++)remove.Add(NSIndexPath.FromRowSection(j,i));
+                for(int j=2;j<after.Length;j++)add.Add(NSIndexPath.FromRowSection(j,i));
+            }
+            if(changed.Count==0)return false;
+        }
+        var top=NSIndexPath.FromRowSection(0,0);
+        UpdateVisible(table.CellAt(top),old[0].Rows[0],next[0].Rows[0]);
+        // Only an explicit gesture enters this path. Keep section zero (including
+        // its live UISegmentedControl) mounted while the following groups move.
+        UIView.Animate(filterChange?.23:.28,0,UIViewAnimationOptions.BeginFromCurrentState|
+            UIViewAnimationOptions.CurveEaseInOut|UIViewAnimationOptions.AllowUserInteraction,()=>
+        {
+            table.BeginUpdates();
+            if(filterChange)
+            {
+                if(old.Length>1)table.DeleteSections(NSIndexSet.FromNSRange(new NSRange(1,old.Length-1)),UITableViewRowAnimation.Fade);
+                if(next.Length>1)table.InsertSections(NSIndexSet.FromNSRange(new NSRange(1,next.Length-1)),UITableViewRowAnimation.Fade);
+            }
+            else
+            {
+                if(remove.Count>0)table.DeleteRows(remove.ToArray(),UITableViewRowAnimation.Top);
+                if(add.Count>0)table.InsertRows(add.ToArray(),UITableViewRowAnimation.Top);
+                foreach(int section in changed)
+                {
+                    var row=next[section].Rows[0];
+                    if(table.CellAt(NSIndexPath.FromRowSection(0,section)) is TransferCell task)
+                        task.Bind(App,row.Transfer!,row.Detail=="open",false,false);
+                    table.ReloadRows([NSIndexPath.FromRowSection(1,section)],UITableViewRowAnimation.Fade);
+                }
+            }
+            table.EndUpdates();
+        },()=>{});
+        return true;
     }
     public override void ViewDidLayoutSubviews()
     {
@@ -132,7 +199,8 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输�
                 {
                     var set=editing?chosen:expanded;
                     if(editing&&!job.Done())return;
-                    if(!set.Remove(id)&&(!editing||set.Count<500))set.Add(id);Render();
+                    if(!set.Remove(id)&&(!editing||set.Count<500))set.Add(id);
+                    if(editing)Render();else AnimateList(false);
                 },Selected:editing&&chosen.Contains(id),Transfer:item)
             };
             if(!editing)
@@ -194,20 +262,5 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输�
         if(job.S("direction")=="receive"&&job.S("folder")!="")
             yield return new("trash",L.T("删除接收文件"),L.T("保留传输记录"),()=>app.Message(L.T("删除此任务接收的全部文件？"),L.T("此操作无法撤销。"),()=>_=app.Call(new{type="delete-received",id,confirmed=true}),L.T("删除文件"),true),Danger:true);
         yield return new("trash",L.T("删除记录"),job.S("kind")=="text"?L.T("仅从本机移除"):job.S("direction")=="send"?L.T("保留原文件"):L.T("保留接收文件"),()=>Delete(app,[id],after),Danger:true);
-    }
-}
-
-internal sealed class RecordPage(LanternTabs app,string id):NativeList(app,L.T("记录详情"))
-{
-    protected override IEnumerable<Group> Build()
-    {
-        var item=App.Tasks.FirstOrDefault(t=>t.S("id")==id);
-        if(item.S("id")==""){yield return new("",[new("tray",L.T("记录已移除"))]);yield break;}
-        string text=item.S("chatText");
-        yield return new(item.Status()+"  ·  "+item.When(),[new(text==""?"doc":"bubble.left",text==""?item.S("name"):text)]);
-        if(text!="")yield return new("",[new("doc.on.doc",L.T("复制消息"),"",()=>UIPasteboard.General.String=text,Direct:true)]);
-        yield return new("",ProgressPage.Operations(App,item).ToArray());
-        yield return new("",ProgressPage.Files(App,item).ToArray());
-        yield return new("",ProgressPage.Deletion(App,item,()=>NavigationController?.PopViewController(true)).ToArray());
     }
 }

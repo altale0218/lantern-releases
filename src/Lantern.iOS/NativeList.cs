@@ -81,6 +81,7 @@ internal abstract class NativeList : UITableViewController
     {
         base.ViewWillAppear(animated);Render();
     }
+    protected virtual bool Transition(Group[] old,Group[] next)=>false;
     internal virtual void Render()
     {
         if(!IsViewLoaded)return;
@@ -103,8 +104,10 @@ internal abstract class NativeList : UITableViewController
         var next=Build().Where(g=>g.Rows.Length!=0).ToArray();
         bool structure=style!=appearance||old.Length!=next.Length||old.Where((g,i)=>g.Header!=next[i].Header||
             g.Footer!=next[i].Footer||g.Rows.Length!=next[i].Rows.Length).Any();
+        bool sameAppearance=appearance==style;
         appearance=style;
         groups=next;
+        if(sameAppearance&&Transition(old,next))return;
         if(structure)
         {
             TableView.ReloadData();
@@ -115,6 +118,7 @@ internal abstract class NativeList : UITableViewController
         {
             int i=index.Section,j=index.Row;
             var a=old[i].Rows[j];var b=next[i].Rows[j];
+            if(a.Summary!=null&&b.Summary!=null&&UpdateVisible(TableView.CellAt(index),a,b))continue;
             if(b.Sent!=null&&UpdateVisible(TableView.CellAt(index),a,b))continue;
             if(a.Transfer is {} current&&b.Transfer is {State:"transferring"} tick&&
                 current with{Amount=tick.Amount,Ratio=tick.Ratio,Note=tick.Note}==tick&&

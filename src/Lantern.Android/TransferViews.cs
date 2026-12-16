@@ -232,7 +232,68 @@ internal sealed partial class NativeShell
     }
     private void FilterProgress(string direction)
     {
-        FinishDetails();filter=direction;chosen.Clear();progressLimit=ProgressSummary.PageSize;Render();
+        if(filter==direction&&filterTarget==null)return;
+        FinishDetails();
+        StopFilter();
+        if(filter==direction){Render();return;}
+        bool animate=canAnimate&&list.IsShown&&Android.Animation.ValueAnimator.AreAnimatorsEnabled();
+        int epoch=filterEpoch;
+        var positions=new Dictionary<string,int>();
+        if(animate)
+        {
+            filterTarget=direction;
+            for(int i=0;i<list.ChildCount;i++)
+            {
+                if(list.GetChildAt(i) is not Holder h)continue;
+                if(h.Item?.Transfer is {} job)positions[job.Id]=h.Top;
+                if(h.Item?.Transfer==null&&h.Item?.Nested!=true)continue;
+                bool keep=direction==""||h.Item?.Transfer is {} t&&t.Sent==(direction=="send");
+                if(!keep)h.Animate()!.Alpha(0).TranslationY(-Dp(6)).SetDuration(95)!
+                    .SetInterpolator(new Android.Views.Animations.AccelerateInterpolator())!.Start();
+            }
+        }
+        void Commit()
+        {
+            if(disposed||page!="progress"||epoch!=filterEpoch)return;
+            filterTarget=null;
+            ResetFilterRows();
+            slideFrom=animate?filter:null;
+            filter=direction;chosen.Clear();progressLimit=ProgressSummary.PageSize;Render();
+            if(!animate)return;
+            list.PostOnAnimation(new Java.Lang.Runnable(()=>
+            {
+                if(disposed||epoch!=filterEpoch||page!="progress")return;
+                list.Post(()=>
+                {
+                    if(disposed||epoch!=filterEpoch||page!="progress")return;
+                    slideFrom=null;
+                    for(int i=0;i<list.ChildCount;i++)
+                    {
+                        if(list.GetChildAt(i) is not Holder h||h.Item?.Transfer==null&&h.Item?.Nested!=true)continue;
+                        int prior=0;
+                        bool kept=h.Item.Transfer is {} t&&positions.TryGetValue(t.Id,out prior);
+                        h.Alpha=kept?1:0;
+                        h.TranslationY=kept?Math.Clamp(prior-h.Top,-Dp(44),Dp(44)):Dp(12);
+                        h.Animate()!.TranslationY(0).Alpha(1).SetDuration(215)!
+                            .SetInterpolator(new Android.Views.Animations.PathInterpolator(.18f,.8f,.2f,1))!.Start();
+                    }
+                });
+            }));
+        }
+        if(animate)list.PostDelayed(Commit,95);else Commit();
+    }
+    private int filterEpoch;
+    private string? filterTarget,slideFrom;
+    private void ResetFilterRows()
+    {
+        for(int i=0;i<list.ChildCount;i++)
+            if(list.GetChildAt(i) is Holder h&&(h.Item?.Transfer!=null||h.Item?.Nested==true))
+            {h.Animate()?.Cancel();h.Alpha=1;h.TranslationY=0;}
+    }
+    private void StopFilter()
+    {
+        filterEpoch++;slideFrom=filterTarget=null;
+        if(page=="progress")ResetFilterRows();
     }
     private void ExpandTasks()
     {
@@ -259,6 +320,7 @@ internal sealed partial class NativeShell
     }
     private void ChangeDetails(string[] ids)
     {
+        StopFilter();
         FinishDetails();
         collapsing=ids.Any(expanded.Contains);
         foreach(string id in ids)
@@ -267,8 +329,9 @@ internal sealed partial class NativeShell
         {FinishDetails();Render();return;}
         detailFraction=collapsing?1:0;
         var motion=detailMotion=Android.Animation.ValueAnimator.OfFloat(0f,1f)!;
-        motion.SetDuration(collapsing?155:205);
-        motion.SetInterpolator(new Android.Views.Animations.AccelerateDecelerateInterpolator());
+        motion.SetDuration(collapsing?195:270);
+        motion.SetInterpolator(collapsing?new Android.Views.Animations.PathInterpolator(.35f,0,.25f,1):
+            new Android.Views.Animations.PathInterpolator(.18f,.82f,.24f,1));
         void Frame(float amount)
         {
             detailFraction=amount;

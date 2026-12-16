@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Windows.Forms;
 using L = Lantern.Core.UiText;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
@@ -7,7 +9,7 @@ using Lantern.AppLogic;
 using Lantern.Core;
 namespace Lantern.Windows;
 
-public sealed class WindowsHost(Form owner) : IPlatformHost
+public sealed class WindowsHost(IWin32Window owner) : IPlatformHost
 {
     public string Platform => "Windows";
     private DateTime connectionRead;

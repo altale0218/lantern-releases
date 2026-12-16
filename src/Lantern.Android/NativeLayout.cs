@@ -29,6 +29,7 @@ internal sealed partial class NativeShell
     private sealed class Holder(NativeShell shell):FrameLayout(shell.owner)
     {
         internal Row? Item;
+        internal View? Bubble;
         internal int Revision;
         internal Action<ProgressItem>? UpdateProgress;
         protected override void OnMeasure(int widthMeasureSpec,int heightMeasureSpec)
@@ -36,7 +37,7 @@ internal sealed partial class NativeShell
             base.OnMeasure(widthMeasureSpec,heightMeasureSpec);
             if(Item is not {Nested:true,TaskId:{} id})return;
             float f=shell.movingDetails.Contains(id)?shell.detailFraction:1f;
-            Alpha=f;
+            Alpha=Math.Clamp(f*1.4f-.12f,0,1);
             if(f<1)SetMeasuredDimension(MeasuredWidth,Math.Max(1,(int)Math.Round(MeasuredHeight*f)));
         }
     }
@@ -62,7 +63,7 @@ internal sealed partial class NativeShell
         {
             var box=convertView as Holder??new Holder(screen);
             var item=data[position];
-            if(box.Item?.Nested==true||box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
+            if(box.Item?.Transfer!=null&&box.Item.Transfer.Id!=item.Transfer?.Id||box.Item?.Nested==true||box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
             {
                 box.Animate()?.Cancel();box.Alpha=box.ScaleX=box.ScaleY=1;box.TranslationY=0;
             }
@@ -74,7 +75,7 @@ internal sealed partial class NativeShell
                 box.UpdateProgress(update);box.Item=item;
                 return box;
             }
-            box.UpdateProgress=null;box.RemoveAllViews();box.Item=item;box.Revision=revision;
+            box.UpdateProgress=null;box.Bubble=null;box.RemoveAllViews();box.Item=item;box.Revision=revision;
             bool dense=screen.MenuPage&&item.Kind!="section"||item.Kind is "message" or "outgoing" or "compact";
             int gutter=screen.Gutter();
             int space=screen.Gap(dense?3:5);
@@ -231,7 +232,7 @@ internal sealed partial class NativeShell
             if(r.Tap!=null)band.AddView(Icon(r.Icon,L.T("刷新设备"),r.Tap,false,40));
             return band;
         }
-        if(r.Kind is "message" or "outgoing")return MessageBubble(r);
+        if(r.Kind is "message" or "outgoing")return MessageBubble(r,holder);
         bool primary=r.Kind=="primary",destructive=r.Kind=="danger";
         bool menu=MenuPage;
         bool compact=menu||r.Kind=="compact"||page=="transfer";

@@ -38,7 +38,7 @@ internal sealed class SendCard:UITableViewCell
     internal void StyleCard(LanternTabs app,double width)
     {
         var size=UIFontMetrics.DefaultMetrics.GetScaledValue(16*app.FontScale);
-        minimumWidth=Math.Max(300,2*(4*size+57)+10);
+        minimumWidth=Math.Max(268,2*(4*size+55)+10);
         stack.Axis=width-40<minimumWidth?UILayoutConstraintAxis.Vertical:UILayoutConstraintAxis.Horizontal;
         void Style(UIButton button,string label,string icon,bool primary)
         {
@@ -54,6 +54,7 @@ internal sealed class SendCard:UITableViewCell
         }
         Style(Picker,L.T("选择文件"),"paperplane.fill",true);
         Style(Inbox,L.T("接收文件"),"folder",false);
+        minimumWidth=Math.Max(minimumWidth,2*Math.Max(Picker.IntrinsicContentSize.Width,Inbox.IntrinsicContentSize.Width)+14);
     }
 }
 
