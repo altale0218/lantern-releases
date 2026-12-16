@@ -28,6 +28,20 @@ jobs:
         with:
           ref: ffab6c67568a627b663afa5e3da6ffd06ed11f1d
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: verified-android
+          persist-credentials: false
+          sparse-checkout: |
+            src/Lantern.Android/ConversationViews.cs
+            src/Lantern.Android/NativeLayout.cs
+            src/Lantern.Android/FrostedEdge.cs
+          sparse-checkout-cone-mode: false
+      - name: Include the last reviewed Android sources
+        run: |
+          for file in ConversationViews.cs NativeLayout.cs FrostedEdge.cs; do
+            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
+          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -47,6 +61,7 @@ jobs:
           position='if(style!=next)'
           assert text.count(position)==1
           text=text.replace(position,r'if(dark)peers=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"sample-one\",\"name\":\"示例电脑\",\"platform\":\"Windows\",\"trusted\":true,\"online\":true,\"status\":\"online\",\"connectionLabel\":\"在线 · 已验证\",\"conversationKey\":\"sample-desktop\"},{\"id\":\"sample-two\",\"name\":\"示例手机\",\"platform\":\"Android\",\"trusted\":true,\"online\":false,\"status\":\"checking\",\"connectionLabel\":\"正在验证身份\",\"conversationKey\":\"sample-phone\"},{\"id\":\"sample-three\",\"name\":\"示例平板\",\"platform\":\"iPadOS\",\"trusted\":true,\"online\":false,\"status\":\"offline\",\"connectionLabel\":\"离线\",\"conversationKey\":\"sample-tablet\"}]")!;'+position)
+          text=text.replace('var active=tasks.Count(t=>!t.Done()',r'if(dark&&page=="chat"&&key=="sample-desktop") tasks=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"demo-4\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"send\",\"chatText\":\"发过去了，记得看一下最后一页的集合地点。\",\"state\":\"completed\",\"created\":\"2026-03-21 11:33:00\",\"files\":[]},{\"id\":\"demo-3\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"send\",\"chatText\":\"hi\",\"state\":\"failed\",\"message\":\"Connection refused\",\"created\":\"2026-03-21 11:32:00\",\"files\":[]},{\"id\":\"demo-2\",\"conversationKey\":\"sample-desktop\",\"kind\":\"files\",\"direction\":\"send\",\"name\":\"旅行手册.pdf\",\"total\":2150500,\"completed\":2150500,\"state\":\"completed\",\"created\":\"2026-03-21 11:31:00\",\"files\":[{\"name\":\"旅行手册.pdf\",\"mime\":\"application/pdf\",\"size\":2150500}]},{\"id\":\"demo-1\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"receive\",\"chatText\":\"路线图整理好了吗？\",\"state\":\"completed\",\"created\":\"2026-03-21 11:30:00\",\"files\":[]}]")!;var active=tasks.Count(t=>!t.Done()')
           path.write_text(text.replace(key,key+r'if(tasks.Length==0) tasks=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"test-a\",\"kind\":\"files\",\"name\":\"设计提案与素材.zip\",\"direction\":\"receive\",\"peer\":\"示例电脑\",\"created\":\"2026-09-05 13:12\",\"state\":\"completed\",\"total\":10485760,\"completed\":10485760,\"speed\":0,\"files\":[{\"name\":\"设计提案与素材.zip\",\"size\":10485760,\"id\":\"one\"}]},{\"id\":\"test-b\",\"kind\":\"files\",\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"direction\":\"send\",\"peer\":\"示例平板\",\"created\":\"2026-09-05 13:14\",\"state\":\"transferring\",\"total\":83886080,\"completed\":25165824,\"speed\":4194304,\"files\":[{\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"size\":83886080,\"id\":\"two\",\"completed\":25165824}]},{\"id\":\"test-c\",\"kind\":\"files\",\"name\":\"项目说明.docx\",\"direction\":\"send\",\"peer\":\"示例手机\",\"created\":\"2026-09-05 13:11\",\"state\":\"failed\",\"message\":\"Unable to read beyond the end of the stream.\",\"total\":245760,\"completed\":0,\"speed\":0,\"files\":[{\"name\":\"项目说明.docx\",\"size\":245760,\"id\":\"doc\"}]}]")!;'))
           PY
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
@@ -352,6 +367,16 @@ jobs:
               tap(find('详情'))
               find('设备详情')
               screen('device')
+              tap(find('聊天与记录'))
+              find('hi')
+              screen('thread')
+              tap(find('hi'))
+              find('未能送达')
+              screen('failure')
+              back()
+              find('hi')
+              back()
+              find('设备详情')
               tap(find('返回'))
               find('传输中心')
           call('shell','settings','put','system','font_scale','1.3')
