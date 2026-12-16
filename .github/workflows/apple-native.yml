@@ -102,12 +102,18 @@ jobs:
             grep -Eo '([[:alnum:]_.]+Exception|Lantern\.iOS\.[[:alnum:]_.]+)' "$RUNNER_TEMP/lantern-stderr.log" | head -n 16 || true
             return 1
           }
-          for scene in guide home devices send files pull info progress expanded chats thread settings updates subscription notes available backup routes options dark pin filled success inbox; do
+          for scene in guide home devices send files pull info progress expanded chats thread settings updates subscription notes available backup routes options dark light systemdark systemlight pin filled success inbox; do
             wait_for_phase "$scene"
+            if [[ "$scene" == systemdark || "$scene" == systemlight ]]; then
+              xcrun simctl ui "$device" appearance "${scene#system}"
+              sleep 2
+            fi
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
             touch "$data/tmp/native-captured-$scene"
           done
           wait_for_phase passed
+          grep -Fxq "themes-verified" "$phase"
+          echo "PASS forced light, forced dark, follow system and theme transitions"
           if [[ "$DEVICE_FAMILY" == iPad ]]; then
             for width in 1366 720 719 390 320 1024; do grep -Fxq "window-$width" "$phase"; done
             for name in widechat narrowchat; do

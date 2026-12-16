@@ -356,10 +356,35 @@ internal sealed partial class LanternTabs
             toggle.SendActionForControlEvents(UIControlEvent.ValueChanged);
             await Task.Delay(1000);
             Require(Settings.B("autoAccept")!=previous,"switch not persisted");
-            await Call(new{type="setting",key="theme",value="dark"});
-            settings.TableView.SetContentOffset(new CGPoint(0,116),false);
+            async Task Theme(string value)
+            {
+                await Call(new{type="setting",key="theme",value});
+                for(int n=0;n<20&&Settings.S("theme")!=value;n++)await Task.Delay(100);
+                await Task.Delay(350);
+                Require(Settings.S("theme")==value,"theme did not persist");
+            }
+            void CheckTheme(UIUserInterfaceStyle expected)
+            {
+                var traits=settings.TraitCollection;
+                Inspect(traits.UserInterfaceStyle==expected&&TabBar.TraitCollection.UserInterfaceStyle==expected,"settings and tabs appearance "+expected);
+                Inspect(Accent.GetResolvedColor(traits).IsEqual(Color(Settings.S("accent"),expected==UIUserInterfaceStyle.Dark)),"theme accent "+expected);
+            }
+            await Theme("light");
+            int animations=ThemeTransitions;
+            await Theme("dark");
             await Capture("dark");
-            await Call(new{type="setting",key="theme",value="system"});
+            CheckTheme(UIUserInterfaceStyle.Dark);
+            await Theme("light");
+            await Capture("light");
+            CheckTheme(UIUserInterfaceStyle.Light);
+            if(!UIAccessibility.IsReduceMotionEnabled&&!UIAccessibility.IsReduceTransparencyEnabled&&UIView.AnimationsEnabled)
+                Inspect(ThemeTransitions>=animations+2,"expected native theme transitions");
+            await Theme("system");
+            await Capture("systemdark");
+            CheckTheme(UIUserInterfaceStyle.Dark);
+            await Capture("systemlight");
+            CheckTheme(UIUserInterfaceStyle.Light);
+            Phase("themes-verified");
             await Call(new{type="setting",key="autoAccept",value=previous});
             Select(0);
             await Task.Delay(1500);

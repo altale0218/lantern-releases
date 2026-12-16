@@ -20,14 +20,30 @@ internal sealed partial class NativeShell
     private string dockId="";
     private void Dock()
     {
-        string id=page+key+editing+themeRevision;
+        string id=page+key+editing+themeRevision+UpdateDockLabel;
         if(id==dockId)return;
         dockId=id;
+        bool restore=page=="chat"&&input?.HasFocus==true;
+        int selectionStart=input?.SelectionStart??0,selectionEnd=input?.SelectionEnd??0;
         dock.RemoveAllViews();input=null;submit=null;sendLabel=null;
         dock.Visibility=ViewStates.Gone;
-        if(page is not ("chat" or "send" or "guide")&&!editing)return;
+        if(page is not ("chat" or "send" or "guide")&&!editing&&UpdateDockLabel=="")return;
         dock.Visibility=ViewStates.Visible;
-        dock.SetBackgroundColor(Color.Transparent);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
+        dock.SetBackgroundColor(Color.Transparent);
+        if(page=="updates")
+        {
+            var (label,command)=UpdateAction();
+            var button=Control(label,()=>
+            {
+                if(command!=""&&page=="updates"&&UpdateAction().Command==command)_=UpdateCommand(command);
+            },true);
+            button.Enabled=command!="";
+            button.Alpha=button.Enabled?1f:.64f;
+            button.SetMinHeight(Dp(50));
+            button.Background=Shape(accent,17);
+            dock.AddView(button,new LP(-1,-2));
+            return;
+        }
         if(page=="guide")
         {
             var done=Control("完成",()=>Back(),true);
@@ -84,6 +100,13 @@ internal sealed partial class NativeShell
         dock.AddView(editor,new LP(0,-2,1){LeftMargin=Dp(3),RightMargin=Dp(9)});
         submit=Icon("plane","发送消息",()=>_=SendText(),true);
         dock.AddView(submit);
+        if(restore)editor.Post(()=>
+        {
+            if(disposed||editor!=input||key!=conversation||!editor.Enabled||!editor.IsAttachedToWindow)return;
+            int length=editor.Text?.Length??0;
+            editor.RequestFocus();
+            editor.SetSelection(Math.Clamp(selectionStart,0,length),Math.Clamp(selectionEnd,0,length));
+        });
     }
     private void UpdateDock()
     {

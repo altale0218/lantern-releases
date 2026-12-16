@@ -6,10 +6,10 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.45";
-    public const int AndroidCode=78;
+    public const string Version="0.7.46";
+    public const int AndroidCode=79;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.45\n• 点选附近设备后，核对设备名称，输入对方显示的八位配对码，再由双方确认。未发现设备时仍可手动连接。\n• 确认发送时，先刷新并选择接收设备，再轻点底部文件摘要查看清单。\n• iPhone 和 iPad 的更新说明改用连续正文，阅读时不再被分隔线打断。";
+    public const string Notes="0.7.46\n• Android 更新中心的主要操作移至底部，随手势导航、三键导航和键盘调整位置。设置页统一了图标、文字和分隔线的起点。\n• Android 和 Apple 客户端切换深浅外观时加入短暂过渡，跟随系统时同步调整主题色，并尊重系统的减弱动效设置。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);

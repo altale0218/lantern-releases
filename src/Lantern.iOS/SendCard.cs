@@ -37,11 +37,12 @@ internal sealed class SendCard : UITableViewCell
         heading.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.BoldSystemFontOfSize(22*app.FontScale));
         hint.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(14*app.FontScale));
         plane.TintColor=app.Accent;
-        wash.Colors=[app.Accent.ColorWithAlpha(.17f).CGColor,app.Accent.ColorWithAlpha(.025f).CGColor];
+        var resolved=app.Accent.GetResolvedColor(app.TraitCollection);
+        wash.Colors=[resolved.ColorWithAlpha(.17f).CGColor,resolved.ColorWithAlpha(.025f).CGColor];
         var config=UIButtonConfiguration.FilledButtonConfiguration;
         config.Title="选择文件";config.Image=UIImage.GetSystemImage("plus");config.ImagePadding=8;
         config.BaseBackgroundColor=app.Accent;
-        config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        config.BaseForegroundColor=UIColor.SystemBackground;
         config.CornerStyle=UIButtonConfigurationCornerStyle.Capsule;
         picker.Configuration=config;
     }

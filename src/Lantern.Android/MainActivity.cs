@@ -121,7 +121,7 @@ public sealed class MainActivity : Activity
     {
         Android.Util.Log.Error("Lantern.Startup", startupStage+": "+ex);
         if(destroyed||IsFinishing)return;
-        string diagnostic=$"Lantern 0.7.45\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
+        string diagnostic=$"Lantern 0.7.46\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
         var panel=new Android.Widget.LinearLayout(this){Orientation=Android.Widget.Orientation.Vertical};
         panel.SetPadding(32,64,32,32);
         var text=new Android.Widget.TextView(this){Text="启动未完成，请复制下面的诊断信息。\n\n"+diagnostic};
@@ -146,7 +146,6 @@ public sealed class MainActivity : Activity
                 if(ready)(localDiscovery??=new AndroidServiceDiscovery(this,controller)).Refresh();
                 if(ready&&activityStarted)
                 {
-                    ApplyTheme();
                     await screen!.Refresh();
                 }
                 await Task.Delay(600,token);
@@ -164,7 +163,7 @@ public sealed class MainActivity : Activity
         bool system=(Resources?.Configuration?.UiMode & Android.Content.Res.UiMode.NightMask)==Android.Content.Res.UiMode.NightYes;
         try{var path=System.IO.Path.Combine(FilesDir!.AbsolutePath,"settings.json");if(new FileInfo(path).Length>32768)return system;using var settings=JsonDocument.Parse(File.ReadAllText(path));string? theme=settings.RootElement.GetProperty("theme").GetString();return theme=="dark"||(theme!="light"&&system);}catch{return system;}
     }
-    private void ApplyTheme()
+    internal void ApplyTheme()
     {
         bool dark=(controller.ThemePreference=="system"?host.SystemTheme:controller.ThemePreference)!="light";
         if(appliedDark==dark)return;appliedDark=dark;
@@ -266,7 +265,7 @@ public sealed class MainActivity : Activity
     public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
-        if(ready&&!destroyed){ApplyTheme();screen?.Resize();root.RequestApplyInsets();}
+        if(ready&&!destroyed){screen?.Resize();root.RequestApplyInsets();}
     }
     public sealed class InsetsListener(MainActivity activity) : Java.Lang.Object, Android.Views.View.IOnApplyWindowInsetsListener
     {
@@ -275,7 +274,8 @@ public sealed class MainActivity : Activity
             if(OperatingSystem.IsAndroidVersionAtLeast(30))
             {
                 int types=Android.Views.WindowInsets.Type.SystemBars()|Android.Views.WindowInsets.Type.DisplayCutout();
-                var bars=insets.GetInsetsIgnoringVisibility(types);
+                // Hidden navigation bars must not leave their stable height behind.
+                var bars=insets.GetInsets(types);
                 var gestures=insets.GetInsets(Android.Views.WindowInsets.Type.MandatorySystemGestures());
                 var ime=insets.GetInsets(Android.Views.WindowInsets.Type.Ime());
                 int safe=Math.Max(bars.Bottom,gestures.Bottom);
@@ -287,9 +287,11 @@ public sealed class MainActivity : Activity
             int left=insets.SystemWindowInsetLeft,top=insets.SystemWindowInsetTop,right=insets.SystemWindowInsetRight,bottom=insets.SystemWindowInsetBottom;
             if(OperatingSystem.IsAndroidVersionAtLeast(28)&&insets.DisplayCutout is {} cutout)
             {left=Math.Max(left,cutout.SafeInsetLeft);top=Math.Max(top,cutout.SafeInsetTop);right=Math.Max(right,cutout.SafeInsetRight);bottom=Math.Max(bottom,cutout.SafeInsetBottom);}
-            int stableBottom=insets.StableInsetBottom;
-            bool keyboard=bottom>stableBottom+100*(activity.Resources?.DisplayMetrics?.Density??1);
-            activity.UpdateInsets(left,top,right,keyboard?0:Math.Max(stableBottom,bottom),keyboard);view.SetPadding(0,0,0,0);
+            bool keyboard=bottom>insets.StableInsetBottom+100*(activity.Resources?.DisplayMetrics?.Density??1);
+            if(OperatingSystem.IsAndroidVersionAtLeast(29))
+                bottom=Math.Max(bottom,insets.MandatorySystemGestureInsets.Bottom);
+            // Before API 30 AdjustResize already removes the keyboard from the window.
+            activity.UpdateInsets(left,top,right,keyboard?0:bottom,keyboard);view.SetPadding(0,0,0,0);
             return insets.ReplaceSystemWindowInsets(0,0,0,0);
         }
     }

@@ -96,7 +96,7 @@ internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):
         var config=UIButtonConfiguration.FilledButtonConfiguration;
         config.Title=manual||!intro?"完成":"开始使用";
         config.BaseBackgroundColor=app.Accent;
-        config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
+        config.BaseForegroundColor=UIColor.SystemBackground;
         config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
         DoneButton.Configuration=config;
         DoneButton.TranslatesAutoresizingMaskIntoConstraints=false;
