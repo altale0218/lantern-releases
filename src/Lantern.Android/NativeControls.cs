@@ -1,63 +1,61 @@
 using Android.App;
-using Android.Content.Res;
-using Android.Graphics;
-using Android.Graphics.Drawables;
+using Android.Content;
 using Android.Views;
 using Android.Widget;
 using Lantern.AppLogic;
-using System.Text.Json;
+using static Lantern.AndroidApp.ViewData;
+
 namespace Lantern.AndroidApp;
 
-internal sealed class NativeControls(Activity activity) : IDisposable
+internal sealed partial class NativeShell
 {
-    private AlertDialog? info;
-    public bool Open=>info?.IsShowing==true;
-    private int Dp(double value)=>(int)Math.Round(value*(activity.Resources?.DisplayMetrics?.Density??1));
-    public void ShowInfo(AndroidHost host, AppController controller, bool dark, int tint)
+    private string optionTitle="";
+    private bool numericOption;
+    private (string Value,string Title)[] choices=[];
+    private Row Option(string icon,string label,string name,(string Value,string Title)[] values,bool number=false)
     {
-        if (info?.IsShowing == true || activity.IsFinishing) return;
-        var accent = new Color(unchecked((int)0xff000000) | tint);
-        bool tablet = activity.Resources!.Configuration!.SmallestScreenWidthDp >= 600;
-        using var builder = new AlertDialog.Builder(activity, dark ? Android.Resource.Style.ThemeMaterialDialogAlert :
-            Android.Resource.Style.ThemeMaterialLightDialogAlert);
-        var icon = activity.GetDrawable(tablet ? Resource.Drawable.device_tablet : Resource.Drawable.device_phone)?.Mutate();
-        icon?.SetTint(accent);
-        builder.SetIcon(icon);
-        builder.SetTitle("本机信息");
-        var scroll = new ScrollView(builder.Context);
-        var rows = new LinearLayout(builder.Context) { Orientation = Android.Widget.Orientation.Vertical };
-        rows.SetPadding(Dp(24), Dp(8), Dp(24), Dp(6));
-        scroll.AddView(rows);
-        void AddRow(string name, string value)
+        var current=settings.S(name);
+        return new(icon,label,values.FirstOrDefault(v=>v.Value==current).Title??current,()=>
         {
-            var caption = new TextView(builder.Context) { Text = name, TextSize = 13 };
-            caption.SetTextColor(accent);
-            caption.SetPadding(0, Dp(12), 0, Dp(2));
-            rows.AddView(caption);
-            rows.AddView(new TextView(builder.Context) { Text = value, TextSize = 17 });
-        }
-        AddRow(tablet ? "Android 平板" : "Android 手机", host.DeviceModel);
-        AddRow("局域网地址", controller.LocalAddress);
-        AddRow("传输端口", controller.ListeningPort > 0 ? controller.ListeningPort.ToString() : "等待连接");
-        AddRow("接收文件夹", host.ReceiveLocation);
-        builder.SetView(scroll);
-        builder.SetPositiveButton("完成", (_, _) => { });
-        info = builder.Create()!;
-        var surface = new GradientDrawable();
-        surface.SetCornerRadius(Dp(28));
-        surface.SetColor(dark ? Color.Rgb(29,34,42) : Color.Rgb(249,250,253));
-        info.Window?.SetBackgroundDrawable(surface);
-        info.DismissEvent += (_, _) => info = null;
-        info.Show();
-        info.GetButton((int)Android.Content.DialogButtonType.Positive)?.SetTextColor(accent);
-        if (Android.Animation.ValueAnimator.AreAnimatorsEnabled())
+            optionTitle=label;choices=values;numericOption=number;
+            Open("options",name);
+        },"compact");
+    }
+    private IEnumerable<Row> PreferenceOptions()
+    {
+        var name=key;
+        foreach(var option in choices)
         {
-            rows.TranslationY = Dp(12);
-            rows.Alpha = .45f;
-            rows.Animate()!.Alpha(1)!.TranslationY(0)!.SetDuration(220)!
-                .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
+            var current=settings.S(name)==option.Value;
+            yield return new("",option.Title,"",current?null:async ()=>
+            {
+                if(!changing.Add(name))return;
+                try
+                {
+                    object value=numericOption?int.Parse(option.Value):option.Value;
+                    await Call(new{type="setting",key=name,value});
+                }
+                finally{changing.Remove(name);}
+            },"choice",Marked:current);
         }
     }
-
-    public void Dispose()=>info?.Dismiss();
+    private IEnumerable<Row> LocalInfo()
+    {
+        bool tablet=owner.Resources!.Configuration!.SmallestScreenWidthDp>=600;
+        yield return new(tablet?"tablet":"phone",host.DeviceModel,tablet?"Android 平板":"Android 手机");
+        yield return new("","局域网连接",Kind:"section");
+        var address=state.S("address");
+        yield return new("wifi","本机地址",string.IsNullOrWhiteSpace(address)?"等待连接":address);
+        yield return new("radio","服务端口",state.S("port"));
+        yield return new("","文件",Kind:"section");
+        yield return new("folder","接收位置",host.ReceiveLocation,()=>_=Call(new{type="choose-receive-folder"}),"link");
+    }
+    private IEnumerable<Row> Privacy()
+    {
+        yield return new("lock","配对认证","请在两台设备上核对验证码。下次连接会验证设备密钥，设备名称和 IP 不能代替认证。");
+        yield return new("transfer","加密与校验","消息和文件在局域网内加密传输，接收后校验完整性。");
+        yield return new("folder","接收文件","校验后文件会解密到接收位置。删除传输记录会保留文件。");
+        yield return new("wifi","网络访问","检查更新时会访问所选发布服务器。");
+        yield return new("progress","传输诊断","仅在配置接收地址后，手动上传或开启自动上传时发送诊断信息。",()=>{Open("diagnostics");_=LoadDiagnostics();},"link");
+    }
 }

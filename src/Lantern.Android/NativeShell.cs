@@ -37,12 +37,11 @@ internal sealed partial class NativeShell:IDisposable
     private readonly AndroidHost host;
     private readonly TransferNotifications notifications;
     private readonly NativePanels panels;
-    private readonly NativeControls info;
     private readonly LinearLayout header,footer,dock;
     private readonly ListView list;
     private readonly Feed adapter;
     internal LinearLayout Root {get;}
-    private readonly Stack<(string Page,string Key,int Top,int Offset)> history=new();
+    private readonly Stack<(string Page,string Key,int Top,int Offset,string Search)> history=new();
     private readonly Dictionary<string,string> drafts=new();
     private readonly HashSet<string> expanded=[],chosen=[],targets=[];
     private readonly HashSet<string> updateSeen=[];
@@ -67,7 +66,9 @@ internal sealed partial class NativeShell:IDisposable
     {
         "transfer"=>"传输中心","progress"=>"传输进度","history"=>"设备聊天","settings"=>"设置",
         "send"=>"确认发送","chat"=>Peer(key).S("name") is {Length:>0} name?name:"历史会话","speed"=>"双向测速",
-        "device"=>"设备详情","record"=>"记录详情","diagnostics"=>"传输诊断","guide"=>"使用引导",_=>"闪传"
+        "device"=>"设备详情","record"=>"记录详情","diagnostics"=>"传输诊断","guide"=>"使用引导",
+        "updates"=>"更新中心","release-notes"=>"更新日志","update-source"=>"更新源","update-channel"=>"更新渠道",
+        "privacy"=>"安全与隐私","local-info"=>"本机信息","options"=>optionTitle,"pair"=>"配对设备",_=>"闪传"
     };
     private bool Primary=>page is "transfer" or "progress" or "history" or "settings";
     private JsonElement Peer(string id)=>peers.FirstOrDefault(p=>p.B("trusted")&&p.S("conversationKey")==id);
@@ -75,7 +76,7 @@ internal sealed partial class NativeShell:IDisposable
     internal NativeShell(MainActivity activity,AppController controller,AndroidHost host,TransferNotifications notifications)
     {
         owner=activity;this.controller=controller;this.host=host;this.notifications=notifications;
-        info=new(owner);panels=new(owner,controller);
+        panels=new(owner,controller,()=>{if(page=="pair")Back();});
         density=owner.Resources!.DisplayMetrics!.Density;
         Root=Column();header=Line();footer=Line();dock=Line();
         adapter=new Feed(this);
@@ -88,6 +89,7 @@ internal sealed partial class NativeShell:IDisposable
         list.ItemClick+=(_,e)=>{if(e.Position>=0&&e.Position<adapter.Count)Act(adapter[e.Position].Tap);};
         Root.AddView(header,new LP(-1,-2));
         Root.AddView(list,new LP(-1,0,1));
+        Root.AddView(panels.Surface,new LP(-1,0,1));
         Root.AddView(dock,new LP(-1,-2));
         Root.AddView(footer,new LP(-1,-2));
     }
@@ -110,6 +112,7 @@ internal sealed partial class NativeShell:IDisposable
     internal void Resize()
     {
         density=owner.Resources!.DisplayMetrics!.Density;
+        panels.Resize();
         style="";dockId="";
         if(started)Update(state);
     }
@@ -198,7 +201,7 @@ internal sealed partial class NativeShell:IDisposable
     {
         if(editing){Edit();return true;}
         if(query!=""){query="";Render();return true;}
-        if(history.TryPop(out var p)){Navigate(p.Page,p.Key,true,p.Top,p.Offset);return true;}
+        if(history.TryPop(out var p)){Navigate(p.Page,p.Key,true,p.Top,p.Offset,p.Search);return true;}
         if(page!="transfer"){Tab("transfer");return true;}
         return false;
     }
@@ -209,24 +212,30 @@ internal sealed partial class NativeShell:IDisposable
     }
     private void Open(string target,string id="")
     {
-        history.Push((page,key,list.FirstVisiblePosition,list.GetChildAt(0)?.Top-list.PaddingTop??0));
+        if(target==page&&id==key)return;
+        history.Push((page,key,list.FirstVisiblePosition,list.GetChildAt(0)?.Top-list.PaddingTop??0,query));
         Navigate(target,id);
     }
-    private void Navigate(string target,string id="",bool returning=false,int first=0,int offset=0)
+    private void Navigate(string target,string id="",bool returning=false,int first=0,int offset=0,string search="")
     {
-        if(page=="chat")HideKeyboard();
-        if(page=="send"&&target!="send"){targets.Clear();selection=default;}
-        page=target;key=id;editing=false;chosen.Clear();query="";chrome="";
+        if(page is "chat" or "pair")HideKeyboard();
+        if(page=="speed")LeaveSpeed();
+        if(page=="pair")panels.Close();
+        if(page=="send"&&target is not ("send" or "pair")){targets.Clear();selection=default;}
+        page=target;key=id;editing=false;chosen.Clear();query=search;chrome="";
+        list.Visibility=page=="pair"?ViewStates.Gone:ViewStates.Visible;
         list.StackFromBottom=page=="chat";
         Render();
         if(page=="chat"&&!returning)ScrollEnd();else list.SetSelectionFromTop(Math.Max(0,first),offset);
+        View moving=page=="pair"?panels.Surface:list;
+        moving.Animate()?.Cancel();
+        moving.Alpha=1;moving.TranslationX=moving.TranslationY=0;
         if(canAnimate&&!keyboard)
         {
-            list.Animate()?.Cancel();
-            list.Alpha=.68f;
-            list.TranslationY=Primary?Dp(8):0;
-            list.TranslationX=Primary?0:Dp(returning?-16:16);
-            list.Animate()!.Alpha(1)!.TranslationY(0)!.TranslationX(0)!.SetDuration(Primary?155:210)!
+            moving.Alpha=.68f;
+            moving.TranslationY=Primary?Dp(8):0;
+            moving.TranslationX=Primary?0:Dp(returning?-16:16);
+            moving.Animate()!.Alpha(1)!.TranslationY(0)!.TranslationX(0)!.SetDuration(Primary?155:210)!
                 .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator())!.Start();
         }
     }
@@ -236,13 +245,23 @@ internal sealed partial class NativeShell:IDisposable
         var active=tasks.Count(t=>!t.Done()&&t.S("kind")!="text");
         string next=$"{page}/{key}/{NavTitle}/{editing}/{active}/{state.Get("ota").S("phase") is "available" or "ready"}";
         if(chrome!=next){chrome=next;Header();Navigation(active);Dock();LayoutBars();}
+        if(page=="pair")return;
         var rows=page switch
         {
             "transfer"=>Home(),"progress"=>Progress(),"history"=>Conversations(),"chat"=>Messages(),
             "send"=>Sending(),"device"=>Device(),"speed"=>Speed(),"record"=>Record(),
-            "diagnostics"=>Diagnostics(),"guide"=>Guide(),_=>Settings()
+            "diagnostics"=>Diagnostics(),"guide"=>Guide(),"local-info"=>LocalInfo(),"privacy"=>Privacy(),
+            "options"=>PreferenceOptions(),"updates"=>UpdateCenter(),"release-notes"=>ReleaseNotes(),
+            "update-source" or "update-channel"=>UpdateOptions(),_=>Settings()
         };
-        adapter.Submit(rows.ToArray(),themeRevision);
+        var items=rows.ToArray();
+        if(page is "settings" or "options" or "privacy" or "local-info" or "guide" or "updates" or "update-source" or "update-channel" or "release-notes")
+        {
+            bool Join(int i)=>i>=0&&i<items.Length&&items[i].Kind is "compact" or "choice" or "link" or "card";
+            for(int i=0;i<items.Length;i++)
+                if(Join(i))items[i]=items[i] with{JoinedAbove=Join(i-1),JoinedBelow=Join(i+1)};
+        }
+        adapter.Submit(items,themeRevision);
         UpdateDock();
     }
     private void Edit(){editing=!editing;chosen.Clear();Render();}
@@ -251,17 +270,23 @@ internal sealed partial class NativeShell:IDisposable
     private void Updates()
     {
         updateSeen.Add(state.Get("ota").Get("release").S("sha256"));
-        _=ShowPanel(new{type="native-updates",tint=Tint});
+        Open("updates");
     }
     private async Task ShowPanel(object request)
     {
+        if(panels.Open||sending||disposed)return;
+        Open("pair");
         try{await panels.OpenAsync(JsonSerializer.SerializeToElement(request),dark);}
-        catch(Exception e)when(e is not OutOfMemoryException){Notify("暂时无法打开，请重试");}
+        catch(Exception e)when(e is not OutOfMemoryException)
+        {
+            if(!disposed&&page=="pair")Back();
+            Notify("暂时无法打开，请重试");
+        }
     }
     public void Dispose()
     {
         disposed=true;refreshId++;
-        prompt?.Dismiss();panels.Dispose();info.Dispose();
+        prompt?.Dismiss();panels.Dispose();
         list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;
     }
 }

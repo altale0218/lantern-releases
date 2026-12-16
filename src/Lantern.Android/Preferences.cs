@@ -45,13 +45,6 @@ internal sealed partial class NativeShell
         Present(alert);
     }
     private void Confirm(string title,string body,string label,Action action)=>Dialog(title,body,null,label,action);
-    private void Choose(string title,string[] options,Action<int> selected)
-    {
-        using var builder=new AlertDialog.Builder(owner,Theme);
-        builder.SetTitle(title);
-        builder.SetItems(options,(_,e)=>{int index=e.Which;if(index>=0&&index<options.Length)Act(()=>selected(index));});
-        builder.SetNegativeButton("取消",(_,_)=>{});Present(builder.Create()!);
-    }
     private EditText Field(string hint,string value)
     {
         var editor=new EditText(owner){Hint=hint,Text=value,TextSize=16*font};
@@ -73,7 +66,7 @@ internal sealed partial class NativeShell
     private string shownPairInvite="";
     private void Prompt()
     {
-        if(disposed||owner.IsFinishing||!started||panels.Open||info.Open||picking)return;
+        if(disposed||owner.IsFinishing||!started||panels.Open||picking)return;
         var pending=state.Items("pending");
         if(prompt!=null)
         {
@@ -89,7 +82,7 @@ internal sealed partial class NativeShell
             Dialog("接收文件？",$"{p.S("peer")} · {p.N("count")} 个文件\n{Bytes(p.N("total"))}\n设备身份已验证，校验后保存到：\n{host.ReceiveLocation}",null,"接收",()=>Decide(true),"拒绝",()=>Decide(false));
             return;
         }
-        if(state.S("pairInvitation") is {Length:>0} token&&token!=shownPairInvite&&owner.HasWindowFocus)
+        if(Primary&&!editing&&query==""&&state.S("pairInvitation") is {Length:>0} token&&token!=shownPairInvite&&owner.HasWindowFocus)
         {
             shownPairInvite=token;Pair(invitation:token);return;
         }
@@ -100,7 +93,7 @@ internal sealed partial class NativeShell
             void Seen(){prefs.Edit()!.PutBoolean("seen",true)!.Apply();_=Call(new{type="release-seen"});}
             if(!prefs.GetBoolean("seen",false))
                 Dialog("欢迎使用闪传","同一网络，文件轻松互传\n\n1   在另一台设备上打开闪传。\n2   输入匹配码，在两端核对确认。\n3   选择文件与接收设备，进度页可查看或重试。\n\n接收文件会保存在手机公共目录。",null,"查看引导",()=>{Seen();Open("guide");},"跳过引导",Seen);
-            else Dialog("闪传 "+AppRelease.Version,AppRelease.Notes,null,"开始使用",Seen,"稍后",Seen);
+            else Dialog("已更新至 "+AppRelease.Version,UpdateDisplay.Lines(AppRelease.Notes,AppRelease.Version)[0],null,"查看日志",()=>{Seen();ShowReleaseNotes(AppRelease.Version,AppRelease.Notes);},"开始使用",Seen);
             return;
         }
         if(!wifiNotice&&state.Get("connection").B("needsConnection"))
@@ -110,9 +103,9 @@ internal sealed partial class NativeShell
             return;
         }
         var ota=state.Get("ota");var release=ota.Get("release");
-        if(ota.S("phase") is "available" or "ready" && updateSeen.Add(release.S("sha256")))
+        if(Primary&&!editing&&ota.S("phase") is "available" or "ready" && updateSeen.Add(release.S("sha256")))
         {
-            Dialog("闪传 "+release.S("version"),release.S("notes"),null,"查看更新",Updates,"稍后");return;
+            Dialog(ota.S("phase")=="ready"?"更新已就绪":"发现新版本","闪传 "+release.S("version")+"  ·  "+Bytes(release.N("size")),null,"查看更新",Updates,"稍后");return;
         }
         if(!invited&&settings.B("transferNotifications")&&tasks.Any(t=>!t.Done()&&t.S("kind")!="text"))
         {invited=true;notifications.InvitePermission();}
@@ -143,31 +136,21 @@ internal sealed partial class NativeShell
         }
     }
     private Row Toggle(string icon,string label,string name,string hint="")=>new(icon,label,hint,Kind:"compact",Marked:settings.B(name),Toggle:name);
-    private Row Option(string icon,string label,string name,(string Value,string Title)[] values,bool number=false)
-    {
-        var current=settings.S(name);
-        return new(icon,label,values.FirstOrDefault(v=>v.Value==current).Title??current,()=>
-            Choose(label,values.Select(v=>(v.Value==current?"✓   ":"")+v.Title).ToArray(),i=>
-            {
-                object value=number?int.Parse(values[i].Value):values[i].Value;
-                _=Call(new{type="setting",key=name,value});
-            }),"compact");
-    }
     private IEnumerable<Row> Settings()
     {
         yield return new("","接收与连接",Kind:"section");
-        yield return Toggle("lock","自动接收认证设备的文件","autoAccept","仅限通过密钥认证的已配对设备");
-        yield return Toggle("radio","允许局域网发现","discoverable","关闭后附近设备无法自动发现本机");
+        yield return Toggle("lock","自动接收","autoAccept","仅限通过密钥认证的已配对设备");
+        yield return Toggle("radio","局域网发现","discoverable","关闭后附近设备无法自动发现本机");
         yield return new("folder","接收位置",host.ReceiveLocation,()=>_=Call(new{type="choose-receive-folder"}));
-        yield return new("phone","本机信息",host.DeviceModel,()=>info.ShowInfo(host,controller,dark,Tint),"compact");
+        yield return new("phone","本机信息",host.DeviceModel,()=>Open("local-info"),"compact");
         yield return new("","软件更新",Kind:"section");
         yield return new("update","更新中心","闪传 "+AppRelease.Version+"  ·  "+(settings.S("updateChannel")=="beta"?"测试版":"稳定版"),Updates);
         yield return new("","外观",Kind:"section");
-        yield return Option("palette","颜色模式","theme",[("system","跟随系统"),("light","浅色"),("dark","深色")]);
+        yield return Option("palette","外观模式","theme",[("system","跟随系统"),("light","浅色"),("dark","深色")]);
         yield return Option("palette","主题色","accent",[("jade","翡翠"),("ocean","海蓝"),("iris","紫藤"),("berry","莓红"),("amber","琥珀"),("lime","青柠")]);
         (string,string)[] sizes=[("90","90%"),("100","100%"),("110","110%"),("125","125%"),("150","150%")];
         yield return Option("settings","字体大小","fontScale",sizes,true);
-        yield return Option("settings","界面大小","uiScale",sizes,true);
+        yield return Option("settings","界面间距","uiScale",sizes,true);
         yield return new("","文件与记录",Kind:"section");
         yield return Toggle("photo","图片和视频缩略图","thumbnails","只在本机生成预览");
         yield return Toggle("chat","保存聊天与传输记录","history","加密存储在本机");
@@ -181,7 +164,7 @@ internal sealed partial class NativeShell
         yield return new("bell","测试传输通知","持续 20 秒，显示方式由系统决定",()=>Notify(notifications.Preview(true)),"compact");
         yield return new("","关于闪传",Kind:"section");
         yield return new("info","使用引导","",()=>Open("guide"),"compact");
-        yield return new("lock","安全与隐私","",()=>Dialog("安全与隐私","设备密钥用于每次连接的身份认证，IP 和设备名称不作为凭证。\n\n文件和消息在局域网加密传输并校验。接收文件解密后保存在所选公共目录。\n\n更新使用公开的 HTTPS 发布服务。诊断上传需要手动配置。"),"compact");
+        yield return new("lock","安全与隐私","",()=>Open("privacy"),"compact");
         yield return new("progress","传输诊断","",()=>{Open("diagnostics");_=LoadDiagnostics();},"compact");
     }
     private IEnumerable<Row> Guide()
@@ -191,7 +174,7 @@ internal sealed partial class NativeShell
         yield return new("plane","选择文件","支持多选文件，也可一次选择多台已认证设备。");
         yield return new("folder","查看接收文件",host.ReceiveLocation);
         yield return new("update","安装更新",host.CanInstallUpdates?"已允许安装此来源的应用":"可选。仅在安装更新时需要此权限。",host.CanInstallUpdates?null:()=>_=Call(new{type="ota-install-permission"}));
-        yield return new("info","版本更新 · "+AppRelease.Version,AppRelease.Notes);
+        yield return new("info","更新日志","闪传 "+AppRelease.Version,()=>ShowReleaseNotes(AppRelease.Version,AppRelease.Notes),"link");
     }
     private async Task LoadDiagnostics()
     {
@@ -212,8 +195,14 @@ internal sealed partial class NativeShell
     }
     private IEnumerable<Row> Diagnostics()
     {
-        yield return new("settings",diagnostics.B("automatic")?"自动上传已开启":"仅手动上传",diagnostics.S("endpoint") is {Length:>0} url?url:"尚未配置接收地址",SetDiagnostics);
-        yield return new("update","上传诊断日志","",()=>Confirm("确认上传诊断信息？",diagnostics.S("endpoint"),"上传",()=>_=Call(new{type="diagnostics-upload"})));
-        foreach(var entry in diagnostics.Items("entries"))yield return new("file",entry.S("stage")+"  ·  "+entry.S("error"),entry.S("time")+"  "+entry.S("code")+"  "+Bytes(entry.N("completed")));
+        var entries=diagnostics.Items("entries");
+        string endpoint=diagnostics.S("endpoint");
+        yield return new("settings",endpoint==""?"配置诊断上传":diagnostics.B("automatic")?"自动上传已开启":"仅手动上传",
+            endpoint==""?"可选。未配置时，错误记录只保存在本机。":endpoint,SetDiagnostics,"link");
+        if(entries.Length>0&&endpoint!="")
+            yield return new("upload","上传诊断日志","",()=>Confirm("确认上传诊断信息？",endpoint,"上传",()=>_=Call(new{type="diagnostics-upload"})));
+        yield return new("","本地诊断",Kind:"section");
+        if(entries.Length==0)yield return new("progress","暂无错误记录","传输失败时可在这里查看原因。");
+        foreach(var entry in entries.Reverse())yield return new("file",entry.S("stage")+"  ·  "+entry.S("error"),entry.S("time")+"  "+entry.S("code")+"  "+Bytes(entry.N("completed")));
     }
 }

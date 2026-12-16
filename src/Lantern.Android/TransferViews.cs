@@ -87,12 +87,31 @@ internal sealed partial class NativeShell
         yield return new(p.Icon(),p.S("name"),p.S("platform")+" · "+p.S("connectionLabel")+"\n配对于 "+p.S("pairedAt"));
         yield return new("plane","发送文件",online?"":"等待设备上线",online?()=>_=Pick(key):null,online?"primary":"card");
         yield return new("chat","聊天与记录","",()=>Open("chat",key));
-        yield return new("speed","双向测速",online?"自动测试上传和下载速度":"仅在线时可用",online?()=>{Open("speed",key);_=Call(new{type="speed-test-start",peerId=id});}:null);
+        yield return new("speed","双向测速",online?"自动测试上传和下载速度":"仅在线时可用",online?()=>{Open("speed",key);_=StartSpeed(id);}:null);
         yield return new("wifi","局域网地址",address==""?"等待设备上线":address+"  ·  "+p.S("port"));
         yield return new("refresh","手动重新连接","使用已保存的设备密钥验证身份",()=>Reconnect(p));
         yield return new("trash","移除设备信任","聊天记录会保留",()=>Confirm("移除信任？","将中止传输，下次连接需重新配对。","移除",async ()=>{
             if((await Call(new{type="forget",id})).B("ok"))Back();
         }),"danger");
+    }
+    private int speedVisit;
+    private string speedSession="";
+    private async Task StartSpeed(string peerId)
+    {
+        int visit=++speedVisit;
+        var result=await Call(new{type="speed-test-start",peerId});
+        if(!result.B("ok")||disposed)return;
+        var id=result.S("id");
+        if(page=="speed"&&speedVisit==visit)speedSession=id;
+        else _=Call(new{type="speed-test-cancel",id});
+    }
+    private void LeaveSpeed()
+    {
+        speedVisit++;
+        var s=state.Get("speedTest");
+        if(speedSession!=""&&s.S("id")==speedSession&&s.S("phase") is "upload" or "download" or "connecting" or "negotiating")
+            _=Call(new{type="speed-test-cancel",id=speedSession});
+        speedSession="";
     }
     private IEnumerable<Row> Speed()
     {
@@ -106,7 +125,7 @@ internal sealed partial class NativeShell
             yield return new("transfer",title,rate.B("verified")?Bytes(rate.N("bytesPerSecond"))+"/s  ·  已校验":"—");
         }
         if(busy)yield return new("stop","停止测速","",()=>_=Call(new{type="speed-test-cancel",id=s.S("id")}));
-        else if(peer.B("online"))yield return new("refresh","重新测速","",()=>_=Call(new{type="speed-test-start",peerId=peer.S("id")}),"primary");
+        else if(peer.B("online"))yield return new("refresh","重新测速","",()=>_=StartSpeed(peer.S("id")),"primary");
     }
     private async Task Pick(string preferred="",string retry="")
     {
@@ -129,12 +148,14 @@ internal sealed partial class NativeShell
         var trusted=peers.Where(p=>p.B("trusted")).ToArray();
         targets.RemoveWhere(k=>!trusted.Any(p=>p.S("conversationKey")==k));
         yield return new("","选择接收设备",targets.Count+" 台已选",Kind:"section");
+        if(targets.Any(k=>!Peer(k).B("online")))yield return new("","已选设备暂不可用，请取消勾选或等待重新连接。",Kind:"hint");
         foreach(var p in trusted)
         {
             string k=p.S("conversationKey");
             yield return new(p.Icon(),p.S("name"),p.S("platform")+"  ·  "+p.S("connectionLabel"),()=>{
-                if(!targets.Remove(k)&&p.B("online"))
+                if(!targets.Remove(k))
                 {
+                    if(!Peer(k).B("online")){Notify("请等待设备上线或刷新列表");return;}
                     if(targets.Count>=state.N("sendTargetLimit")){Notify("已达到单次发送设备上限");return;}
                     targets.Add(k);
                 }

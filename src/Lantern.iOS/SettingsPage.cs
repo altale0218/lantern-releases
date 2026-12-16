@@ -94,7 +94,7 @@ internal sealed class WelcomePage(LanternTabs app,bool intro,bool manual=false):
         body.DidMoveToParentViewController(this);
         SetContentScrollView(body.TableView,NSDirectionalRectEdge.Top);
         var config=UIButtonConfiguration.FilledButtonConfiguration;
-        config.Title=manual?"完成":"开始使用";
+        config.Title=manual||!intro?"完成":"开始使用";
         config.BaseBackgroundColor=app.Accent;
         config.BaseForegroundColor=TraitCollection.UserInterfaceStyle==UIUserInterfaceStyle.Dark?UIColor.Black:UIColor.White;
         config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
@@ -137,7 +137,7 @@ internal sealed class WelcomeBody(LanternTabs app,bool intro,bool manual):Native
                 new("key","确认配对","在一端查看匹配码，另一端输入，再核对两边的验证码。"),
                 new("paperplane","发送与接收","选择文件和接收设备，确认发送。在“进度”查看任务，在“文件”查看接收内容。")]);
         }
-        if(!manual)yield return new("本次更新",[new("sparkles","闪传 "+AppRelease.Version,AppRelease.Notes)]);
+        if(!manual)yield return new("闪传 "+AppRelease.Version,UpdateDisplay.Lines(AppRelease.Notes,AppRelease.Version).Select(line=>new Row("",line)).ToArray());
     }
 }
 
@@ -166,92 +166,18 @@ internal sealed class DiagnosticsPage(LanternTabs app):NativeList(app,"传输诊
     protected override IEnumerable<Group> Build()
     {
         string endpoint=data.S("endpoint");
-        yield return new("",[new("server.rack",data.B("automatic")?"自动上传已开启":"仅手动上传",endpoint==""?"未设置接收地址":endpoint,Configure),
-            new("arrow.up.circle","上传诊断日志","",()=>App.Message("确认上传？","将以下错误记录发送至 "+endpoint,async ()=>
+        var entries=data.Items("entries");
+        var options=new List<Row>{new("server.rack",endpoint==""?"配置诊断上传":data.B("automatic")?"自动上传已开启":"仅手动上传",
+            endpoint==""?"可选。未配置时，错误记录只保存在本机。":endpoint,Configure)};
+        if(entries.Length>0&&endpoint!="")
+            options.Add(new("arrow.up.circle","上传诊断日志","",()=>App.Message("确认上传？","将以下错误记录发送至 "+endpoint,async ()=>
             {
                 var r=await App.Call(new{type="diagnostics-upload"});
                 if(r.B("ok"))App.Message("上传完成",r.S("message"));
-            },"上传"))]);
-        yield return new("本地诊断",data.Items("entries").Select(e=>new Row("exclamationmark.circle",e.S("stage")+" · "+e.S("error"),
+            },"上传"),Direct:true));
+        yield return new("",options.ToArray());
+        if(entries.Length==0)yield return new("本地诊断",[new("stethoscope","暂无错误记录","传输失败时可在这里查看原因。")]);
+        else yield return new("本地诊断",entries.Reverse().Select(e=>new Row("exclamationmark.circle",e.S("stage")+" · "+e.S("error"),
             e.S("time")+"   "+e.S("code")+"   "+Bytes(e.N("completed")))).ToArray());
-    }
-}
-
-internal sealed class UpdatePage(LanternTabs app):NativeList(app,"更新中心")
-{
-    private bool checkedOnce,checking;
-    private bool Locked=>Settings.S("updateSource") is "github" or "gitee";
-    public override void ViewDidAppear(bool animated)
-    {
-        base.ViewDidAppear(animated);
-        if(!checkedOnce&&!Locked&&State.At("ota").S("phase")=="idle")Check();
-        checkedOnce=true;
-    }
-    private async void Check()
-    {
-        if(checking)return;
-        checking=true;Render();
-        await App.Call(new{type="ota-check"});
-        checking=false;Render();
-    }
-    private async void CopySource()
-    {
-        if((await App.Call(new{type="altstore-copy"})).B("ok"))App.Message("已复制","可在 AltStore 的来源页粘贴订阅链接。");
-    }
-    protected override IEnumerable<Group> Build()
-    {
-        var o=State.At("ota");
-        string phase=o.S("phase");
-        bool busy=phase=="checking"||checking;
-        var release=o.At("release");
-        string message=o.S("message");
-        string Name(string id)=>id=="gitee"?"国内 · Gitee":"国际 · GitHub";
-        if(!Locked)
-        {
-            yield return new("AltStore Classic",[new("point.3.connected.trianglepath.dotted","选择更新线路",
-                "比较两个订阅源和下载表现。每条线路试读 3 次，共读取最多 1.5 MiB 样本，无需定位。",Hero:true)]);
-            var lines=new List<Row>();
-            foreach(var probe in o.Items("sources").OrderByDescending(s=>s.B("recommended")))
-            {
-                string id=probe.S("id");
-                bool valid=probe.S("version")!="";
-                string cv=probe.S("variation");
-                string info=valid?$"{probe.S("milliseconds")} ms  ·  {Bytes(probe.N("bytesPerSecond"))}/s  ·  v{probe.S("version")}\n"+(cv==""?"波动待定":"波动 "+cv+"%"):"暂不可用";
-                if(probe.N("attempts")>0)info+=$"  ·  采样失败 {probe.S("failures")}/{probe.S("attempts")}";
-                lines.Add(new(probe.B("recommended")?"star.fill":"network",Name(id)+(probe.B("recommended")?"  ·  推荐":""),info,
-                    valid&&!busy?()=>_=App.Call(new{type="altstore-choose",source=id}):null));
-            }
-            lines.Add(new("arrow.clockwise",busy?"正在检测…":"重新检测",message,busy?null:Check));
-            yield return new("线路检测",lines.ToArray(),"波动越小越稳定。采样失败不等于网络丢包。确认后会记住线路，也可以从备用方式手动切换。");
-        }
-        else
-        {
-            var controls=new List<Row>();
-            bool downloading=phase is "downloading" or "verifying";
-            if(phase=="available")controls.Add(new("arrow.down.circle.fill","通过 AltStore 更新","闪传 "+release.S("version")+" · "+Bytes(release.N("size")),
-                ()=>_=App.Call(new{type="altstore-install"}),Hero:true));
-            if(downloading)
-            {
-                controls.Add(new("arrow.down",message,Bytes(o.N("completed"))+" / "+Bytes(release.N("size")),Progress:o.N("completed")/Math.Max(1,release.N("size"))));
-                controls.Add(new("stop.circle","取消下载","",()=>_=App.Call(new{type="ota-cancel"})));
-            }
-            else controls.Add(new("arrow.clockwise",busy?"正在检查…":"检查更新",message,busy?null:Check));
-            controls.Add(new("plus.circle","打开 AltStore 添加源","",()=>_=App.Call(new{type="altstore-source"})));
-            controls.Add(new("doc.on.doc","复制订阅链接","",CopySource));
-            yield return new("AltStore Classic   ·   "+Name(Settings.S("updateSource")),controls.ToArray(),"请保持 AltServer 可连接，使用原 Apple 账户重签。");
-            if(phase=="available")yield return new("更新内容",[new("sparkles","闪传 "+release.S("version"),release.S("notes"))]);
-            string other=Settings.S("updateSource")=="github"?"gitee":"github";
-            var backup=new List<Row>{new("arrow.triangle.2.circlepath","手动切换更新源","改用"+Name(other),
-                busy||downloading?null:async ()=>
-                {
-                    var changed=await App.Call(new{type="altstore-change",source=other});
-                    if(changed.B("ok"))App.Message("已切换至"+Name(other),"请在 AltStore 中添加新订阅源，并管理原有订阅。");
-                })};
-            if(release.S("version")!=""&&phase is "available" or "current")
-                backup.Add(new("folder.badge.plus","下载 IPA 到“文件”",Bytes(release.N("size")),()=>
-                    App.Message("下载备用 IPA？","完整校验后保存至闪传的 Updates 文件夹，覆盖同名版本。",()=>_=App.Call(new{type="apple-save-ipa",version=release.S("version"),confirmed=true}),"下载")));
-            yield return new("备用方式",backup.ToArray(),"仅在确认后更换闪传的更新源。已有的 AltStore 订阅需单独管理。");
-        }
-        yield return new("当前版本",[new("bolt.fill","闪传 "+AppRelease.Version,AppRelease.Notes)]);
     }
 }
