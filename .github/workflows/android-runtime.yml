@@ -10,6 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api: '26'
+            image: system-images;android-26;google_apis;x86_64
+          - api: '37'
+            image: system-images;android-37;google_apis;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
     runs-on: ubuntu-24.04
@@ -22,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: bdaba5a5b50d5338a0bd22e680d5e0181a7f991c
+          ref: 8fc1d36850ee0e71c5d55075ca87177053fd6b2f
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -31,70 +35,6 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
-          # Substitute only the displayed test digits in the disposable emulator.
-          sed -i 's/Text=code\[i\].ToString()/Text="18370529"[i].ToString()/' src/Lantern.Android/NativePanels.cs
-          grep -Fq 'Text="18370529"[i]' src/Lantern.Android/NativePanels.cs
-          python3 - <<'PY'
-          from pathlib import Path
-          # Feed only synthetic route and selection data, never submit a pairing request.
-          layout=Path("src/Lantern.Android/NativeLayout.cs")
-          text=layout.read_text()
-          assert '()=>Pair(),true,42' in text
-          layout.write_text(text.replace('()=>Pair(),true,42','()=>Pair(dark?System.Text.Json.JsonSerializer.SerializeToElement(new{name="示例手机 Pro",platform="Android",address="192.0.2.1",port=53319}):default),true,42'))
-          picks=Path("src/Lantern.Android/TransferViews.cs")
-          text=picks.read_text()
-          assert 'var result=retry==""?' in text
-          picks.write_text(text.replace('var result=retry==""?','var result=dark?System.Text.Json.JsonSerializer.SerializeToElement(new{selection=new[]{new{name="行程安排.pdf",size=1270000},new{name="资料.zip",size=820000}}}):retry==""?'))
-          Path("src/Lantern.AppLogic/Fixture.cs").write_text('''namespace Lantern.AppLogic;
-          public sealed partial class AppController
-          {
-              public void CreateDemoTask(string handle)
-              {
-                  StoreTask(new UiTask{Id=Guid.NewGuid().ToString("N"),PeerId="sample-one",Peer="示例电脑",
-                      Name="Example.txt",ConversationKey="sample-desktop",Direction="receive",State="completed",
-                      Folder=handle,Total=20,Completed=20,Created="2026-12-10 15:00",
-                      Files=[new UiFile{Id="0123456789abcdef0123456789abcdef",Name="Example.txt",Mime="text/plain",Size=20,Completed=20}]});
-              }
-          }
-          ''')
-          qa=Path("src/Lantern.Android/NativeControls.cs")
-          text=qa.read_text()
-          p='bool tablet=owner.Resources!'
-          assert text.count(p)==1
-          qa.write_text(text.replace(p,'''
-                  yield return new("update","演示提醒","",()=>{
-                      updateSeen.Clear();
-                      if(Remind("9.1.0")) ReleaseNotice(false,new UpdateDisplay("available","发现新版本","","9.1.0","gitee",47201275,0,0,AppRelease.Notes.Replace(AppRelease.Version,"9.1.0"),true));
-                      else Dialog("提醒已暂缓","同版本免打扰生效");
-                  });
-                  yield return new("update","演示完成","",()=>ReleaseNotice(true));
-                  yield return new("folder","示例目录","",async ()=>{
-                      var dir=System.IO.Path.Combine(host.DataDirectory,"Inbox","Transfer-Sample");
-                      System.IO.Directory.CreateDirectory(dir);
-                      await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir,"01234567-Example.txt"),"Fictional Android QA");
-                      var storage=new PublicReceivedStorage(owner);
-                      var handle=await storage.Publish(dir,CancellationToken.None);
-                      var indexPath=System.IO.Path.Combine(host.DataDirectory,"received-public.json");
-                      var previous=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,List<PublicReceivedStorage.Entry>>>(await System.IO.File.ReadAllTextAsync(indexPath))!;
-                      previous[handle]=previous[handle].Select(e=>e with {DirectoryUri=null}).ToList();
-                      await System.IO.File.WriteAllTextAsync(indexPath,System.Text.Json.JsonSerializer.Serialize(previous));
-                      controller.CreateDemoTask(handle);
-                      await Refresh();
-                      ShowProgress();
-                  });
-                  '''+p))
-          motion=Path("src/Lantern.Android/TransferViews.cs")
-          motion.write_text(motion.read_text().replace('detailFraction=amount;', 'detailFraction=amount;if(amount>0&&amount<1)Android.Util.Log.Info("LanternMotion",collapsing?"close":"open");'))
-          path=Path("src/Lantern.Android/NativeShell.cs")
-          text=path.read_text()
-          key='tasks=value.Items("tasks");'
-          assert text.count(key)==1
-          position='if(style!=next)'
-          assert text.count(position)==1
-          text=text.replace(position,r'if(dark)peers=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"sample-one\",\"name\":\"示例电脑\",\"platform\":\"Windows\",\"trusted\":true,\"online\":true,\"status\":\"online\",\"connectionLabel\":\"在线 · 已验证\",\"conversationKey\":\"sample-desktop\"},{\"id\":\"sample-two\",\"name\":\"示例手机\",\"platform\":\"Android\",\"trusted\":true,\"online\":false,\"status\":\"checking\",\"connectionLabel\":\"正在验证身份\",\"conversationKey\":\"sample-phone\"},{\"id\":\"sample-three\",\"name\":\"示例平板\",\"platform\":\"iPadOS\",\"trusted\":true,\"online\":false,\"status\":\"offline\",\"connectionLabel\":\"离线\",\"conversationKey\":\"sample-tablet\"}]")!;'+position)
-          text=text.replace('var active=tasks.Count(t=>!t.Done()',r'if(dark&&page=="chat"&&key=="sample-desktop") tasks=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"demo-4\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"send\",\"chatText\":\"发过去了，记得看一下最后一页的集合地点。\",\"state\":\"completed\",\"created\":\"2026-03-21 11:33:00\",\"files\":[]},{\"id\":\"demo-3\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"send\",\"chatText\":\"hi\",\"state\":\"failed\",\"message\":\"Connection refused\",\"created\":\"2026-03-21 11:32:00\",\"files\":[]},{\"id\":\"demo-2\",\"conversationKey\":\"sample-desktop\",\"kind\":\"files\",\"direction\":\"send\",\"name\":\"旅行手册.pdf\",\"total\":2150500,\"completed\":2150500,\"state\":\"completed\",\"created\":\"2026-03-21 11:31:00\",\"files\":[{\"name\":\"旅行手册.pdf\",\"mime\":\"application/pdf\",\"size\":2150500}]},{\"id\":\"demo-1\",\"conversationKey\":\"sample-desktop\",\"kind\":\"text\",\"direction\":\"receive\",\"chatText\":\"路线图整理好了吗？\",\"state\":\"completed\",\"created\":\"2026-03-21 11:30:00\",\"files\":[]}]")!;var active=tasks.Count(t=>!t.Done()')
-          path.write_text(text.replace(key,key+r'if(tasks.Length==0) tasks=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"test-a\",\"kind\":\"files\",\"name\":\"设计提案与素材.zip\",\"direction\":\"receive\",\"peer\":\"示例电脑\",\"created\":\"2026-09-05 13:12\",\"state\":\"completed\",\"total\":10485760,\"completed\":10485760,\"speed\":0,\"files\":[{\"name\":\"设计提案与素材.zip\",\"size\":10485760,\"id\":\"one\"}]},{\"id\":\"test-b\",\"kind\":\"files\",\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"direction\":\"send\",\"peer\":\"示例平板\",\"created\":\"2026-09-05 13:14\",\"state\":\"transferring\",\"total\":83886080,\"completed\":25165824,\"speed\":4194304,\"files\":[{\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"size\":83886080,\"id\":\"two\",\"completed\":25165824}]},{\"id\":\"test-c\",\"kind\":\"files\",\"name\":\"项目说明.docx\",\"direction\":\"send\",\"peer\":\"示例手机\",\"created\":\"2026-09-05 13:11\",\"state\":\"failed\",\"message\":\"Unable to read beyond the end of the stream.\",\"total\":245760,\"completed\":0,\"speed\":0,\"files\":[{\"name\":\"项目说明.docx\",\"size\":245760,\"id\":\"doc\"}]}]")!;'))
-          PY
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
       - name: Check startup, device panel and switch
         shell: bash
@@ -190,7 +130,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 81 0.7.48
+          startup 82 0.7.49
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -235,30 +175,30 @@ jobs:
               raise RuntimeError('Missing '+label)
           time.sleep(4)
           find('传输中心')
-          screen('home')
-          call('shell','cmd','uimode','night','yes')
-          time.sleep(4)
-          find('传输中心')
-          tap(find('本机连接信息'))
-          tap(find('演示提醒'))
-          screen('darknotice')
-          tap(find('稍后'))
-          tap(find('示例目录'))
-          find('Example.txt')
-          tap(find('聊天'))
-          find('示例电脑')
-          screen('chatlist')
-          tap(find('进度'))
-          tap(find('文件详情'))
-          call('shell','input','swipe','540','1610','540','800','400')
-          time.sleep(1.4)
-          find('打开保存目录')
-          screen('saved')
-          tap(find('打开保存目录'))
-          time.sleep(2)
-          screen('legacy')
-          assert any('Example.txt' in str(n.attrib) for n in tree()),'Missing task contents'
-          print('PASS old index via real task disclosure, Android Downloads and directory intent',flush=True)
+          tap(find('设置'))
+          tap(find('语言'))
+          for choose,expected,home,heading,name in [('英语','Language','Transfer','Transfers','en'),('Japanese','言語','転送','転送センター','ja'),('韓国語','언어','전송','전송 센터','ko'),('중국어 번체','語言','傳輸','傳輸中心','zh-Hant'),('簡體中文','语言','传输','传输中心','zh-Hans')]:
+              tap(find(choose))
+              find(expected)
+              screen('options-'+name)
+              call('shell','input','keyevent','4')
+              time.sleep(1)
+              find(expected)
+              screen('settings-'+name)
+              tap(find(home))
+              find(heading)
+              screen('home-'+name)
+              print('PASS language', name, flush=True)
+              if name=='zh-Hans': break
+              tap(find({'en':'Settings','ja':'設定','ko':'설정','zh-Hant':'設定'}[name]))
+              tap(find(expected))
+          if os.environ['SDK']!='37':
+              call('shell','settings','put','system','accelerometer_rotation','0')
+              call('shell','settings','put','system','user_rotation','1')
+              time.sleep(4)
+              find('传输中心')
+              screen('landscape')
+          print('PASS native locale controls',flush=True)
           PY
       - name: Report isolated startup failure
         if: failure()
