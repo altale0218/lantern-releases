@@ -7,6 +7,7 @@ namespace Lantern.AppLogic;
 public sealed record UpdateDisplay(string Phase,string Title,string Detail,string Version,string Origin,
     long Size,long Completed,double Speed,string Notes,bool Newer)
 {
+    public bool HasOutcome {get;init;}
     public bool Busy=>Phase is "checking" or "downloading" or "verifying";
     public bool HasProgress=>Phase is "downloading" or "verifying";
     public double Ratio=>Size==0?0:Completed/(double)Size;
@@ -47,17 +48,19 @@ public sealed record UpdateDisplay(string Phase,string Title,string Detail,strin
             "verifying"=>L.T("正在校验安装包"),"ready"=>L.T("可以安装更新"),"failed"=>L.T("检查未完成"),
             _=>selecting?L.T("选择更新线路"):message.Length>0?L.T("暂无可用更新"):L.T("检查新版本")
         };
+        string outcome=Get(ota,"outcome");
+        bool showOutcome=outcome is "interrupted" or "saved" or "ahead";
         string detail=phase switch
         {
             "checking"=>selecting?L.T("比较两条线路的响应、下载速度和稳定性。"):L.T("离开页面后会继续检查。"),
             "choosing"=>L.T("根据实测表现推荐线路，确认后会记住选择。"),
             "downloading"=>L.T("可以离开本页，下载会继续。"),"verifying"=>L.T("校验通过后才能使用安装包。"),
             "ready"=>L.T("安装包已校验，退出后仍可安装。"),
-            "available" or "current" when message.StartsWith("IPA ")||message.Contains(L.T("失败"))||message.Contains(L.T("取消"))=>message,
+            "available" or "current" when showOutcome=>message,
             "available"=>apple?L.T("使用 AltStore Classic 安装新版。"):L.T("确认下载后会自动校验安装包。"),
-            "current"=>message.Contains(L.T("高于"))?message:L.T("所选更新源没有更高版本。"),
+            "current"=>L.T("所选更新源没有更高版本。"),
             _=>message
         };
-        return new(phase,title,detail,version,Get(r,"source"),size,done,Math.Max(0,speed),Get(r,"notes"),newer);
+        return new(phase,title,detail,version,Get(r,"source"),size,done,Math.Max(0,speed),Get(r,"notes"),newer){HasOutcome=showOutcome};
     }
 }

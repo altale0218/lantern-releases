@@ -204,10 +204,11 @@ internal sealed partial class LanternTabs : UITabBarController
             {
                 stacks[i].SetViewControllers([roots[i]],false);
                 stacks[i].TabBarItem.Title=labels[i];
+                // The floating iPad tab bar owns UITab objects independently of the navigation items.
+                if(OperatingSystem.IsIOSVersionAtLeast(18)&&Host.Platform=="iPadOS"&&GetTab("tab"+i) is {} tab)
+                    tab.Title=labels[i];
             }
-            if(OperatingSystem.IsIOSVersionAtLeast(18)&&Host.Platform=="iPadOS")
-                SetTabs(stacks.Select((nav,i)=>new UITab(labels[i],nav.TabBarItem.Image!,"tab"+i,_=>nav)).ToArray(),false);
-            SelectedIndex=3;
+            Select(3);
         }
         var mode=Settings.S("theme") switch
         {
@@ -343,7 +344,7 @@ internal sealed partial class LanternTabs : UITabBarController
         {
             string body=pairing ? L.F($"{pair.At("peer").S("name")} · {pair.At("peer").S("platform")}\n\n{pair.S("verificationCode")}\n\n请核对两台设备上的验证码，确认一致后再配对。")
                 : L.F($"{offer.S("peer")} · {offer.N("count")} 个文件\n{Values.Bytes(offer.N("total"))}");
-            var alert=UIAlertController.Create(pairing?L.T("确认配对"):L.T("接收文件"),body,UIAlertControllerStyle.Alert);
+            var alert=UIAlertController.Create(pairing?L.T("确认配对"):L.T("接收文件？"),body,UIAlertControllerStyle.Alert);
             void Answer(bool accept) => _=Call(new {type=pairing?"pair-decision":"decision",id,accept});
             alert.AddAction(UIAlertAction.Create(L.T("拒绝"),UIAlertActionStyle.Cancel,_=>Answer(false)));
             alert.AddAction(UIAlertAction.Create(pairing?L.T("确认配对"):L.T("接收"),UIAlertActionStyle.Default,_=>Answer(true)));
@@ -382,7 +383,7 @@ internal sealed partial class LanternTabs : UITabBarController
         if(State.S("notice") is {Length:>0} note && lastNotice!=note)
         {
             lastNotice=note;
-            if(note.StartsWith(L.T("配对")))Message(L.T("配对"),note);
+            if(State.S("noticeKind") is "pair-failed" or "pair-declined" or "pair-canceled")Message(L.T("配对"),note);
         }
     }
     private bool welcomed;

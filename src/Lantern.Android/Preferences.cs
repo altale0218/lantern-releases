@@ -112,7 +112,7 @@ internal sealed partial class NativeShell
         if(!invited&&settings.B("transferNotifications")&&tasks.Any(t=>!t.Done()&&t.S("kind")!="text"))
         {invited=true;notifications.InvitePermission();}
         string notice=state.S("notice");
-        if(notice!=""&&notice!=lastNotice){lastNotice=notice;if(!notice.StartsWith(L.T("双方已确认配对")))Notify(notice);}
+        if(notice!=""&&notice!=lastNotice){lastNotice=notice;if(state.S("noticeKind")!="paired")Notify(notice);}
     }
     private async void ChangeToggle(Switch sw,string name,bool value)
     {
@@ -148,7 +148,7 @@ internal sealed partial class NativeShell
         yield return new("",L.T("软件更新"),Kind:"section");
         yield return new("update",L.T("更新中心"),L.T("闪传 ")+AppRelease.Version+"  ·  "+(settings.S("updateChannel")=="beta"?L.T("测试渠道"):L.T("稳定渠道")),Updates);
         yield return new("",L.T("外观"),Kind:"section");
-        yield return Option("appearance",L.T("语言"),"language",L.Options());
+        yield return Option("language",L.T("语言"),"language",L.Options());
         yield return Option("appearance",L.T("外观模式"),"theme",[("system",L.T("跟随系统")),("light",L.T("浅色")),("dark",L.T("深色"))]);
         yield return Option("palette",L.T("主题色"),"accent",[("jade",L.T("翡翠")),("ocean",L.T("海蓝")),("iris",L.T("紫藤")),("berry",L.T("莓红")),("amber",L.T("琥珀")),("lime",L.T("青柠"))]);
         (string,string)[] sizes=[("90","90%"),("100","100%"),("110","110%"),("125","125%"),("150","150%")];

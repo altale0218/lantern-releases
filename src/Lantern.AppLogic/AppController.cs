@@ -151,7 +151,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     private TrustStore trust = null!;
     private LanService service = null!;
     private AppSettings settings = new();
-    private string? notice;
+    // Capture text and purpose atomically so presentation never depends on a translated prefix.
+    private sealed record DisplayNotice(string Text,string Kind);
+    private volatile DisplayNotice? currentNotice;
+    private string? notice { set => currentNotice=value is null?null:new(value,"info"); }
     private (long Time,string Text) addressSnapshot;
     private static string OfflineReason=>L.T("对方设备已离线，传输已中断");
     private (string Code, DateTimeOffset Expires)? pairCode;
@@ -240,6 +243,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         UiTask[] snapshot = GetOrderedTasks();
         // Native source paths are persisted locally, never exposed through the page bridge.
         bool thumbnails = settings.Thumbnails;
+        var banner=currentNotice;
         var currentUpdate=ota;
         var currentTest=speedTest;
         var visibleTasks=snapshot.Select(t=>new{t.Id,t.BatchId,t.Kind,t.ChatText,t.ConversationKey,t.PeerId,t.Peer,Name=t.Kind=="text"?L.T("文字消息"):t.Files.Count<2?t.Name:t.Direction=="send"?L.F($"文件分享 · {t.Files.Count} 个文件"):L.F($"收到文件 · {t.Files.Count} 个文件"),t.Direction,t.State,t.Total,t.Completed,t.Speed,t.Created,Message=t.State=="failed"&&!string.IsNullOrEmpty(t.Message)?L.Error(t.Message):L.Status(t.Message),t.Folder,files=t.Files.Select(f=>new{f.Id,f.Name,f.Mime,f.Size,f.Completed,
@@ -251,7 +255,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             pending = pending.Select(p => new { id = p.Key, peer = p.Value.Offer.Sender.Name, count = p.Value.Offer.Files.Length, total = p.Value.Offer.Total }).ToArray(),
             pairingRequests=pairingRequests.Values.Select(p=>new{id=p.Id,peer=p.Challenge.Peer,verificationCode=p.Challenge.VerificationCode,outgoing=p.Challenge.Outgoing,expires=p.Expires,answered=p.Answer.Task.IsCompleted,accepted=p.Answer.Task.IsCompletedSuccessfully&&p.Answer.Task.Result}).ToArray(),
             pairingBusy=pairingOperation is {IsCompleted:false},
-            pairCode=pairingState.Code,pairSuccess=pairingState.Success,pairInvitation=pairingState.Invite,notice };
+            pairCode=pairingState.Code,pairSuccess=pairingState.Success,pairInvitation=pairingState.Invite,notice=banner?.Text,noticeKind=banner?.Kind };
     }
     // Created is assigned before a task is registered. Progress changes keep the same ordering.
     private UiTask[] GetOrderedTasks()

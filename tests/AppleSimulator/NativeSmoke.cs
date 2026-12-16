@@ -472,7 +472,15 @@ internal sealed partial class LanternTabs
                 for(int i=0;i<30&&Settings.S("language")!=code;i++)await Task.Delay(100);
                 await Task.Delay(350);
                 Require(Settings.S("language")==code&&Lantern.Core.UiText.Code==code,"Locale switch "+code);
-                Require(stacks[3].TopViewController is SettingsPage&&stacks[3].TabBarItem.Title==Lantern.Core.UiText.T("设置"),"Settings locale "+code);
+                var titles=new[]{"传输","进度","聊天","设置"};
+                for(int index=0;index<titles.Length;index++)
+                {
+                    var actual=OperatingSystem.IsIOSVersionAtLeast(18)&&Host.Platform=="iPadOS"
+                        ? GetTab("tab"+index)?.Title : stacks[index].TabBarItem.Title;
+                    Require(actual==Lantern.Core.UiText.T(titles[index]),$"Tab {index} locale {code}: {actual}");
+                }
+                Require(stacks[3].TopViewController is SettingsPage page&&page.View!.Window!=null&&page.Title==Lantern.Core.UiText.T("设置"),"Visible settings locale "+code);
+                if(code=="en"||code=="ja")await Capture("locale-"+code);
             }
             Require(layoutFailures.Count==0,string.Join(" / ",layoutFailures));
             Phase("passed");

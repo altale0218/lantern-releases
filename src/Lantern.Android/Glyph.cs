@@ -55,6 +55,8 @@ internal sealed class Glyph(Context context,string shape,Color color):View(conte
             case "more":pen.StrokeWidth=3;Dot(5,12);Dot(12,12);Dot(19,12);break;
             case "photo":Box(2,4,22,20);Ring(8,9,1.5f);Line(3,18,9,13);Line(9,13,12,16);Line(12,16,17,11);Line(17,11,21,15);break;
             case "bell":c.DrawArc(6,4,18,16,180,180,false,pen);Line(6,10,4,17);Line(18,10,20,17);Line(4,17,20,17);Line(11,21,13,21);break;
+            case "language":
+                Ring(12,12,9);c.DrawOval(8,3,16,21,pen);Line(3,12,21,12);break;
             case "appearance":
                 Ring(12,12,9);
                 pen.SetStyle(Paint.Style.Fill!);c.DrawArc(3,3,21,21,90,180,true,pen);break;

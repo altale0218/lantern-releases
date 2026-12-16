@@ -210,7 +210,7 @@ public sealed class ServerUpdateClient : IDisposable
                 return new("failed", L.T("AltStore 更新源信息无效，请稍后重试"));
             var installed = Version.Parse(AppRelease.Version);
             var release = new ServerRelease(entry.Version, platform, "beta", source == "gitee" ? "altstore-cn" : "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
-            if (version < installed) return new("current", L.T("当前版本高于更新源版本"));
+            if (version < installed) return new("current", L.T("当前版本高于更新源版本"),Outcome:"ahead");
             return version == installed ? new("current", L.T("已是最新测试版"), release)
                 : new("available", L.T("在 AltStore Classic 中确认更新"), release);
         }

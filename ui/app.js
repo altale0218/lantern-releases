@@ -298,7 +298,7 @@ function progressPage(){
  const [sizeValue,sizeUnit]=bytes(total).split(' '),[sentValue,sentUnit]=bytes(sent).split(' ');
  const [speedValue,speedUnit]=speed?bytes(speed).split(' '):['—',''];
  const scope={all:tr("发送与接收"),send:tr("仅发送"),receive:tr("仅接收")}[filter];
- const filters=[['all',tr("全部")],['send',tr("发送")],['receive',tr("接收")]].map(([id,label])=>
+ const filters=[['all',tr("全部")],['send',LanternLanguage.code()==='en'?tr('发送方向'):tr('发送')],['receive',LanternLanguage.code()==='en'?tr('接收方向'):tr('接收')]].map(([id,label])=>
   '<button class="tab '+(filter===id?'active':'')+'" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join('');
  const paged=shown.length<fileTasks.length;
  const expandLabel=hasExpanded?(paged?tr("合并已显示"):tr("全部合并")):(paged?tr("展开已显示"):tr("全部展开"));
@@ -1070,7 +1070,7 @@ function documentBody(result,loading=false){
  const status=document.format==='Excel'?tr("单元格预览"):document.format==='Word'||document.format==='PowerPoint'?tr("文字预览"):tr("文本预览");
  const outline=document.sections.length>1?'<label class="document-outline"><select data-document-section aria-label="'+tr("跳到文档中的部分")+'">'+
   '<option value="" selected disabled>'+tr("跳到…")+'</option>'+document.sections.map((section,index)=>
-   '<option value="'+index+'">'+esc(section.title||tr("第")+' '+(index+1)+' '+tr("部分"))+'</option>').join('')+'</select></label>':'';
+   '<option value="'+index+'">'+esc(section.title||tr("第 {0} 部分").replace("{0}",index+1))+'</option>').join('')+'</select></label>':'';
  return '<div class="document-preview"><div class="document-preview-status"><span>'+esc(document.format)+' · '+status+'</span>'+
   (document.limited?'<span>'+tr("仅显示部分内容")+'</span>':'')+outline+'</div><div class="document-preview-content" tabindex="0" role="region" aria-label="'+tr("文件预览内容")+'">'+
   document.sections.map(documentSection).join('')+'</div></div>';
@@ -1572,7 +1572,7 @@ function showGuide(step=0){
  guidePending=true;
  guideStep=step;
  const steps=currentGuideSteps();guideStep=step=Math.min(step,steps.length-1);const item=steps[step],last=step===steps.length-1;
- openModal(`<div class="guide-intro"><span class="guide-icon">${icon(item.icon)}</span><span aria-label="${tr("第")} ${step+1} ${tr("步，共")} ${steps.length} ${tr("步")}">${step+1} / ${steps.length}</span></div><h2 tabindex="-1" data-guide-title>${item.title}</h2><p class="guide-description" tabindex="0" aria-label="${tr("步骤说明")}">${item.detail}</p> <div class="modal-actions guide-actions">${item.permission?'<button class="btn secondary" data-guide-permission data-action="ota-install-permission">'+tr("打开系统设置")+'</button>':''}<button class="btn ghost" data-action="close-modal">${tr("跳过引导")}</button>${step?'<button class="btn secondary" data-guide="previous">'+tr("上一步")+'</button>':''}<button class="btn primary" data-guide="next">${last?tr("开始使用"):tr("下一步")}</button></div>`,'first-guide');
+ openModal(`<div class="guide-intro"><span class="guide-icon">${icon(item.icon)}</span><span aria-label="${tr("第 {0} 步，共 {1} 步").replace("{0}",step+1).replace("{1}",steps.length)}">${step+1} / ${steps.length}</span></div><h2 tabindex="-1" data-guide-title>${item.title}</h2><p class="guide-description" tabindex="0" aria-label="${tr("步骤说明")}">${item.detail}</p> <div class="modal-actions guide-actions">${item.permission?'<button class="btn secondary" data-guide-permission data-action="ota-install-permission">'+tr("打开系统设置")+'</button>':''}<button class="btn ghost" data-action="close-modal">${tr("跳过引导")}</button>${step?'<button class="btn secondary" data-guide="previous">'+tr("上一步")+'</button>':''}<button class="btn primary" data-guide="next">${last?tr("开始使用"):tr("下一步")}</button></div>`,'first-guide');
  refreshGuidePermission(); const title=modal.querySelector('[data-guide-title]');
  const description=modal.querySelector('.guide-description');
  if(description?.scrollTop)description.scrollTop=0;

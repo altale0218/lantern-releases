@@ -220,7 +220,7 @@ internal sealed class PairPage(LanternTabs app,JsonElement device,string? invita
         }
         if(Known||manual)
         {
-            string message=performed&&State.S("notice").StartsWith(L.T("配对未"))?L.T("未能配对，请核对对方的新配对码后重试。"):"";
+            string message=performed&&State.S("noticeKind")=="pair-failed"?L.T("未能配对，请核对对方的新配对码后重试。"):"";
             yield return new("",[new("pair-entry","")],message);
             if(manual)yield return new("",[new("qrcode",L.T("显示本机配对码"),"",()=>Switch(false))]);
             yield break;

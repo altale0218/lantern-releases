@@ -14,7 +14,7 @@ public static class AppRelease
     public const string Notes="0.7.49\n• 新增简体中文、繁体中文、英语、日语和韩语，可在设置中切换。\n• 更新说明、文件预览、通知和错误提示将使用所选语言。";
 }
 
-public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
+public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null,string Outcome="");
 
 public sealed partial class AppController
 {
@@ -286,7 +286,7 @@ public sealed partial class AppController
                 {
                     token.ThrowIfCancellationRequested();
                     string location=host.SaveApplePackage(verified,release.Version);
-                    ota=selected with{Message=L.T("IPA 已校验，已存入 ")+location,Completed=release.Size,Speed=0};
+                    ota=selected with{Outcome="saved",Message=L.T("IPA 已校验，已存入 ")+location,Completed=release.Size,Speed=0};
                     return;
                 }
                 if(host.Platform=="Android")await host.ValidateUpdateAsync(verified,release);
@@ -300,7 +300,7 @@ public sealed partial class AppController
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or HttpRequestException or CryptographicException or UnauthorizedAccessException or OperationCanceledException)
         {
-            ota=selected with{Message=ex is OperationCanceledException?L.T("下载已取消，可以重试"):
+            ota=selected with{Outcome="interrupted",Message=ex is OperationCanceledException?L.T("下载已取消，可以重试"):
                 ex is CryptographicException or InvalidDataException?L.T("校验失败，请重新检查更新或切换来源"):L.T("下载失败，请检查网络或存储空间"),
                 Completed=0,Speed=0};
         }

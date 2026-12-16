@@ -22,7 +22,7 @@ public sealed partial class AppController
         {
             invitation=null;pairCode=null;
             pairSuccess=new(Guid.NewGuid().ToString("N"),peer.Name,peer.Platform);
-            notice=L.T("双方已确认配对，设备密钥已安全保存");
+            currentNotice=new(L.T("双方已确认配对，设备密钥已安全保存"),"paired");
         }
     }
     private bool PairBusy=>pairingOperation is {IsCompleted:false}||!pairingRequests.IsEmpty;
@@ -92,11 +92,13 @@ public sealed partial class AppController
                 {
                     var connection=await service.ConnectAsync(address,port,code,expectedId,cancel.Token);
                     await using(connection.Channel)await connection.Channel.SendJsonAsync(new{PairOnly=true},cancel.Token);
-                    notice=L.T("双方已确认配对，设备密钥已安全保存");
+                    currentNotice=new(L.T("双方已确认配对，设备密钥已安全保存"),"paired");
                 }
-                catch(OperationCanceledException){if(!life.IsCancellationRequested)notice=L.T("配对已取消或超时，未建立新的信任");}
+                catch(OperationCanceledException){if(!life.IsCancellationRequested)currentNotice=new(L.T("配对已取消或超时，未建立新的信任"),"pair-canceled");}
                 catch(Exception ex) when(ex is not OutOfMemoryException)
-                {if(!life.IsCancellationRequested)notice=ex is UnauthorizedAccessException?L.T("配对被拒绝或对方版本不支持双方确认，请检查两端版本"):L.T("配对未完成，请检查匹配码、两端版本与局域网连接后重试");}
+                {if(!life.IsCancellationRequested)currentNotice=ex is UnauthorizedAccessException
+                    ?new(L.T("配对被拒绝或对方版本不支持双方确认，请检查两端版本"),"pair-declined")
+                    :new(L.T("配对未完成，请检查匹配码、两端版本与局域网连接后重试"),"pair-failed");}
                 finally{lock(pairingGate){if(pairingCancel==cancel)pairingCancel=null;}cancel.Dispose();}
             });
         }

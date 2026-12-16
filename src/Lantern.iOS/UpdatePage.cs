@@ -162,7 +162,7 @@ internal sealed class BackupUpdatePage(LanternTabs app):NativeList(app,L.T("备�
             rows.Add(new("folder.badge.plus",L.T("下载 IPA 到“文件”"),L.T("闪传 ")+u.Version+"  ·  "+Bytes(u.Size),()=>
                 App.Message(L.T("下载备用 IPA？"),L.T("校验通过后保存到闪传的 Updates 文件夹，覆盖同名版本。"),()=>_=App.Call(new{type="apple-save-ipa",version=u.Version,confirmed=true}),L.T("下载")),Direct:true));
         else rows.Add(new("info.circle",L.T("暂无可保存的版本"),u.Busy?u.Title:L.T("请返回更新中心重新检查。")));
-        yield return new(L.T("手动安装"),rows.ToArray(),allowed&&(u.Detail.StartsWith("IPA ")||u.Detail.Contains(L.T("失败"))||u.Detail.Contains(L.T("取消")))?
+        yield return new(L.T("手动安装"),rows.ToArray(),allowed&&u.HasOutcome?
             u.Detail:L.T("仅在确认下载后保存文件，日常更新请使用 AltStore。"));
     }
 }
@@ -217,7 +217,7 @@ internal sealed class UpdateCardCell:UITableViewCell
             UpdateDisplay.SourceName(u.Origin)+"  ·  "+Bytes(u.Size);
         meter.Hidden=!u.HasProgress;meter.ProgressTintColor=app.Accent;meter.Progress=(float)u.Ratio;
         detail.Text=u.Detail;
-        detail.Hidden=u.Detail==""||u.Phase=="current"&&!u.Detail.StartsWith("IPA ")&&!u.Detail.Contains(L.T("失败"))&&!u.Detail.Contains(L.T("取消"));
+        detail.Hidden=u.Detail==""||u.Phase=="current"&&!u.HasOutcome;
         perform=label==""?null:action;
         button.Hidden=perform==null;
         var config=UIButtonConfiguration.FilledButtonConfiguration;
