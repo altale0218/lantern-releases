@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Graphics;
@@ -129,23 +130,23 @@ internal sealed partial class NativeShell
     private void Header()
     {
         header.RemoveAllViews();header.SetPadding(Dp(Primary?18:4),Dp(5),Dp(10),Dp(5));
-        if(!Primary)header.AddView(Icon("back","返回",()=>Back()));
+        if(!Primary)header.AddView(Icon("back",L.T("返回"),()=>Back()));
         var title=Text(NavTitle,Primary?22:19,ink,true);
         title.SetMaxLines(1);title.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
         title.SetAutoSizeTextTypeUniformWithConfiguration(14,(int)((Primary?22:19)*font),1,(int)Android.Util.ComplexUnitType.Sp);
         header.AddView(title,new LP(0,-2,1));
-        if(page=="transfer")header.AddView(Icon("info","本机连接信息",()=>Open("local-info")));
-        if(page is "history" or "chat")header.AddView(Icon("search","搜索",Search));
-        if(page=="chat")header.AddView(Icon(editing?"check":"more",editing?"结束多选":"管理记录",Edit));
-        if(page=="send")header.AddView(Icon("refresh","刷新设备",RefreshPeers));
-        if(page=="diagnostics")header.AddView(Icon("refresh","刷新诊断",()=>_=LoadDiagnostics()));
+        if(page=="transfer")header.AddView(Icon("info",L.T("本机连接信息"),()=>Open("local-info")));
+        if(page is "history" or "chat")header.AddView(Icon("search",L.T("搜索"),Search));
+        if(page=="chat")header.AddView(Icon(editing?"check":"more",editing?L.T("结束多选"):L.T("管理记录"),Edit));
+        if(page=="send")header.AddView(Icon("refresh",L.T("刷新设备"),RefreshPeers));
+        if(page=="diagnostics")header.AddView(Icon("refresh",L.T("刷新诊断"),()=>_=LoadDiagnostics()));
         if(Primary)
         {
-            var update=Icon("update","更新中心",Updates);
+            var update=Icon("update",L.T("更新中心"),Updates);
             if(state.Get("ota").S("phase") is "available" or "ready")
                 update.AddView(new View(owner){Background=Shape(accent)},new FrameLayout.LayoutParams(Dp(8),Dp(8),GravityFlags.Top|GravityFlags.Right){TopMargin=Dp(6),RightMargin=Dp(6)});
             header.AddView(update);
-            if(page=="transfer")header.AddView(Icon("plus","配对新设备",()=>Pair(),true,42),new LP(Dp(42),Dp(42)){LeftMargin=Dp(3)});
+            if(page=="transfer")header.AddView(Icon("plus",L.T("配对新设备"),()=>Pair(),true,42),new LP(Dp(42),Dp(42)){LeftMargin=Dp(3)});
         }
     }
     private void Navigation(int active)
@@ -155,7 +156,7 @@ internal sealed partial class NativeShell
         if(!Primary)return;
         footer.SetBackgroundColor(Color.Transparent);
         bool shortScreen=owner.Resources!.Configuration!.ScreenHeightDp<440;
-        foreach(var (route,glyph,title) in new[]{("transfer","transfer","传输"),("progress","progress","进度"),("history","chat","聊天"),("settings","settings","设置")})
+        foreach(var (route,glyph,title) in new[]{("transfer","transfer",L.T("传输")),("progress","progress",L.T("进度")),("history","chat",L.T("聊天")),("settings","settings",L.T("设置"))})
         {
             bool current=route==page;
             var item=shortScreen?Line():Column();item.SetGravity(GravityFlags.Center);
@@ -188,7 +189,7 @@ internal sealed partial class NativeShell
     }
     private View Hero()
     {
-        bool stack=CompactActions();
+        bool stack=CompactActions() || (L.Code is "en" or "ja" && owner.Resources!.Configuration!.ScreenWidthDp < 415*font);
         var group=stack?Column():Line();
         void Add(string title,string symbol,bool primary,Action tap)
         {
@@ -202,8 +203,8 @@ internal sealed partial class NativeShell
             int space=primary?0:Dp(10);
             group.AddView(tile,stack?new LP(-1,-2){TopMargin=space}:new LP(0,-2,1){LeftMargin=space});
         }
-        Add("选择文件","plane",true,()=>_=Pick());
-        Add("接收文件","folder",false,ReceivedFiles);
+        Add(L.T("选择文件"),"plane",true,()=>_=Pick());
+        Add(L.T("接收文件"),"folder",false,ReceivedFiles);
         return group;
     }
     private View Content(Row r,Holder holder)
@@ -227,7 +228,7 @@ internal sealed partial class NativeShell
             band.SetPadding(MenuPage?Dp(12):Dp(3),0,Dp(3),Gap(3));
             band.AddView(Text(r.Title,page=="transfer"?16:17,ink,true),new LP(0,-2,1));
             if(r.Detail!="")band.AddView(Text(r.Detail,13,muted));
-            if(r.Tap!=null)band.AddView(Icon(r.Icon,"刷新设备",r.Tap,false,40));
+            if(r.Tap!=null)band.AddView(Icon(r.Icon,L.T("刷新设备"),r.Tap,false,40));
             return band;
         }
         if(r.Kind is "message" or "outgoing")return MessageBubble(r);

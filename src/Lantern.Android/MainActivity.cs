@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.OS;
 using Android.Content;
@@ -7,7 +8,7 @@ using Lantern.AppLogic;
 using System.Text.Json;
 namespace Lantern.AndroidApp;
 
-[Activity(Name="com.lantern.transfer.MainActivity",Label="闪传 Lantern",MainLauncher=false,Exported=false,LaunchMode=Android.Content.PM.LaunchMode.SingleTask,
+[Activity(Name="com.lantern.transfer.MainActivity",Label="@string/app_name",MainLauncher=false,Exported=false,LaunchMode=Android.Content.PM.LaunchMode.SingleTask,
     ConfigurationChanges=Config.Orientation|Config.ScreenSize|Config.UiMode|Config.FontScale|Config.Density|
         Config.SmallestScreenSize|Config.ScreenLayout|Config.Keyboard|Config.KeyboardHidden)]
 public sealed class MainActivity : Activity
@@ -45,11 +46,12 @@ public sealed class MainActivity : Activity
         base.OnSaveInstanceState(outState);
         if(ready&&!destroyed&&screen!=null)outState.PutString(SavedMenu,screen.MenuRoute());
     }
-    private string startupStage = "创建页面";
+    private string startupStage = L.T("创建页面");
     protected override async void OnCreate(Bundle? savedInstanceState)
     {
-        SetStartupStage("进入 .NET MainActivity.OnCreate，准备调用系统生命周期");
+        SetStartupStage(L.T("进入 .NET MainActivity.OnCreate，准备调用系统生命周期"));
         base.OnCreate(savedInstanceState);
+        if(FilesDir?.AbsolutePath is {} prefsPath)L.ReadPreference(prefsPath);
         try
         {
         string? previousMenu=savedInstanceState?.GetString(SavedMenu);
@@ -65,7 +67,7 @@ public sealed class MainActivity : Activity
         // Transfers are foreground-only in this release; keep screen awake while app is open.
         Window?.AddFlags(Android.Views.WindowManagerFlags.KeepScreenOn);
         Window?.SetSoftInputMode(Android.Views.SoftInput.AdjustResize);
-        SetStartupStage("初始化原生窗口");
+        SetStartupStage(L.T("初始化原生窗口"));
         if(OperatingSystem.IsAndroidVersionAtLeast(30))Window?.SetDecorFitsSystemWindows(false);
         else if(Window?.DecorView is {} decor)decor.SystemUiFlags|=Android.Views.SystemUiFlags.LayoutStable|Android.Views.SystemUiFlags.LayoutFullscreen|Android.Views.SystemUiFlags.LayoutHideNavigation;
         if(OperatingSystem.IsAndroidVersionAtLeast(28)&&Window?.Attributes is {} attributes)
@@ -79,13 +81,13 @@ public sealed class MainActivity : Activity
         {backCallback=new BackCallback(this);OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0,backCallback);}
         if(OperatingSystem.IsAndroidVersionAtLeast(29)&&Window is {} window){window.NavigationBarContrastEnforced=false;window.StatusBarContrastEnforced=false;}
         root.SetBackgroundColor(startupBackground);
-        SetStartupStage("初始化安全密钥库");
+        SetStartupStage(L.T("初始化安全密钥库"));
         await ServiceOwner.WaitAsync(stopped.Token);
         if(destroyed){ServiceOwner.Release();return;}
         ownsService=true;
         host=new AndroidHost(this); controller=new AppController(host);
 
-        SetStartupStage("启动局域网服务");
+        SetStartupStage(L.T("启动局域网服务"));
             try
             {
                 var wifi=(WifiManager?)ApplicationContext?.GetSystemService(WifiService);
@@ -99,7 +101,7 @@ public sealed class MainActivity : Activity
             showProgress=Intent?.Action=="com.lantern.transfer.SHOW_PROGRESS";
             transferNotifications=new(this);
             _=RefreshNotificationStatusAsync();
-            SetStartupStage("加载应用界面");
+            SetStartupStage(L.T("加载应用界面"));
             screen=new NativeShell(this,controller,host,transferNotifications);
             root.AddView(screen.Root,0,new Android.Widget.FrameLayout.LayoutParams(-1,-1));
             PublishInsets();
@@ -129,15 +131,15 @@ public sealed class MainActivity : Activity
     {
         Android.Util.Log.Error("Lantern.Startup", startupStage+": "+ex);
         if(destroyed||IsFinishing)return;
-        string diagnostic=$"Lantern 0.7.48\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}";
+        string diagnostic=L.F($"Lantern 0.7.49\n阶段：{startupStage}\n设备：{Android.OS.Build.Manufacturer} {Android.OS.Build.Model}\nAndroid：{Android.OS.Build.VERSION.Release} / API {(int)Android.OS.Build.VERSION.SdkInt}\n错误：{ex}");
         var panel=new Android.Widget.LinearLayout(this){Orientation=Android.Widget.Orientation.Vertical};
         panel.SetPadding(32,64,32,32);
-        var text=new Android.Widget.TextView(this){Text="启动未完成，请复制下面的诊断信息。\n\n"+diagnostic};
+        var text=new Android.Widget.TextView(this){Text=L.T("启动未完成，请复制下面的诊断信息。\n\n")+diagnostic};
         panel.AddView(text);
-        var copy=new Android.Widget.Button(this){Text="复制诊断信息"};
-        copy.Click+=(_,_)=>((ClipboardManager)GetSystemService(ClipboardService)!).PrimaryClip=ClipData.NewPlainText("Lantern 启动诊断",diagnostic);
+        var copy=new Android.Widget.Button(this){Text=L.T("复制诊断信息")};
+        copy.Click+=(_,_)=>((ClipboardManager)GetSystemService(ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("Lantern 启动诊断"),diagnostic);
         panel.AddView(copy);
-        var close=new Android.Widget.Button(this){Text="关闭应用后重新打开"};close.Click+=(_,_)=>FinishAndRemoveTask();panel.AddView(close);
+        var close=new Android.Widget.Button(this){Text=L.T("关闭应用后重新打开")};close.Click+=(_,_)=>FinishAndRemoveTask();panel.AddView(close);
         var scroll=new Android.Widget.ScrollView(this);scroll.AddView(panel);SetContentView(scroll);
     }
     private async Task PollAsync(CancellationToken token)

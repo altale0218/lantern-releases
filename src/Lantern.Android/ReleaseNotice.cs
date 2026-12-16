@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Graphics;
@@ -26,7 +27,7 @@ internal sealed partial class NativeShell
     private static string[] NoteText(string notes,string version)
     {
         var clean=UpdateDisplay.Lines(notes,version).Where(x=>!x.StartsWith("Android versionCode ",StringComparison.Ordinal)).ToArray();
-        return clean.Length==0?["此版本未提供更新说明。"]:clean;
+        return clean.Length==0?[L.T("此版本未提供更新说明。")]:clean;
     }
     private View ReleaseArticle(string body)
     {
@@ -34,7 +35,7 @@ internal sealed partial class NativeShell
         card.SetPadding(Dp(18),Gap(17),Dp(18),Gap(18));
         var heading=Line();
         heading.AddView(new Glyph(owner,"file",accent),new LP(Dp(22),Dp(22)){RightMargin=Dp(9)});
-        heading.AddView(Text("闪传 "+logVersion,19,ink,true),new LP(0,-2,1));
+        heading.AddView(Text(L.T("闪传 ")+logVersion,19,ink,true),new LP(0,-2,1));
         card.AddView(heading);
         var paragraph=Text(body,15.5f,ink);paragraph.SetLineSpacing(Dp(4),1.16f);
         card.AddView(paragraph,new LP(-1,-2){TopMargin=Gap(14)});
@@ -44,7 +45,7 @@ internal sealed partial class NativeShell
     {
         bool ready=update?.Phase=="ready";
         string version=installed?AppRelease.Version:update!.Version;
-        var lines=NoteText(installed?AppRelease.Notes:update!.Notes,version);
+        var lines=NoteText(installed?AppRelease.LocalNotes:update!.Notes,version);
         var layout=Column();
         layout.SetPadding(Dp(21),Dp(22),Dp(21),Dp(18));
         var topLine=Line();
@@ -53,8 +54,8 @@ internal sealed partial class NativeShell
             new FrameLayout.LayoutParams(Dp(26),Dp(26),GravityFlags.Center));
         topLine.AddView(badge,new LP(Dp(48),Dp(48)){RightMargin=Dp(13)});
         var copy=Column();
-        copy.AddView(Text(installed?"更新完成":ready?"更新已就绪":"发现新版本",20,ink,true));
-        string meta="闪传 "+version;
+        copy.AddView(Text(installed?L.T("更新完成"):ready?L.T("更新已就绪"):L.T("发现新版本"),20,ink,true));
+        string meta=L.T("闪传 ")+version;
         if(update!=null&&update.Size>0)meta+="  ·  "+ViewData.Bytes(update.Size);
         copy.AddView(Text(meta,14,muted),new LP(-1,-2){TopMargin=Dp(5)});
         topLine.AddView(copy,new LP(0,-2,1));
@@ -62,7 +63,7 @@ internal sealed partial class NativeShell
         var panel=Column();panel.Background=Shape(Mix(surface,accent,dark?.1f:.055f),16);
         panel.SetPadding(Dp(14),Dp(13),Dp(14),Dp(13));
         string source=update!=null&&update.Origin!=""?"  ·  "+UpdateDisplay.SourceName(update.Origin):"";
-        panel.AddView(Text(installed?"本次更新":ready?"安装包已校验"+source:"新版内容"+source,13,accent,true));
+        panel.AddView(Text(installed?L.T("本次更新"):ready?L.T("安装包已校验")+source:L.T("新版内容")+source,13,accent,true));
         var summary=Text(string.Join(" ",lines.Take(2)),15,ink);
         summary.SetMaxLines(4);summary.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
         summary.SetLineSpacing(Dp(3),1.1f);
@@ -82,7 +83,7 @@ internal sealed partial class NativeShell
             if(installed)
             {
                 _=Call(new{type="release-seen"});
-                if(more)ShowReleaseNotes(AppRelease.Version,AppRelease.Notes);
+                if(more)ShowReleaseNotes(AppRelease.Version,AppRelease.LocalNotes);
             }
             else
             {
@@ -91,9 +92,9 @@ internal sealed partial class NativeShell
             }
         }
         dialog.CancelEvent+=(_,_)=>Answer(false);
-        var later=Control(installed?"查看日志":"稍后",()=>Answer(installed));
+        var later=Control(installed?L.T("查看日志"):L.T("稍后"),()=>Answer(installed));
         later.Background=Shape(soft,15);later.SetMinHeight(Dp(48));
-        var primary=Control(installed?"开始使用":"查看更新",()=>Answer(!installed),true);
+        var primary=Control(installed?L.T("开始使用"):L.T("查看更新"),()=>Answer(!installed),true);
         primary.Background=Shape(accent,15);primary.SetMinHeight(Dp(48));
         buttons.AddView(later,new LP(0,-2,1){RightMargin=Dp(10)});
         buttons.AddView(primary,new LP(0,-2,1.45f));

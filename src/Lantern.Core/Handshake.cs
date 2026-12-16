@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -84,7 +85,7 @@ public static class Handshake
         if (hello.Mode is "pair" or "pair-confirm")
         {
             // A client without mutual approval support cannot silently bypass the UI.
-            if((confirm is null)!=(hello.Mode=="pair"))throw new UnauthorizedAccessException("请将两端更新到支持双方确认的版本后再配对");
+            if((confirm is null)!=(hello.Mode=="pair"))throw new UnauthorizedAccessException(L.T("请将两端更新到支持双方确认的版本后再配对"));
             var reservation=window.ReserveSession();string code=reservation.Code;bool success=false;
             using var pairing=CancellationTokenSource.CreateLinkedTokenSource(ct,reservation.Token);
             try
@@ -123,7 +124,7 @@ public static class Handshake
                 !ValidLabel(peer.Name,80)||!ValidLabel(peer.Platform,24))
                 throw new InvalidDataException("Invalid identity");
             if(expectedId is {Length:>0} && peer.Id!=expectedId)
-                throw new UnauthorizedAccessException("设备与选择的目标不一致，请刷新后重试");
+                throw new UnauthorizedAccessException(L.T("设备与选择的目标不一致，请刷新后重试"));
             if(confirm is not null)
             {
                 // Display a session-bound code only after the PAKE-authenticated channel
@@ -145,8 +146,8 @@ public static class Handshake
                 try
                 {
                     var first=await Task.WhenAny(local,remote);
-                    if(!await first)throw new UnauthorizedAccessException("配对已拒绝");
-                    if(!await (first==local?remote:local))throw new UnauthorizedAccessException("配对已拒绝");
+                    if(!await first)throw new UnauthorizedAccessException(L.T("配对已拒绝"));
+                    if(!await (first==local?remote:local))throw new UnauthorizedAccessException(L.T("配对已拒绝"));
                 }
                 finally
                 {

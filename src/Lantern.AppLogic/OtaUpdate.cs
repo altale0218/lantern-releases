@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -6,13 +7,14 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.48";
-    public const int AndroidCode=81;
+    public const string Version="0.7.49";
+    public const int AndroidCode=82;
     public const string PackageId="com.lantern.transfer";
-    public const string Notes="0.7.48\n• Android 更新提醒展示版本、大小、来源和主要变化。选择稍后，同一版本一天内不再弹出。\n• 在传输详情中点保存目录可跳转到接收位置。展开和收起文件详情时增加了短暂过渡。\n• 设备聊天列表分开显示在线状态、时间和最近消息。Windows 未联网时改用页内提醒。";
+    public static string LocalNotes=>L.Notes(Notes,Version);
+    public const string Notes="0.7.49\n• 新增简体中文、繁体中文、英语、日语和韩语，可在设置中切换。\n• 更新说明、文件预览、通知和错误提示将使用所选语言。";
 }
 
-public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null);
+public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null,string Outcome="");
 
 public sealed partial class AppController
 {
@@ -40,21 +42,21 @@ public sealed partial class AppController
         var newest = valid.FirstOrDefault()?.Result.Release;
         if (newest != null && probes.Any(p => p.Result.Release is {} r && r.Version == newest.Version &&
             (r.Size != newest.Size || !string.Equals(r.Sha256, newest.Sha256, StringComparison.OrdinalIgnoreCase))))
-            return new("failed", "两条线路的同版安装包校验信息不一致，已暂停选择。");
+            return new("failed", L.T("两条线路的同版安装包校验信息不一致，已暂停选择。"));
         appleChoices = valid;
         var rows = probes.Select(p => new { p.Id, p.Milliseconds, p.Attempts, p.Failures, p.BytesPerSecond, p.Variation,
             version = p.Usable ? p.Result.Release?.Version : null, recommended = p.Id == valid.FirstOrDefault()?.Id }).ToArray();
-        return valid.Length == 0 ? new("failed", "两条线路均未完成有效采样，请检查网络后重测。", Sources:rows)
-            : new("choosing", "优先选择版本较新、下载成功率高且速度稳定的线路。", Sources:rows);
+        return valid.Length == 0 ? new("failed", L.T("两条线路均未完成有效采样，请检查网络后重测。"), Sources:rows)
+            : new("choosing", L.T("优先选择版本较新、下载成功率高且速度稳定的线路。"), Sources:rows);
     }
 
     private async Task<object> ChooseAppleRouteAsync(string source)
     {
-        if (!IsApple || !otaGate.Wait(0)) throw new IOException("当前无法选择更新线路");
+        if (!IsApple || !otaGate.Wait(0)) throw new IOException(L.T("当前无法选择更新线路"));
         try
         {
             if (AppleRouteSelected || ota.Phase != "choosing" || appleChoices.FirstOrDefault(p => p.Id == source) is not {} choice)
-                throw new IOException("请先检测线路。已确认的线路需通过备用方式手动切换");
+                throw new IOException(L.T("请先检测线路。已确认的线路需通过备用方式手动切换"));
             if (!await host.ConfirmAppleRouteAsync(source)) return new { ok = false };
             await SaveSettingsAsync(("beta", source));
             ota = choice.Result;
@@ -66,20 +68,20 @@ public sealed partial class AppController
     private async Task<object> ChangeAppleRouteAsync(string source)
     {
         if (!AppleRouteSelected || source is not ("github" or "gitee") || !otaGate.Wait(0))
-            throw new IOException("请等待当前更新操作完成");
+            throw new IOException(L.T("请等待当前更新操作完成"));
         var previous = ota;
         try
         {
             if (source == settings.UpdateSource) return new { ok = true };
             if (!await host.ConfirmAppleRouteAsync(source)) return new { ok = false };
-            ota = new("checking", "正在验证新线路…");
+            ota = new("checking", L.T("正在验证新线路…"));
             var next = await serverUpdates.CheckAltStoreAsync(host.Platform, life.Token, source);
             if (next.Release is not {} release)
-                throw new IOException("新线路暂不可用或版本过旧，已保留原线路");
+                throw new IOException(L.T("新线路暂不可用或版本过旧，已保留原线路"));
             if (previous.Release is {} old && (Version.Parse(release.Version)<Version.Parse(old.Version) ||
                 old.Version==release.Version && (old.Size!=release.Size ||
                 !old.Sha256.Equals(release.Sha256,StringComparison.OrdinalIgnoreCase))))
-                throw new IOException("新线路版本落后或校验值不一致，已保留原线路");
+                throw new IOException(L.T("新线路版本落后或校验值不一致，已保留原线路"));
             await SaveSettingsAsync(("beta",source));
             ota=next;
             return new { ok=true };
@@ -136,7 +138,7 @@ public sealed partial class AppController
             foreach(string partial in Directory.EnumerateFiles(UpdateRoot,"server-*"))
                 if(partial.EndsWith(".partial",StringComparison.Ordinal)||partial.EndsWith(".apk",StringComparison.Ordinal)||partial.EndsWith(".zip",StringComparison.Ordinal))DeletePartial(partial);
             if(!File.Exists(UpdateReady)||!File.Exists(UpdateFile)){ClearUpdateFiles();return;}
-            if(new FileInfo(UpdateReady).Length>32*1024)throw new InvalidDataException("更新缓存清单过大");
+            if(new FileInfo(UpdateReady).Length>32*1024)throw new InvalidDataException(L.T("更新缓存清单过大"));
             var cached=JsonSerializer.Deserialize<ServerRelease>(await File.ReadAllTextAsync(UpdateReady,life.Token),Json);
             if(cached is null||!cached.IsValid()||cached.Platform!=host.Platform||cached.Channel!=settings.UpdateChannel||
                 Version.Parse(cached.Version)<=Version.Parse(AppRelease.Version))
@@ -145,17 +147,17 @@ public sealed partial class AppController
                 return;
             }
             await ValidateUpdateAsync(UpdateFile,cached,life.Token);
-            ota=new("ready","已校验的安装包可继续使用",cached,cached.Size);
+            ota=new("ready",L.T("已校验的安装包可继续使用"),cached,cached.Size);
         }
         catch(OperationCanceledException) when(life.IsCancellationRequested) { }
         catch(Exception ex) when(ex is InvalidDataException or JsonException or CryptographicException)
         {
             try{ClearUpdateFiles();}
             catch(Exception cleanup) when(cleanup is IOException or UnauthorizedAccessException)
-            {ota=new("failed","无法删除无效的更新缓存");}
+            {ota=new("failed",L.T("无法删除无效的更新缓存"));}
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
-        {ota=new("failed","暂时无法读取更新缓存，请稍后重试");}
+        {ota=new("failed",L.T("暂时无法读取更新缓存，请稍后重试"));}
     }
 
     private static void DeletePartial(string path)
@@ -172,12 +174,12 @@ public sealed partial class AppController
     private async Task<object> SetUpdateOptionsAsync(string channel,string source)
     {
         if(!SupportsServerUpdates||channel is not ("stable" or "beta")||source is not ("auto" or "github" or "gitee"))
-            throw new InvalidDataException("请选择有效的更新渠道与来源");
+            throw new InvalidDataException(L.T("请选择有效的更新渠道与来源"));
         await StopStartupUpdateCheckAsync();
-        if(!otaGate.Wait(0))throw new IOException("更新操作正在进行");
+        if(!otaGate.Wait(0))throw new IOException(L.T("更新操作正在进行"));
         try
         {
-            if(ota.Phase=="ready")throw new IOException("请先安装或删除已校验的安装包");
+            if(ota.Phase=="ready")throw new IOException(L.T("请先安装或删除已校验的安装包"));
             await SaveSettingsAsync((channel,source));
             ota=new();
             return new{ok=true};
@@ -187,14 +189,14 @@ public sealed partial class AppController
 
     private async Task<object> CheckUpdateAsync(bool automatic=false,CancellationToken token=default)
     {
-        if(!SupportsServerUpdates&&!IsApple)throw new IOException("请通过本平台的应用商店查看更新");
+        if(!SupportsServerUpdates&&!IsApple)throw new IOException(L.T("请通过本平台的应用商店查看更新"));
         if(!automatic)await StopStartupUpdateCheckAsync();
-        if(!otaGate.Wait(0))return new{ok=false,message="更新操作正在进行"};
+        if(!otaGate.Wait(0))return new{ok=false,message=L.T("更新操作正在进行")};
         var previous=ota;
         try
         {
-            if(ota.Phase=="ready")return new{ok=true,message="已有已校验安装包"};
-            ota=new("checking",IsApple && !AppleRouteSelected ? "正在检测订阅响应和下载表现，最多约 18 秒…" : "正在检查发布服务器");
+            if(ota.Phase=="ready")return new{ok=true,message=L.T("已有已校验安装包")};
+            ota=new("checking",IsApple && !AppleRouteSelected ? L.T("正在检测订阅响应和下载表现，最多约 18 秒…") : L.T("正在检查发布服务器"));
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(life.Token,token);
             if(IsApple)
             {
@@ -207,23 +209,23 @@ public sealed partial class AppController
             var check=await serverUpdates.CheckAsync(host.Platform,settings.UpdateChannel,settings.UpdateSource,Version.Parse(AppRelease.Version),installedCode,linked.Token);
             var statuses=check.Sources.Select(p=>new{id=p.Id,status=p.Status}).ToArray();
             if(check.Release is {} release)
-                ota=new("available","发现新版，请阅读更新日志后确认下载",release,Sources:statuses);
+                ota=new("available",L.T("发现新版，请阅读更新日志后确认下载"),release,Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="conflict"))
-                ota=new("failed","各来源的同版安装包校验信息不一致，已暂停下载",Sources:statuses);
+                ota=new("failed",L.T("各来源的同版安装包校验信息不一致，已暂停下载"),Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="limited"))
-                ota=new("failed","近期发行记录中未找到该渠道的新版本，可切换来源重试",Sources:statuses);
+                ota=new("failed",L.T("近期发行记录中未找到该渠道的新版本，可切换来源重试"),Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="current"))
-                ota=new("current","当前版本已是所选服务器提供的最新版",Sources:statuses);
+                ota=new("current",L.T("当前版本已是所选服务器提供的最新版"),Sources:statuses);
             else if(check.Sources.Any(p=>p.Status=="empty"))
-                ota=new("idle","所选渠道暂无发行版",Sources:statuses);
+                ota=new("idle",L.T("所选渠道暂无发行版"),Sources:statuses);
             else
-                ota=new("failed","暂时无法读取更新服务器，请检查网络后重试",Sources:statuses);
+                ota=new("failed",L.T("暂时无法读取更新服务器，请检查网络后重试"),Sources:statuses);
             return new{ok=ota.Phase!="failed"};
         }
         catch(OperationCanceledException){ota=previous;return new{ok=false};}
         catch(Exception error)when(error is not OutOfMemoryException)
         {
-            ota=new("failed","检查更新未完成，请切换更新源或稍后重试");
+            ota=new("failed",L.T("检查更新未完成，请切换更新源或稍后重试"));
             return new{ok=false,message=ota.Message};
         }
         finally{otaGate.Release();}
@@ -231,20 +233,20 @@ public sealed partial class AppController
 
     private object StartUpdateDownload(string? appleVersion=null)
     {
-        if(!SupportsServerUpdates && !(IsApple && appleVersion is not null))throw new IOException("请通过 AltStore 更新");
-        if(!otaGate.Wait(0))throw new IOException("更新操作正在进行");
+        if(!SupportsServerUpdates && !(IsApple && appleVersion is not null))throw new IOException(L.T("请通过 AltStore 更新"));
+        if(!otaGate.Wait(0))throw new IOException(L.T("更新操作正在进行"));
         if(ota.Release is not {} release || !(ota.Phase=="available" || IsApple && ota.Phase=="current") ||
             IsApple && (!AppleRouteSelected || release.Version!=appleVersion || release.Platform!=host.Platform ||
                 release.Source!=(settings.UpdateSource=="gitee"?"altstore-cn":"altstore")))
         {
             otaGate.Release();
-            throw new IOException("请先检查可用更新");
+            throw new IOException(L.T("请先检查可用更新"));
         }
         var selected=ota;
         CancelSpeedForTransfer();
         var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         otaCancel=cancel;
-        ota=selected with{Phase="downloading",Message="正在从服务器下载"};
+        ota=selected with{Phase="downloading",Message=L.T("正在从服务器下载")};
         string id="ota-"+Guid.NewGuid().ToString("N");
         var job=Task.Run(async()=>
         {
@@ -272,10 +274,10 @@ public sealed partial class AppController
                 long now=timer.ElapsedMilliseconds;
                 if(now-lastUi<170&&completed!=release.Size)return;
                 lastUi=now;
-                ota=selected with{Phase="downloading",Message="正在从服务器下载",Completed=completed,
+                ota=selected with{Phase="downloading",Message=L.T("正在从服务器下载"),Completed=completed,
                     Speed=completed/Math.Max(.2,timer.Elapsed.TotalSeconds)};
             },token);
-            ota=selected with{Phase="verifying",Message="正在验证安装包",Completed=release.Size};
+            ota=selected with{Phase="verifying",Message=L.T("正在验证安装包"),Completed=release.Size};
             string verified=Path.ChangeExtension(package,null);
             try
             {
@@ -284,7 +286,7 @@ public sealed partial class AppController
                 {
                     token.ThrowIfCancellationRequested();
                     string location=host.SaveApplePackage(verified,release.Version);
-                    ota=selected with{Message="IPA 已校验，已存入 "+location,Completed=release.Size,Speed=0};
+                    ota=selected with{Outcome="saved",Message=L.T("IPA 已校验，已存入 ")+location,Completed=release.Size,Speed=0};
                     return;
                 }
                 if(host.Platform=="Android")await host.ValidateUpdateAsync(verified,release);
@@ -294,12 +296,12 @@ public sealed partial class AppController
                 File.Move(marker,UpdateReady,true);
             }
             finally{DeletePartial(verified);}
-            ota=selected with{Phase="ready",Message="安装包已校验，可稍后使用",Completed=release.Size,Speed=0};
+            ota=selected with{Phase="ready",Message=L.T("安装包已校验，可稍后使用"),Completed=release.Size,Speed=0};
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or HttpRequestException or CryptographicException or UnauthorizedAccessException or OperationCanceledException)
         {
-            ota=selected with{Message=ex is OperationCanceledException?"下载已取消，可以重试":
-                ex is CryptographicException or InvalidDataException?"校验失败，请重新检查更新或切换来源":"下载失败，请检查网络或存储空间",
+            ota=selected with{Outcome="interrupted",Message=ex is OperationCanceledException?L.T("下载已取消，可以重试"):
+                ex is CryptographicException or InvalidDataException?L.T("校验失败，请重新检查更新或切换来源"):L.T("下载失败，请检查网络或存储空间"),
                 Completed=0,Speed=0};
         }
         finally{DeletePartial(package);DeletePartial(marker);}
@@ -313,25 +315,25 @@ public sealed partial class AppController
 
     private async Task<object> InstallUpdateAsync()
     {
-        if(!SupportsServerUpdates||!otaGate.Wait(0))throw new IOException("更新操作正在进行");
+        if(!SupportsServerUpdates||!otaGate.Wait(0))throw new IOException(L.T("更新操作正在进行"));
         try
         {
-            if(ota is not {Phase:"ready",Release:{} release})throw new IOException("没有已校验的更新包");
+            if(ota is not {Phase:"ready",Release:{} release})throw new IOException(L.T("没有已校验的更新包"));
             if(host.Platform=="Android"&&!host.CanInstallUpdates)
             {
                 await host.OpenUpdatePermissionAsync();
-                return new{ok=true,message="授权后返回更新中心，再点击安装"};
+                return new{ok=true,message=L.T("授权后返回更新中心，再点击安装")};
             }
             await ValidateUpdateAsync(UpdateFile,release,life.Token);
             if(host.Platform=="Windows")
             {
                 if(tasks.Values.Any(task=>task.State is "connecting" or "transferring" or "paused" or "saving" or "queued" or "waiting"))
-                    throw new IOException("请先结束进行中的传输，再安装更新");
+                    throw new IOException(L.T("请先结束进行中的传输，再安装更新"));
                 await host.InstallWindowsUpdateAsync(UpdateFile,release);
-                return new{ok=true,message="请在 Windows 更新窗口中确认"};
+                return new{ok=true,message=L.T("请在 Windows 更新窗口中确认")};
             }
             await host.InstallUpdateAsync(UpdateFile);
-            return new{ok=true,message="请在系统安装界面确认"};
+            return new{ok=true,message=L.T("请在系统安装界面确认")};
         }
         finally{otaGate.Release();}
     }

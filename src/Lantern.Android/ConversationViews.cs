@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Graphics;
@@ -46,7 +47,7 @@ internal sealed partial class NativeShell
         }
         if(page=="guide")
         {
-            var done=Control("完成",()=>Back(),true);
+            var done=Control(L.T("完成"),()=>Back(),true);
             dock.AddView(done,new LP(-1,Dp(50)));
             return;
         }
@@ -56,7 +57,7 @@ internal sealed partial class NativeShell
             button.Background=Shape(editing?danger:accent,17);button.SetMinimumHeight(Dp(50));
             sendLabel=Text("",16,editing?(dark?Color.Black:Color.White):onAccent,true);
             button.AddView(sendLabel);
-            Tappable(button,()=>{if(editing)Delete(chosen.ToArray());else _=Send();},editing?"删除选中记录":"发送");
+            Tappable(button,()=>{if(editing)Delete(chosen.ToArray());else _=Send();},editing?L.T("删除选中记录"):L.T("发送"));
             submit=button;
             if(editing){dock.AddView(button,new LP(-1,-2));return;}
             var files=selection.Items("selection");
@@ -64,8 +65,8 @@ internal sealed partial class NativeShell
             var summary=Line();
             summary.Background=Shape(surface,17,true);
             summary.SetPadding(Dp(14),Dp(9),Dp(14),Dp(9));
-            string label=$"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}";
-            string name=files.FirstOrDefault().S("name")+(files.Length>1?" 等":"");
+            string label=L.F($"待发送  ·  {files.Length} 个文件  ·  {Bytes(files.Sum(f=>f.N("size")))}");
+            string name=files.FirstOrDefault().S("name")+(files.Length>1?L.T(" 等"):"");
             var copy=Column();
             var caption=Text(label,14,ink,true);
             copy.AddView(caption);
@@ -75,18 +76,18 @@ internal sealed partial class NativeShell
             summary.AddView(copy,new LP(0,-2,1));
             summary.AddView(new Glyph(owner,"chevron",accent),new LP(Dp(18),Dp(18)));
             summary.SetMinimumHeight(Dp(48));
-            Tappable(summary,()=>{if(!sending)Open("outbox");},label+"，查看待发送文件");
+            Tappable(summary,()=>{if(!sending)Open("outbox");},label+L.T("，查看待发送文件"));
             stack.AddView(summary,new LP(-1,-2){BottomMargin=Dp(7)});
             stack.AddView(button,new LP(-1,-2));
             dock.AddView(stack,new LP(-1,-2));
             return;
         }
         string conversation=key;
-        var add=Icon("plus","添加文件",()=>_=Pick(conversation));
+        var add=Icon("plus",L.T("添加文件"),()=>_=Pick(conversation));
         dock.AddView(add);
         var editor=new EditText(owner)
         {
-            Hint="输入消息",TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(surface,19,true),
+            Hint=L.T("输入消息"),TextSize=16*font,Text=drafts.GetValueOrDefault(key,""),Background=Shape(surface,19,true),
             Gravity=GravityFlags.CenterVertical,InputType=Android.Text.InputTypes.ClassText|Android.Text.InputTypes.TextFlagMultiLine|Android.Text.InputTypes.TextFlagCapSentences
         };
         editor.SetPadding(Dp(13),Dp(9),Dp(13),Dp(9));editor.SetTextColor(ink);editor.SetHintTextColor(muted);
@@ -98,7 +99,7 @@ internal sealed partial class NativeShell
         };
         input=editor;
         dock.AddView(editor,new LP(0,-2,1){LeftMargin=Dp(3),RightMargin=Dp(9)});
-        submit=Icon("plane","发送消息",()=>_=SendText(),true);
+        submit=Icon("plane",L.T("发送消息"),()=>_=SendText(),true);
         dock.AddView(submit);
         if(restore)editor.Post(()=>
         {
@@ -114,7 +115,7 @@ internal sealed partial class NativeShell
         bool enabled;
         if(sendLabel!=null)
         {
-            sendLabel.Text=editing?$"删除已选记录（{chosen.Count}）":targets.Count==0?"请选择接收设备":$"发送给 {targets.Count} 台设备";
+            sendLabel.Text=editing?L.F($"删除已选记录（{chosen.Count}）"):targets.Count==0?L.T("请选择接收设备"):L.F($"发送给 {targets.Count} 台设备");
             submit.ContentDescription=sendLabel.Text;
             enabled=editing?chosen.Count>0:targets.Count>0&&targets.All(k=>Peer(k).B("online"))&&!sending;
         }
@@ -124,7 +125,7 @@ internal sealed partial class NativeShell
             if(input!=null)
             {
                 input.Enabled=peer.B("trusted");
-                input.Hint=!peer.B("trusted")?"此会话仅供查看":!peer.B("online")?"对方离线，可先写草稿":"输入消息";
+                input.Hint=!peer.B("trusted")?L.T("此会话仅供查看"):!peer.B("online")?L.T("对方离线，可先写草稿"):L.T("输入消息");
             }
             enabled=!sending&&peer.B("online")&&!string.IsNullOrWhiteSpace(input?.Text);
             if(dock.GetChildAt(0) is {} plus){plus.Enabled=peer.B("online");plus.Alpha=plus.Enabled?1:.48f;}
@@ -167,10 +168,10 @@ internal sealed partial class NativeShell
     }
     private void Search()
     {
-        var field=Field("输入关键词",query);
-        Dialog("搜索消息或文件","",field,"搜索",()=>{query=field.Text?.Trim()??"";Render();list.SetSelection(0);});
+        var field=Field(L.T("输入关键词"),query);
+        Dialog(L.T("搜索消息或文件"),"",field,L.T("搜索"),()=>{query=field.Text?.Trim()??"";Render();list.SetSelection(0);});
     }
-    private Row ClearQuery()=>new("search","搜索 “"+query+"”","点击清除搜索",()=>{query="";Render();if(page=="chat")ScrollEnd();},"compact");
+    private Row ClearQuery()=>new("search",L.T("搜索 “")+query+"”",L.T("点击清除搜索"),()=>{query="";Render();if(page=="chat")ScrollEnd();},"compact");
     private bool Match(JsonElement t)=>(t.S("chatText")+" "+t.S("name")).Contains(query,StringComparison.OrdinalIgnoreCase);
     private View ConversationRow(Row row)
     {
@@ -206,33 +207,33 @@ internal sealed partial class NativeShell
             var peer=trusted.GetValueOrDefault(k);
             var items=byKey.GetValueOrDefault(k,[]);
             var t=items.FirstOrDefault();
-            string name=peer.B("trusted")?peer.S("name"):t.S("peer")+" · 历史会话";
+            string name=peer.B("trusted")?peer.S("name"):t.S("peer")+L.T(" · 历史会话");
             if(query!=""&&!name.Contains(query,StringComparison.OrdinalIgnoreCase)&&!items.Any(Match))continue;
             string preview=t.S("kind")=="text"?t.S("chatText"):t.S("name");
-            string status=peer.B("trusted")?peer.S("connectionLabel"):"已解除配对";
+            string status=peer.B("trusted")?peer.S("connectionLabel"):L.T("已解除配对");
             preview=preview.Replace('\n',' ').Replace('\r',' ').Trim();
-            if(preview!=""&&t.S("kind")!="text")preview="文件 · "+preview;
-            yield return new(peer.B("trusted")?peer.Icon():"chat",name,preview==""?"开始对话":preview,
+            if(preview!=""&&t.S("kind")!="text")preview=L.T("文件 · ")+preview;
+            yield return new(peer.B("trusted")?peer.Icon():"chat",name,preview==""?L.T("开始对话"):preview,
                 ()=>Open("chat",k),"conversation",Marked:peer.B("online"),TaskId:k,Moment:t.Time(),Presence:status);
             any=true;
         }
-        if(!any)yield return query!=""?new("search","没有匹配的会话"):new("chat","开始新的对话","与同一局域网的设备配对后，可发送消息和附件。",()=>Pair());
+        if(!any)yield return query!=""?new("search",L.T("没有匹配的会话")):new("chat",L.T("开始新的对话"),L.T("与同一局域网的设备配对后，可发送消息和附件。"),()=>Pair());
     }
     private IEnumerable<Row> Messages()
     {
         var items=tasks.Where(t=>t.S("conversationKey")==key&&Match(t)).ToArray();
         if(editing)yield return Batch(items);
         if(query!="")yield return ClearQuery();
-        if(items.Length==0)yield return new("chat",query==""?"还没有消息":"没有搜索结果",query==""?"输入消息，或点下方加号选择文件。":"");
+        if(items.Length==0)yield return new("chat",query==""?L.T("还没有消息"):L.T("没有搜索结果"),query==""?L.T("输入消息，或点下方加号选择文件。"):"");
         foreach(var t in items.Reverse())
         {
             string id=t.S("id");
             bool text=t.S("kind")=="text",sent=t.S("direction")=="send";
             string stateLabel=t.S("state") switch
             {
-                "completed"=>sent?"已送达":"",
-                "failed"=>sent?"发送失败":"接收失败",
-                "connecting" or "transferring" or "queued" when text=>"发送中",
+                "completed"=>sent?L.T("已送达"):"",
+                "failed"=>sent?L.T("发送失败"):L.T("接收失败"),
+                "connecting" or "transferring" or "queued" when text=>L.T("发送中"),
                 _=>t.Status()
             };
             string status=string.Join(" · ",new[]{text?"":Bytes(t.N("total")),t.Time(),stateLabel}.Where(s=>s!=""));
@@ -264,28 +265,28 @@ internal sealed partial class NativeShell
     private IEnumerable<Row> Record()
     {
         var t=tasks.FirstOrDefault(t=>t.S("id")==key);
-        if(t.S("id")==""){yield return new("file","记录已移除");yield break;}
+        if(t.S("id")==""){yield return new("file",L.T("记录已移除"));yield break;}
         bool text=t.S("kind")=="text";
         yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),string.Join("  ·  ",new[]{t.S("peer"),t.Time(),t.Status()}.Where(x=>x!="")));
-        if(text)yield return new("file","复制消息","",()=>{
-            ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText("消息",t.S("chatText"));
-            Notify("已复制消息");
+        if(text)yield return new("file",L.T("复制消息"),"",()=>{
+            ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),t.S("chatText"));
+            Notify(L.T("已复制消息"));
         });
         if(t.S("state")=="failed"&&t.S("message") is {Length:>0} error)
-            yield return new("info","未能送达",error.Contains("Connection refused",StringComparison.OrdinalIgnoreCase)?
-                "对方未接受连接，请打开另一台设备的闪传后重试。":error);
+            yield return new("info",L.T("未能送达"),error.Contains("Connection refused",StringComparison.OrdinalIgnoreCase)?
+                L.T("对方未接受连接，请打开另一台设备的闪传后重试。"):error);
         foreach(var action in Operations(t))yield return action;
         foreach(var row in Details(t))yield return row;
     }
     private void Select(JsonElement t)
     {
-        if(!t.Done()){Notify("无法删除进行中的记录");return;}
+        if(!t.Done()){Notify(L.T("无法删除进行中的记录"));return;}
         string id=t.S("id");
         if(!chosen.Remove(id)&&chosen.Count<500)chosen.Add(id);
         Render();
     }
-    private Row Batch(JsonElement[] visible)=>new("","已选择 "+chosen.Count+" 条",
-        chosen.Count>0?"取消全选":"全选已显示的结束记录（最多 500 条）",()=>
+    private Row Batch(JsonElement[] visible)=>new("",L.T("已选择 ")+chosen.Count+L.T(" 条"),
+        chosen.Count>0?L.T("取消全选"):L.T("全选已显示的结束记录（最多 500 条）"),()=>
     {
         if(chosen.Count>0)chosen.Clear();
         else foreach(var item in visible.Where(t=>t.Done()).Take(500))chosen.Add(item.S("id"));
@@ -295,7 +296,7 @@ internal sealed partial class NativeShell
     {
         if(ids.Length is 0 or >500)return;
         bool files=tasks.Any(t=>ids.Contains(t.S("id"))&&t.S("kind")!="text");
-        Confirm($"删除 {ids.Length} 条记录？",files?"删除后无法恢复，已保存的文件会保留。":"只删除本机消息，删除后无法恢复。","删除记录",async ()=>
+        Confirm(L.F($"删除 {ids.Length} 条记录？"),files?L.T("删除后无法恢复，已保存的文件会保留。"):L.T("只删除本机消息，删除后无法恢复。"),L.T("删除记录"),async ()=>
         {
             if(!(await Call(new{type="delete-records",ids,confirmed=true})).B("ok")||disposed)return;
             foreach(var id in ids)expanded.Remove(id);

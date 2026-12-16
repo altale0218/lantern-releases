@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
@@ -13,7 +14,7 @@ internal sealed partial class NativeShell
 {
     private bool updateAction;
     private string logVersion="",logBody="";
-    private static string ChannelName(string channel)=>channel=="beta"?"测试版":"稳定版";
+    private static string ChannelName(string channel)=>channel=="beta"?L.T("测试版"):L.T("稳定版");
     private void ShowReleaseNotes(string version,string notes)
     {
         logVersion=version;logBody=notes;
@@ -34,13 +35,13 @@ internal sealed partial class NativeShell
     private string UpdateDockLabel=>page=="updates"?UpdateAction().Label:"";
     private (string Label,string Command) UpdateAction()=>state.Get("ota").S("phase") switch
     {
-        "checking"=>("检查中…",""),
-        "verifying"=>("校验中…",""),
-        "downloading"=>("取消下载","ota-cancel"),
-        "ready"=>(state.B("canInstallUpdates")?"安装更新":"允许安装此来源的应用","ota-install"),
-        "available"=>("下载更新","ota-download"),
-        "failed"=>("重新检查","ota-check"),
-        _=>("检查更新","ota-check")
+        "checking"=>(L.T("检查中…"),""),
+        "verifying"=>(L.T("校验中…"),""),
+        "downloading"=>(L.T("取消下载"),"ota-cancel"),
+        "ready"=>(state.B("canInstallUpdates")?L.T("安装更新"):L.T("允许安装此来源的应用"),"ota-install"),
+        "available"=>(L.T("下载更新"),"ota-download"),
+        "failed"=>(L.T("重新检查"),"ota-check"),
+        _=>(L.T("检查更新"),"ota-check")
     };
     private IEnumerable<Row> UpdateCenter()
     {
@@ -52,36 +53,36 @@ internal sealed partial class NativeShell
         yield return new("","",Kind:"updatehero",Update:u,TaskId:source+channel);
         if(u.Newer)
         {
-            yield return new("file","新版更新日志",NoteText(u.Notes,u.Version)[0],
+            yield return new("file",L.T("新版更新日志"),NoteText(u.Notes,u.Version)[0],
                 ()=>ShowReleaseNotes(u.Version,u.Notes),"link");
             if(u.Phase=="available")
-                yield return new("refresh","重新检查","",()=>_=UpdateCommand("ota-check"),"compact");
+                yield return new("refresh",L.T("重新检查"),"",()=>_=UpdateCommand("ota-check"),"compact");
         }
         if(u.Phase=="ready")
-            yield return new("trash","删除安装包","只清理已下载的更新包",()=>Confirm("删除已下载的安装包？","接收的文件和传输记录不受影响。","删除",()=>_=UpdateCommand("ota-clear")),"danger");
-        yield return new("","更新设置",Kind:"section");
+            yield return new("trash",L.T("删除安装包"),L.T("只清理已下载的更新包"),()=>Confirm(L.T("删除已下载的安装包？"),L.T("接收的文件和传输记录不受影响。"),L.T("删除"),()=>_=UpdateCommand("ota-clear")),"danger");
+        yield return new("",L.T("更新设置"),Kind:"section");
         bool locked=u.Busy||u.Phase=="ready";
-        yield return new("radio","更新源",UpdateDisplay.SourceName(source),locked?null:()=>Open("update-source"),"link");
-        yield return new("settings","更新渠道",ChannelName(channel),locked?null:()=>Open("update-channel"),"link");
+        yield return new("radio",L.T("更新源"),UpdateDisplay.SourceName(source),locked?null:()=>Open("update-source"),"link");
+        yield return new("settings",L.T("更新渠道"),ChannelName(channel),locked?null:()=>Open("update-channel"),"link");
         if(locked)
-            yield return new("",u.Phase=="ready"?"安装或删除更新包后，可更改更新设置。":"本次操作结束后，可更改更新设置。",Kind:"hint");
-        yield return new("","关于版本",Kind:"section");
-        yield return new("file","更新日志","当前版本 "+AppRelease.Version,()=>ShowReleaseNotes(AppRelease.Version,AppRelease.Notes),"link");
+            yield return new("",u.Phase=="ready"?L.T("安装或删除更新包后，可更改更新设置。"):L.T("本次操作结束后，可更改更新设置。"),Kind:"hint");
+        yield return new("",L.T("关于版本"),Kind:"section");
+        yield return new("file",L.T("更新日志"),L.T("当前版本 ")+AppRelease.Version,()=>ShowReleaseNotes(AppRelease.Version,AppRelease.LocalNotes),"link");
     }
     private IEnumerable<Row> UpdateOptions()
     {
         bool source=page=="update-source";
         string value=settings.S(source?"updateSource":"updateChannel");
         (string Id,string Name,string Hint)[] options=source?
-            [("auto","自动选择","同时检查两个更新源，优先选择可用的新版本。"),
-             ("gitee","国内 · Gitee","只从 Gitee 检查和下载。"),
-             ("github","国际 · GitHub","只从 GitHub 检查和下载。")]:
-            [("stable","稳定版","仅接收正式发布的版本。"),("beta","测试版","提前体验新功能，可能存在兼容性问题。")];
+            [("auto",L.T("自动选择"),L.T("同时检查两个更新源，优先选择可用的新版本。")),
+             ("gitee",L.T("国内 · Gitee"),L.T("只从 Gitee 检查和下载。")),
+             ("github",L.T("国际 · GitHub"),L.T("只从 GitHub 检查和下载。"))]:
+            [("stable",L.T("稳定版"),L.T("仅接收正式发布的版本。")),("beta",L.T("测试版"),L.T("提前体验新功能，可能存在兼容性问题。"))];
         foreach(var option in options)
         {
             bool current=option.Id==value;
             yield return new("",option.Name,option.Hint,current?null:()=>
-                Confirm(source?"更改更新源？":"更改更新渠道？","切换到“"+option.Name+"”后会重新检查，不会自动下载。","切换",
+                Confirm(source?L.T("更改更新源？"):L.T("更改更新渠道？"),L.T("切换到“")+option.Name+L.T("”后会重新检查，不会自动下载。"),L.T("切换"),
                     ()=>_=ChangeUpdateOptions(source,option.Id)),"choice",Marked:current);
         }
     }
@@ -126,7 +127,7 @@ internal sealed partial class NativeShell
             int pct=(int)(u.Ratio*100);
             var bar=new ProgressBar(owner,null,Android.Resource.Attribute.ProgressBarStyleHorizontal)
             {
-                Max=1000,Progress=(int)(u.Ratio*1000),ContentDescription=$"下载进度 {pct}%",
+                Max=1000,Progress=(int)(u.Ratio*1000),ContentDescription=L.F($"下载进度 {pct}%"),
                 ProgressTintList=Android.Content.Res.ColorStateList.ValueOf(accent)
             };
             card.AddView(bar,new LP(-1,Dp(12)){TopMargin=Dp(12)});

@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using UIKit;
 using static Lantern.iOS.Values;
@@ -6,7 +7,7 @@ using SavedItem=Lantern.iOS.AppleHost.SavedItem;
 namespace Lantern.iOS;
 
 // Browsing, opening and exporting do not depend on the encrypted task history.
-internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件")
+internal sealed class ReceivedPage(LanternTabs app):NativeList(app,L.T("接收文件"))
 {
     private SavedItem[] files=[],visible=[];
     private int generation,limit=60;
@@ -16,13 +17,13 @@ internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件
     protected override bool ShowDisclosure=>false;
     protected override void Buttons()
     {
-        NavigationItem.RightBarButtonItem=Button("arrow.clockwise","刷新",()=>_=Reload());
+        NavigationItem.RightBarButtonItem=Button("arrow.clockwise",L.T("刷新"),()=>_=Reload());
     }
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
         DefinesPresentationContext=true;
-        search.SearchBar.Placeholder="搜索文件名";
+        search.SearchBar.Placeholder=L.T("搜索文件名");
         search.SearchBar.TextChanged+=(_,e)=>{query=e.SearchText.Trim();limit=60;Render();};
         search.SearchBar.CancelButtonClicked+=(_,_)=>{query="";limit=60;Render();};
         NavigationItem.SearchController=search;
@@ -44,7 +45,7 @@ internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件
         catch(Exception e)when(e is not OutOfMemoryException)
         {
             if(current!=generation)return;
-            error="暂时无法读取，请解锁设备后刷新。";
+            error=L.T("暂时无法读取，请解锁设备后刷新。");
         }
         if(current==generation){loading=false;Render();}
     }
@@ -55,9 +56,9 @@ internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件
         var rows=visible.Select(f=>new Row("doc",f.Title,
             Bytes(f.Size)+"   ·   "+f.Written.ToLocalTime().ToString("yyyy/MM/dd HH:mm"),()=>_=Use(f,"open"),
             ThumbnailTask:f.Path)).ToList();
-        if(rows.Count==0)rows.Add(new("folder",loading?"正在读取":query==""?"暂无接收文件":"没有匹配的文件"));
-        if(matches.Length>limit)rows.Add(new("","显示更多",$"还有 {matches.Length-limit} 个文件",()=>{limit+=60;Render();}));
-        yield return new($"{matches.Length} 个文件",rows.ToArray(),error!=""?error:App.Host.ReceiveLocation+"\n删除传输记录不会删除这里的文件。");
+        if(rows.Count==0)rows.Add(new("folder",loading?L.T("正在读取"):query==""?L.T("暂无接收文件"):L.T("没有匹配的文件")));
+        if(matches.Length>limit)rows.Add(new("",L.T("显示更多"),L.F($"还有 {matches.Length-limit} 个文件"),()=>{limit+=60;Render();}));
+        yield return new(L.F($"{matches.Length} 个文件"),rows.ToArray(),error!=""?error:App.Host.ReceiveLocation+L.T("\n删除传输记录不会删除这里的文件。"));
     }
     public override UITableViewCell GetCell(UITableView tableView,NSIndexPath path)
     {
@@ -66,12 +67,12 @@ internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件
         var item=visible[path.Row];
         var more=new UIButton(UIButtonType.System)
         {
-            Frame=new CoreGraphics.CGRect(0,0,44,44),AccessibilityLabel="管理 "+item.Title,ShowsMenuAsPrimaryAction=true
+            Frame=new CoreGraphics.CGRect(0,0,44,44),AccessibilityLabel=L.T("管理 ")+item.Title,ShowsMenuAsPrimaryAction=true
         };
         more.SetImage(UIImage.GetSystemImage("ellipsis.circle"),UIControlState.Normal);
-        var save=UIAction.Create("另存到“文件”",UIImage.GetSystemImage("square.and.arrow.up"),null,a=>{_=Use(item,"save");});
-        var remove=UIAction.Create("删除文件",UIImage.GetSystemImage("trash"),null,a=>
-            Confirm("删除接收文件？",item.Title+"\n文件将从本机删除，无法撤销。","删除",()=>_=Use(item,"delete")));
+        var save=UIAction.Create(L.T("另存到“文件”"),UIImage.GetSystemImage("square.and.arrow.up"),null,a=>{_=Use(item,"save");});
+        var remove=UIAction.Create(L.T("删除文件"),UIImage.GetSystemImage("trash"),null,a=>
+            Confirm(L.T("删除接收文件？"),item.Title+L.T("\n文件将从本机删除，无法撤销。"),L.T("删除"),()=>_=Use(item,"delete")));
         remove.Attributes=UIMenuElementAttributes.Destructive;
         more.Menu=UIMenu.Create([save,remove]);
         cell.AccessoryView=more;
@@ -97,7 +98,7 @@ internal sealed class ReceivedPage(LanternTabs app):NativeList(app,"接收文件
         }
         catch(Exception e)when(e is not OutOfMemoryException)
         {
-            App.Message("文件不可用","请检查文件是否已被移动、修改或删除。");
+            App.Message(L.T("文件不可用"),L.T("请检查文件是否已被移动、修改或删除。"));
             await Reload();
         }
     }

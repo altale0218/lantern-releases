@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
@@ -33,10 +34,10 @@ public sealed record ServerRelease(string Version,string Platform,string Channel
 
     internal async Task VerifyFileAsync(string path,CancellationToken token)
     {
-        if(!IsValid())throw new InvalidDataException("服务器更新清单无效");
+        if(!IsValid())throw new InvalidDataException(L.T("服务器更新清单无效"));
         await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.Asynchronous|FileOptions.SequentialScan);
         if(stream.Length!=Size||!CryptographicOperations.FixedTimeEquals(await SHA256.HashDataAsync(stream,token),Convert.FromHexString(Sha256)))
-            throw new CryptographicException("安装包大小或 SHA-256 校验失败");
+            throw new CryptographicException(L.T("安装包大小或 SHA-256 校验失败"));
     }
 }
 
@@ -87,7 +88,7 @@ public sealed class ServerUpdateClient : IDisposable
     internal async Task<ServerCheck> CheckAsync(string platform,string channel,string selected,Version installed,int? installedCode,CancellationToken token)
     {
         if(platform is not ("Android" or "Windows") || channel is not ("stable" or "beta") || selected is not ("auto" or "github" or "gitee"))
-            throw new InvalidDataException("更新平台、渠道或来源无效");
+            throw new InvalidDataException(L.T("更新平台、渠道或来源无效"));
         var probes=await Task.WhenAll(Mirrors.Where(m=>selected=="auto"||m.Id==selected).Select(BoundedCheck));
         async Task<ServerProbe> BoundedCheck(Mirror mirror)
         {
@@ -115,7 +116,7 @@ public sealed class ServerUpdateClient : IDisposable
     public static string AppleFeed(string source) => source switch
     {
         "github" => AltStoreSource, "gitee" => AltStoreChinaSource,
-        _ => throw new InvalidDataException("请先确认更新线路")
+        _ => throw new InvalidDataException(L.T("请先确认更新线路"))
     };
     public static string ApplePackage(string version, string source = "github") =>
         Mirrors.Single(m => m.Id == source).Releases + "v" + version + "/Lantern-iOS.ipa";
@@ -206,17 +207,17 @@ public sealed class ServerUpdateClient : IDisposable
                 entry.DownloadURL != ApplePackage(entry.Version, source) || entry.Size is <= 0 or > ServerRelease.MaxBytes ||
                 entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit) ||
                 entry.LocalizedDescription is not { Length: <= 6000 })
-                return new("failed", "AltStore 更新源信息无效，请稍后重试");
+                return new("failed", L.T("AltStore 更新源信息无效，请稍后重试"));
             var installed = Version.Parse(AppRelease.Version);
             var release = new ServerRelease(entry.Version, platform, "beta", source == "gitee" ? "altstore-cn" : "altstore", entry.Size, entry.Sha256, entry.LocalizedDescription);
-            if (version < installed) return new("current", "当前版本高于更新源版本");
-            return version == installed ? new("current", "已是最新测试版", release)
-                : new("available", "在 AltStore Classic 中确认更新", release);
+            if (version < installed) return new("current", L.T("当前版本高于更新源版本"),Outcome:"ahead");
+            return version == installed ? new("current", L.T("已是最新测试版"), release)
+                : new("available", L.T("在 AltStore Classic 中确认更新"), release);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { return new("failed", "连接 AltStore 更新源超时，请重试"); }
+        { return new("failed", L.T("连接 AltStore 更新源超时，请重试")); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException)
-        { return new("failed", "暂时无法读取 AltStore 更新源，请检查网络后重试"); }
+        { return new("failed", L.T("暂时无法读取 AltStore 更新源，请检查网络后重试")); }
     }
 
     private async Task<ServerProbe> ProbeAsync(Mirror mirror,string platform,string channel,Version installed,int? installedCode,CancellationToken token)
@@ -235,7 +236,7 @@ public sealed class ServerUpdateClient : IDisposable
             string notes=release.Body??"";
             int? versionCode=platform=="Android"?ParseAndroidVersionCode(notes):null;
             if(platform=="Android"&&(installedCode is not >0||versionCode<=installedCode))
-                throw new InvalidDataException("服务器 Android 版本号不递增");
+                throw new InvalidDataException(L.T("服务器 Android 版本号不递增"));
 
             var package=FindAsset(mirror,release,name);
             var checksum=FindAsset(mirror,release,ChecksumAsset);
@@ -245,9 +246,9 @@ public sealed class ServerUpdateClient : IDisposable
             await Task.WhenAll(sum,length);
             string digest=ParseChecksum(await sum,name);
             string? reported=asset.Digest;
-            if(reported is not null&&!reported.Equals("sha256:"+digest,StringComparison.OrdinalIgnoreCase))throw new CryptographicException("发行附件摘要不一致");
+            if(reported is not null&&!reported.Equals("sha256:"+digest,StringComparison.OrdinalIgnoreCase))throw new CryptographicException(L.T("发行附件摘要不一致"));
             var selected=new ServerRelease(latest.ToString(),platform,channel,mirror.Id,await length,digest,notes[..Math.Min(6000,notes.Length)],versionCode);
-            if(!selected.IsValid())throw new InvalidDataException("版本或安装包信息无效");
+            if(!selected.IsValid())throw new InvalidDataException(L.T("版本或安装包信息无效"));
             return new(mirror.Id,"available",selected);
         }
         catch(OperationCanceledException) when(!token.IsCancellationRequested){return new(mirror.Id,"timeout");}
@@ -287,9 +288,9 @@ public sealed class ServerUpdateClient : IDisposable
         try { data=await ReadAsync(mirror with{Hosts=[url.IdnHost]},url,64*1024,token,noRedirect:true); }
         catch(HttpRequestException ex) when(ex.StatusCode==HttpStatusCode.NotFound){return null;}
         var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json);
-        if(releases is null or {Length:>1})throw new InvalidDataException("备用更新清单无效");
+        if(releases is null or {Length:>1})throw new InvalidDataException(L.T("备用更新清单无效"));
         var candidate=RankReleases(releases,channel=="beta",packageName);
-        if(releases.Length==1&&candidate is null)throw new InvalidDataException("备用更新清单的频道或版本无效");
+        if(releases.Length==1&&candidate is null)throw new InvalidDataException(L.T("备用更新清单的频道或版本无效"));
         return new(candidate,true);
     }
 
@@ -301,7 +302,7 @@ public sealed class ServerUpdateClient : IDisposable
         for(int page=1;page<=CatalogPageLimit;page++)
         {
             var data=await ReadAsync(mirror,mirror.CatalogPage(page),2*1024*1024,token);
-            var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json)??throw new InvalidDataException("服务器发行列表无效");
+            var releases=JsonSerializer.Deserialize<RemoteRelease[]>(data,Json)??throw new InvalidDataException(L.T("服务器发行列表无效"));
             if(RankReleases(releases,prerelease,packageName) is { } ranked&&(best is null||ranked.Version>best.Value.Version))best=ranked;
             if(releases.Length<CatalogPageSize)return new(best,true);
             if(best is { } match&&match.Version>installed)return new(best,false);
@@ -325,7 +326,7 @@ public sealed class ServerUpdateClient : IDisposable
     {
         var matches=Regex.Matches(notes,@"\bversionCode[ \t]+([1-9][0-9]{0,8})\b");
         if(matches.Count!=1||!int.TryParse(matches[0].Groups[1].Value,out int code))
-            throw new InvalidDataException("发行说明缺少唯一的 Android versionCode");
+            throw new InvalidDataException(L.T("发行说明缺少唯一的 Android versionCode"));
         return code;
     }
 
@@ -333,7 +334,7 @@ public sealed class ServerUpdateClient : IDisposable
     {
         var assets=release.Assets?.Where(a=>a?.Name==name).ToArray();
         string exact=mirror.Releases+release.TagName+"/"+name;
-        if(assets is not {Length:1}||assets[0].BrowserUrl!=exact)throw new InvalidDataException("发行附件缺失或链接无效");
+        if(assets is not {Length:1}||assets[0].BrowserUrl!=exact)throw new InvalidDataException(L.T("发行附件缺失或链接无效"));
         return new Uri(exact);
     }
 
@@ -341,7 +342,7 @@ public sealed class ServerUpdateClient : IDisposable
     {
         string pattern=@"^([0-9a-fA-F]{64})[ \t]+\*?"+Regex.Escape(name)+@"\r?$";
         var rows=Regex.Matches(System.Text.Encoding.UTF8.GetString(bytes),pattern,RegexOptions.Multiline);
-        if(rows.Count!=1)throw new InvalidDataException("安装包校验清单缺失或歧义");
+        if(rows.Count!=1)throw new InvalidDataException(L.T("安装包校验清单缺失或歧义"));
         return rows[0].Groups[1].Value.ToLowerInvariant();
     }
 
@@ -349,14 +350,14 @@ public sealed class ServerUpdateClient : IDisposable
     {
         if(reported is >0 and <=ServerRelease.MaxBytes)return reported.Value;
         using var response=await RequestAsync(mirror,url,HttpMethod.Head,token);
-        return response.Content.Headers.ContentLength??throw new InvalidDataException("服务器未返回安装包大小");
+        return response.Content.Headers.ContentLength??throw new InvalidDataException(L.T("服务器未返回安装包大小"));
     }
 
     private async Task<byte[]> ReadAsync(Mirror mirror,Uri url,int max,CancellationToken token,bool noRedirect=false)
     {
         using var response=await RequestAsync(mirror,url,HttpMethod.Get,token,noRedirect);
         long? length=response.Content.Headers.ContentLength;
-        if(length>max)throw new InvalidDataException("更新服务器响应过大");
+        if(length>max)throw new InvalidDataException(L.T("更新服务器响应过大"));
         await using var stream=await response.Content.ReadAsStreamAsync(token);
         const int chunkSize=8192;
         using var content=new MemoryStream((int)(length??Math.Min(max,chunkSize)));
@@ -368,7 +369,7 @@ public sealed class ServerUpdateClient : IDisposable
                 int remaining=max-(int)content.Length;
                 int count=await stream.ReadAsync(chunk.AsMemory(0,Math.Min(chunkSize,remaining+1)),token);
                 if(count==0)return content.ToArray();
-                if(count>remaining)throw new InvalidDataException("更新服务器响应过大");
+                if(count>remaining)throw new InvalidDataException(L.T("更新服务器响应过大"));
                 content.Write(chunk,0,count);
             }
         }
@@ -377,7 +378,7 @@ public sealed class ServerUpdateClient : IDisposable
 
     internal async Task DownloadAsync(ServerRelease release,string path,Action<long> progress,CancellationToken token)
     {
-        if(!release.IsValid())throw new InvalidDataException("更新包清单无效");
+        if(!release.IsValid())throw new InvalidDataException(L.T("更新包清单无效"));
         var origin = release.Source switch { "altstore" => "github", "altstore-cn" => "gitee", _ => release.Source };
         var mirror=Mirrors.Single(m=>m.Id==origin);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -385,7 +386,7 @@ public sealed class ServerUpdateClient : IDisposable
         var ct=deadline.Token;
         var url=new Uri(mirror.Releases+"v"+release.Version+"/"+release.FileName);
         using var response=await RequestAsync(mirror,url,HttpMethod.Get,ct);
-        if(response.Content.Headers.ContentLength is long size&&size!=release.Size)throw new InvalidDataException("服务器文件大小已变化，请重新检查更新");
+        if(response.Content.Headers.ContentLength is long size&&size!=release.Size)throw new InvalidDataException(L.T("服务器文件大小已变化，请重新检查更新"));
         await using var data=await response.Content.ReadAsStreamAsync(ct);
         await using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,FileOptions.Asynchronous|FileOptions.SequentialScan);
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -397,7 +398,7 @@ public sealed class ServerUpdateClient : IDisposable
             while((count=await data.ReadAsync(buffer.AsMemory(0,65536),ct))!=0)
             {
                 total+=count;
-                if(total>release.Size)throw new InvalidDataException("服务器文件超出预期大小");
+                if(total>release.Size)throw new InvalidDataException(L.T("服务器文件超出预期大小"));
                 hash.AppendData(buffer,0,count);
                 await file.WriteAsync(buffer.AsMemory(0,count),ct);
                 progress(total);
@@ -405,7 +406,7 @@ public sealed class ServerUpdateClient : IDisposable
         }
         finally{ArrayPool<byte>.Shared.Return(buffer);}
         if(total!=release.Size||!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(),Convert.FromHexString(release.Sha256)))
-            throw new CryptographicException("下载文件的 SHA-256 校验失败");
+            throw new CryptographicException(L.T("下载文件的 SHA-256 校验失败"));
     }
 
     private async Task<HttpResponseMessage> RequestAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,bool noRedirect=false,RangeHeaderValue? sample=null)
@@ -413,18 +414,18 @@ public sealed class ServerUpdateClient : IDisposable
         for(int hop=0;hop<=5;hop++)
         {
             if(url.Scheme!=Uri.UriSchemeHttps||!url.IsDefaultPort||url.UserInfo.Length!=0||!mirror.Hosts.Contains(url.IdnHost,StringComparer.OrdinalIgnoreCase))
-                throw new InvalidDataException("更新服务器跳转地址无效");
+                throw new InvalidDataException(L.T("更新服务器跳转地址无效"));
             var response=await SendWithRetryAsync(mirror,url,method,token,sample);
             if(response.IsSuccessStatusCode)return response;
             var status=response.StatusCode;
             var location=response.Headers.Location;
             response.Dispose();
-            if((int)status is not (301 or 302 or 303 or 307 or 308))throw new HttpRequestException("更新服务器不可用",null,status);
-            if(noRedirect)throw new InvalidDataException("备用更新清单地址不能重定向");
-            if(location is null||hop==5)throw new InvalidDataException("更新服务器重定向过多或缺少地址");
+            if((int)status is not (301 or 302 or 303 or 307 or 308))throw new HttpRequestException(L.T("更新服务器不可用"),null,status);
+            if(noRedirect)throw new InvalidDataException(L.T("备用更新清单地址不能重定向"));
+            if(location is null||hop==5)throw new InvalidDataException(L.T("更新服务器重定向过多或缺少地址"));
             url=new Uri(url,location);
         }
-        throw new InvalidDataException("更新服务器重定向过多");
+        throw new InvalidDataException(L.T("更新服务器重定向过多"));
     }
 
     private async Task<HttpResponseMessage> SendWithRetryAsync(Mirror mirror,Uri url,HttpMethod method,CancellationToken token,RangeHeaderValue? sample=null)

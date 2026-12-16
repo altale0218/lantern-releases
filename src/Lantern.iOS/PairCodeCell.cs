@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using UIKit;
 using Foundation;
 
@@ -48,6 +49,6 @@ internal sealed class PairCodeCell : UITableViewCell
         }
         expiry.Text=detail;
         IsAccessibilityElement=true;
-        AccessibilityLabel="本机匹配码 "+string.Join(" ",code.ToCharArray())+"，"+detail;
+        AccessibilityLabel=L.T("本机匹配码 ")+string.Join(" ",code.ToCharArray())+"，"+detail;
     }
 }

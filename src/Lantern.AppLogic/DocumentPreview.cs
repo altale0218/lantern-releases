@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
@@ -31,8 +32,8 @@ internal static class DocumentPreview
         ".docx" => "Word",
         ".pptx" => "PowerPoint",
         ".xlsx" => "Excel",
-        ".csv" or ".tsv" => "表格文本",
-        ".txt" or ".md" or ".log" or ".json" or ".xml" or ".ini" => "纯文本",
+        ".csv" or ".tsv" => L.T("表格文本"),
+        ".txt" or ".md" or ".log" or ".json" or ".xml" or ".ini" => L.T("纯文本"),
         _ => null
     };
 
@@ -50,7 +51,7 @@ internal static class DocumentPreview
             int count;
             while ((count = await stream.ReadAsync(block, token)) != 0)
             {
-                if (buffered.Length + count > MaxPackageBuffer) throw new IOException("文档较大，请使用系统应用打开");
+                if (buffered.Length + count > MaxPackageBuffer) throw new IOException(L.T("文档较大，请使用系统应用打开"));
                 await buffered.WriteAsync(block.AsMemory(0, count), token);
             }
         }
@@ -86,7 +87,7 @@ internal static class DocumentPreview
             }
         }
         if (text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t' or '\f')))
-            throw new IOException("此文件无法作为文本预览");
+            throw new IOException(L.T("此文件无法作为文本预览"));
         return new(format, [new(null, Clip(text, ref limited))], limited);
     }
 
@@ -118,13 +119,13 @@ internal static class DocumentPreview
                 size <= MaxPartSize && offset + size == package.Length - length + i) return;
             break;
         }
-        throw new InvalidDataException("文档结构超出预览支持范围");
+        throw new InvalidDataException(L.T("文档结构超出预览支持范围"));
     }
 
     private static XDocument ReadXml(ZipArchive archive, string path)
     {
-        var entry = archive.GetEntry(path) ?? throw new InvalidDataException("缺少文档内容");
-        if (entry.Length > MaxPartSize) throw new IOException("此文档内容过长，请使用系统应用打开");
+        var entry = archive.GetEntry(path) ?? throw new InvalidDataException(L.T("缺少文档内容"));
+        if (entry.Length > MaxPartSize) throw new IOException(L.T("此文档内容过长，请使用系统应用打开"));
         using var contents = entry.Open();
         using var reader = XmlReader.Create(contents, new XmlReaderSettings
         {
@@ -140,7 +141,7 @@ internal static class DocumentPreview
     private static DocumentContents ReadWord(ZipArchive archive, CancellationToken token)
     {
         var xml = ReadXml(archive, "word/document.xml");
-        var body = xml.Root?.Element(Word + "body") ?? throw new InvalidDataException("无法识别 Word 正文");
+        var body = xml.Root?.Element(Word + "body") ?? throw new InvalidDataException(L.T("无法识别 Word 正文"));
         var text = new StringBuilder();
         bool limited = false;
         foreach (var paragraph in body.Descendants(Word + "p"))
@@ -159,17 +160,17 @@ internal static class DocumentPreview
         var presentation = ReadXml(archive, "ppt/presentation.xml");
         var parts = ReadParts(archive, "ppt/_rels/presentation.xml.rels", "ppt", SlidePart);
         var ids = presentation.Root?.Element(Presentation + "sldIdLst")?.Elements(Presentation + "sldId").ToArray() ?? [];
-        if (ids.Length == 0) throw new InvalidDataException("演示文稿没有幻灯片");
+        if (ids.Length == 0) throw new InvalidDataException(L.T("演示文稿没有幻灯片"));
         bool limited = ids.Length > MaxSlides;
         var sections = new List<PreviewSection>();
         for (int i = 0; i < Math.Min(ids.Length, MaxSlides); i++)
         {
             token.ThrowIfCancellationRequested();
             var id = (string?)ids[i].Attribute(References + "id");
-            if (id is null || !parts.TryGetValue(id, out string? part)) throw new InvalidDataException("无法读取幻灯片");
+            if (id is null || !parts.TryGetValue(id, out string? part)) throw new InvalidDataException(L.T("无法读取幻灯片"));
             var slide = ReadXml(archive, part);
             string text = string.Join('\n', slide.Descendants(Drawing + "p").Select(p => string.Concat(p.Descendants(Drawing + "t").Select(t => t.Value))));
-            sections.Add(new("第 " + (i + 1).ToString(CultureInfo.InvariantCulture) + " 张幻灯片", Limit(text.Trim(), 1600, ref limited)));
+            sections.Add(new((L.Code==L.Default ? $"第 {i + 1} 张幻灯片" : L.F($"幻灯片 {i + 1}")), Limit(text.Trim(), 1600, ref limited)));
         }
         return new("PowerPoint", sections, limited);
     }
@@ -195,14 +196,14 @@ internal static class DocumentPreview
         var shared = archive.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml(archive, "xl/sharedStrings.xml")
             .Descendants(Sheets + "si").Select(cell => string.Concat(cell.Descendants(Sheets + "t").Select(t => t.Value))).ToArray();
         var sheets = workbook.Root?.Element(Sheets + "sheets")?.Elements(Sheets + "sheet").ToArray() ?? [];
-        if (sheets.Length == 0) throw new InvalidDataException("工作簿没有工作表");
+        if (sheets.Length == 0) throw new InvalidDataException(L.T("工作簿没有工作表"));
         bool limited = sheets.Length > maxSheets;
         var sections = new List<PreviewSection>();
         foreach (var sheet in sheets.Take(maxSheets))
         {
             token.ThrowIfCancellationRequested();
             var id = (string?)sheet.Attribute(References + "id");
-            if (id is null || !parts.TryGetValue(id, out var path)) throw new InvalidDataException("无法读取工作表");
+            if (id is null || !parts.TryGetValue(id, out var path)) throw new InvalidDataException(L.T("无法读取工作表"));
             var data = ReadXml(archive, path).Root?.Element(Sheets + "sheetData");
             var rows = new List<string[]>();
             int widest = 0;
@@ -226,7 +227,7 @@ internal static class DocumentPreview
                     }
                     rows.Add(cells);
                 }
-            string name = Limit((string?)sheet.Attribute("name") ?? "工作表", 80, ref limited);
+            string name = Limit((string?)sheet.Attribute("name") ?? L.T("工作表"), 80, ref limited);
             sections.Add(new(name, "", widest > 0 ? rows.Select(row => row[..widest]).ToArray() : []));
         }
         return new("Excel", sections, limited);

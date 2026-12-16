@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using UIKit;
 
@@ -51,8 +52,8 @@ internal sealed class SendCard:UITableViewCell
             c.CornerStyle=UIButtonConfigurationCornerStyle.Large;
             button.Configuration=c;
         }
-        Style(Picker,"选择文件","paperplane.fill",true);
-        Style(Inbox,"接收文件","folder",false);
+        Style(Picker,L.T("选择文件"),"paperplane.fill",true);
+        Style(Inbox,L.T("接收文件"),"folder",false);
     }
 }
 
@@ -74,7 +75,7 @@ internal sealed class HomeActions:UIStackView
             button.TouchUpInside+=(_,_)=>action();
             AddArrangedSubview(button);
         }
-        Add("聊天","bubble.left",chat,false);
-        Add(online?"发送文件":"重新连接",online?"paperplane.fill":"arrow.clockwise",send,true);
+        Add(L.T("聊天"),"bubble.left",chat,false);
+        Add(online?L.T("发送文件"):L.T("重新连接"),online?"paperplane.fill":"arrow.clockwise",send,true);
     }
 }

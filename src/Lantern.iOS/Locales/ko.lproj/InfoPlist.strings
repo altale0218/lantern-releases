@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "Lantern";
+"NSLocalNetworkUsageDescription" = "Lantern은 같은 로컬 네트워크의 장치를 찾고, 페어링, 암호화 전송 및 양방향 속도 테스트를 수행합니다";

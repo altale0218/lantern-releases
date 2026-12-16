@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Foundation;
 using Lantern.Core;
 using Security;
@@ -13,9 +14,9 @@ internal sealed class KeychainStore : ISecretStore
         if (result == SecStatusCode.ItemNotFound) return Task.FromResult<string?>(null);
         Check(result);
         using var bytes = found?.ValueData;
-        if (bytes is null) throw new IOException("钥匙串条目缺少数据");
+        if (bytes is null) throw new IOException(L.T("钥匙串条目缺少数据"));
         return Task.FromResult<string?>(NSString.FromData(bytes, NSStringEncoding.UTF8)?.ToString() ??
-            throw new IOException("钥匙串条目编码无效"));
+            throw new IOException(L.T("钥匙串条目编码无效")));
     }
 
     public Task SetAsync(string key, string value)
@@ -56,6 +57,6 @@ internal sealed class KeychainStore : ISecretStore
 
     private static void Check(SecStatusCode status)
     {
-        if (status != SecStatusCode.Success) throw new IOException("无法访问设备钥匙串（" + status + "）");
+        if (status != SecStatusCode.Success) throw new IOException(L.T("无法访问设备钥匙串（") + status + "）");
     }
 }

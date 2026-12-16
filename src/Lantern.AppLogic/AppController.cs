@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -21,10 +22,10 @@ public interface IPlatformHost
     LanConnectionStatus ConnectionStatus => LanConnectionStatus.Unknown;
     Task OpenNetworkSettingsAsync()=>Task.CompletedTask;
     Task<bool> ConfirmAppleRouteAsync(string source) => Task.FromResult(false);
-    Task OpenAltStoreAsync(string source, string? version, bool copyOnly = false)=>Task.FromException(new IOException("请在 iPhone 或 iPad 上使用 AltStore"));
-    string SaveApplePackage(string verifiedFile, string version)=>throw new IOException("无法保存 IPA");
+    Task OpenAltStoreAsync(string source, string? version, bool copyOnly = false)=>Task.FromException(new IOException(L.T("请在 iPhone 或 iPad 上使用 AltStore")));
+    string SaveApplePackage(string verifiedFile, string version)=>throw new IOException(L.T("无法保存 IPA"));
     string RestoreReceivedFolder(string folder)=>folder;
-    Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException("此设备不支持系统文件导出"));
+    Task ExportReceivedFileAsync(string file)=>Task.FromException(new IOException(L.T("此设备不支持系统文件导出")));
     string TransferInbox => Path.Combine(DataDirectory,"Inbox");
     string ReceiveLocation => Path.Combine(DataDirectory,"Inbox");
     bool CanReceive => true;
@@ -36,17 +37,17 @@ public interface IPlatformHost
     Task ChooseReceiveFolderAsync()=>Task.CompletedTask;
     Task ResetReceiveFolderAsync()=>Task.CompletedTask;
     Task<string> PublishReceivedAsync(string folder,CancellationToken ct)=>Task.FromResult(folder);
-    Task DeleteReceivedAsync(string folder)=>Task.FromException(new IOException("此平台暂不支持删除文件"));
-    Task OpenLocalFileAsync(string file,bool reveal,bool received)=>Task.FromException(new IOException("此平台不支持此操作"));
+    Task DeleteReceivedAsync(string folder)=>Task.FromException(new IOException(L.T("此平台暂不支持删除文件")));
+    Task OpenLocalFileAsync(string file,bool reveal,bool received)=>Task.FromException(new IOException(L.T("此平台不支持此操作")));
     Task<Stream> OpenReceivedPreviewAsync(string path, CancellationToken token) => Task.FromResult<Stream>(DocumentPreview.OpenLocal(path));
     int ApplicationVersionCode=>AppRelease.AndroidCode;
-    Task ValidateUpdateAsync(string file,ServerRelease manifest)=>Task.FromException(new IOException("此平台不支持安装更新"));
-    Task InstallUpdateAsync(string file)=>Task.FromException(new IOException("此平台不支持安装更新"));
-    Task InstallWindowsUpdateAsync(string file,ServerRelease release)=>Task.FromException(new IOException("此平台不支持安装 Windows 更新"));
+    Task ValidateUpdateAsync(string file,ServerRelease manifest)=>Task.FromException(new IOException(L.T("此平台不支持安装更新")));
+    Task InstallUpdateAsync(string file)=>Task.FromException(new IOException(L.T("此平台不支持安装更新")));
+    Task InstallWindowsUpdateAsync(string file,ServerRelease release)=>Task.FromException(new IOException(L.T("此平台不支持安装 Windows 更新")));
     bool CanInstallUpdates=>false;
-    Task OpenUpdatePermissionAsync()=>Task.FromException(new IOException("此平台不支持安装权限设置"));
-    Task CopyLocalFileAsync(string file,bool received)=>Task.FromException(new IOException("此平台不支持复制文件"));
-    Task DeleteLocalFileAsync(string file)=>Task.FromException(new IOException("此平台不支持此操作"));
+    Task OpenUpdatePermissionAsync()=>Task.FromException(new IOException(L.T("此平台不支持安装权限设置")));
+    Task CopyLocalFileAsync(string file,bool received)=>Task.FromException(new IOException(L.T("此平台不支持复制文件")));
+    Task DeleteLocalFileAsync(string file)=>Task.FromException(new IOException(L.T("此平台不支持此操作")));
 }
 public sealed class UiFile
 {
@@ -92,6 +93,7 @@ public sealed class AppSettings
     public bool ShowSidebarSecurityHint { get; set; }
     public bool Discoverable { get; set; } = true;
     public bool AutoAccept { get; set; } = true;
+    public string Language { get; set; } = L.Default;
     public int PreferencesVersion { get; set; }
     public bool AllowFileDrop { get; set; } = true;
     public bool Thumbnails { get; set; } = true;
@@ -126,7 +128,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         {
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var next=(append?selection.Concat(files):files).Where(f=>f.LocalPath is null||paths.Add(f.LocalPath)).ToArray();
-        if(next.Length>Transfers.MaxFiles)throw new IOException("一次最多选择 1000 个文件");
+        if(next.Length>Transfers.MaxFiles)throw new IOException(L.T("一次最多选择 1000 个文件"));
         selection=next;selectionId=Guid.NewGuid().ToString("N");
         return SelectionResult(selection);
         }
@@ -149,9 +151,12 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     private TrustStore trust = null!;
     private LanService service = null!;
     private AppSettings settings = new();
-    private string? notice;
+    // Capture text and purpose atomically so presentation never depends on a translated prefix.
+    private sealed record DisplayNotice(string Text,string Kind);
+    private volatile DisplayNotice? currentNotice;
+    private string? notice { set => currentNotice=value is null?null:new(value,"info"); }
     private (long Time,string Text) addressSnapshot;
-    private const string OfflineReason="对方设备已离线，传输已中断";
+    private static string OfflineReason=>L.T("对方设备已离线，传输已中断");
     private (string Code, DateTimeOffset Expires)? pairCode;
     private string Inbox => host.TransferInbox;
     private string HistoryPath => Path.Combine(host.DataDirectory, "history.json");
@@ -170,6 +175,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         trust = new TrustStore(host.Secrets);
         releaseUnseen=await host.Secrets.GetAsync("lantern.release.seen")!=AppRelease.Version;
         try { settings = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(Path.Combine(host.DataDirectory, "settings.json")), Json) ?? new(); } catch (Exception ex) when (ex is IOException or JsonException) { }
+        L.Select(settings.Language);
+        settings.Language=L.Code;
         if(settings.PreferencesVersion<1)
         {
             settings.AutoAccept=true;settings.ShowDeviceSecurityHint=false;settings.ShowSidebarSecurityHint=false;settings.XiaomiIsland=false;settings.PreferencesVersion=1;
@@ -225,9 +232,9 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             if(saved!=null&&presence=="discovered")presence="checking";
             bool online=saved==null?presence!="offline":presence=="online";
             bool transferring=online&&activePeers.Contains(id);
-            string connectionLabel=transferring?"正在传输":presence switch
+            string connectionLabel=transferring?L.T("正在传输"):presence switch
             {
-                "checking"=>"正在验证身份","online"=>"在线 · 已验证","discovered"=>"等待配对",_=>"离线"
+                "checking"=>L.T("正在验证身份"),"online"=>L.T("在线 · 已验证"),"discovered"=>L.T("等待配对"),_=>L.T("离线")
             };
             return new { id, connectionLabel, conversationKey = saved is null ? "" : ConversationKey(saved), name = identity.Name, platform = identity.Platform, address = found?.Address, port = found?.Port ?? LanService.DefaultPort,
                 online, status=transferring?"transferring":presence, trusted = saved is not null, pairedAt = saved?.PairedAt.ToLocalTime().ToString("yyyy-MM-dd"), fingerprint = id };
@@ -236,14 +243,19 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
         UiTask[] snapshot = GetOrderedTasks();
         // Native source paths are persisted locally, never exposed through the page bridge.
         bool thumbnails = settings.Thumbnails;
-        var visibleTasks=snapshot.Select(t=>new{t.Id,t.BatchId,t.Kind,t.ChatText,t.ConversationKey,t.PeerId,t.Peer,t.Name,t.Direction,t.State,t.Total,t.Completed,t.Speed,t.Created,t.Message,t.Folder,files=t.Files.Select(f=>new{f.Id,f.Name,f.Mime,f.Size,f.Completed,
+        var banner=currentNotice;
+        var currentUpdate=ota;
+        var currentTest=speedTest;
+        var visibleTasks=snapshot.Select(t=>new{t.Id,t.BatchId,t.Kind,t.ChatText,t.ConversationKey,t.PeerId,t.Peer,Name=t.Kind=="text"?L.T("文字消息"):t.Files.Count<2?t.Name:t.Direction=="send"?L.F($"文件分享 · {t.Files.Count} 个文件"):L.F($"收到文件 · {t.Files.Count} 个文件"),t.Direction,t.State,t.Total,t.Completed,t.Speed,t.Created,Message=t.State=="failed"&&!string.IsNullOrEmpty(t.Message)?L.Error(t.Message):L.Status(t.Message),t.Folder,files=t.Files.Select(f=>new{f.Id,f.Name,f.Mime,f.Size,f.Completed,
             preview=includeThumbnailData&&thumbnails&&!f.Deleted?f.Preview:null,hasPreview=thumbnails&&!f.Deleted&&f.Preview is {Length:>0 and <=MaxThumbnailCharacters},
             f.Deleted,canOpen=!f.Deleted&&(t.Direction=="send"?f.LocalPath is not null:t.Folder is not null)})});
-        return new { mode = "native", version=AppRelease.Version, sendTargetLimit=MaxSendTargets, releaseNotes=new{version=AppRelease.Version,notes=AppRelease.Notes,showOnStartup=releaseUnseen}, ota, canInstallUpdates=host.CanInstallUpdates, speedTest, self = me, systemTheme = host.SystemTheme, systemFontScale = host.SystemFontScale, address = Addresses(), port = service.Port, inbox = host.ReceiveLocation, settings, transferNotifications = host.TransferNotificationStatus, connection = host.ConnectionStatus, devices, tasks = visibleTasks,
+        return new { mode = "native", version=AppRelease.Version, sendTargetLimit=MaxSendTargets, releaseNotes=new{version=AppRelease.Version,notes=AppRelease.LocalNotes,showOnStartup=releaseUnseen},
+            ota=currentUpdate with { Message=L.Status(currentUpdate.Message),Release=currentUpdate.Release is {} release?release with {Notes=L.Notes(release.Notes,release.Version)}:null },
+            canInstallUpdates=host.CanInstallUpdates, speedTest=currentTest with {Message=L.Status(currentTest.Message)}, self = me, systemTheme = host.SystemTheme, systemFontScale = host.SystemFontScale, address = Addresses(), port = service.Port, inbox = host.ReceiveLocation, settings, transferNotifications = host.TransferNotificationStatus, connection = host.ConnectionStatus, devices, tasks = visibleTasks,
             pending = pending.Select(p => new { id = p.Key, peer = p.Value.Offer.Sender.Name, count = p.Value.Offer.Files.Length, total = p.Value.Offer.Total }).ToArray(),
             pairingRequests=pairingRequests.Values.Select(p=>new{id=p.Id,peer=p.Challenge.Peer,verificationCode=p.Challenge.VerificationCode,outgoing=p.Challenge.Outgoing,expires=p.Expires,answered=p.Answer.Task.IsCompleted,accepted=p.Answer.Task.IsCompletedSuccessfully&&p.Answer.Task.Result}).ToArray(),
             pairingBusy=pairingOperation is {IsCompleted:false},
-            pairCode=pairingState.Code,pairSuccess=pairingState.Success,pairInvitation=pairingState.Invite,notice };
+            pairCode=pairingState.Code,pairSuccess=pairingState.Success,pairInvitation=pairingState.Invite,notice=banner?.Text,noticeKind=banner?.Kind };
     }
     // Created is assigned before a task is registered. Progress changes keep the same ordering.
     private UiTask[] GetOrderedTasks()
@@ -287,7 +299,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     private object ReadThumbnails(JsonElement items)
     {
         if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() > 8)
-            throw new IOException("一次最多请求 8 张缩略图");
+            throw new IOException(L.T("一次最多请求 8 张缩略图"));
 
         var thumbnails = new List<object>();
         if (settings.Thumbnails)
@@ -319,13 +331,13 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     {
         try
         {
-            if(host.NetworkInterfaces is {} interfaces)return interfaces().Select(i=>i.Address).FirstOrDefault(ip=>LocalNetwork.IsPrivate(ip)&&!IPAddress.IsLoopback(ip))?.ToString()??"等待网络";
+            if(host.NetworkInterfaces is {} interfaces)return interfaces().Select(i=>i.Address).FirstOrDefault(ip=>LocalNetwork.IsPrivate(ip)&&!IPAddress.IsLoopback(ip))?.ToString()??L.T("等待网络");
             return NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
                 .OrderByDescending(n => n.GetIPProperties().GatewayAddresses.Count > 0)
                 .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
-                .FirstOrDefault(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && LocalNetwork.IsPrivate(ip) && !IPAddress.IsLoopback(ip))?.ToString() ?? "等待网络";
+                .FirstOrDefault(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && LocalNetwork.IsPrivate(ip) && !IPAddress.IsLoopback(ip))?.ToString() ?? L.T("等待网络");
         }
-        catch { return "请检查网络连接"; }
+        catch { return L.T("请检查网络连接"); }
     }
     public async Task<object> DispatchAsync(JsonElement command)
     {
@@ -346,19 +358,19 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "altstore-change": return await ChangeAppleRouteAsync(Text("source"));
                 case "altstore-copy":
                 case "altstore-source":
-                    if(!AppleRouteSelected) throw new IOException("请先确认更新线路");
+                    if(!AppleRouteSelected) throw new IOException(L.T("请先确认更新线路"));
                     await host.OpenAltStoreAsync(settings.UpdateSource, null, type=="altstore-copy");
-                    if(type=="altstore-copy")return new{ok=true,message="已复制 AltStore 订阅链接"};
+                    if(type=="altstore-copy")return new{ok=true,message=L.T("已复制 AltStore 订阅链接")};
                     break;
                 case "altstore-install":
                     if(!AppleRouteSelected || ota is not { Phase:"available", Release:{} appleRelease })
-                        throw new IOException("请先检查可用更新");
+                        throw new IOException(L.T("请先检查可用更新"));
                     await host.OpenAltStoreAsync(settings.UpdateSource, appleRelease.Version);
                     break;
                 case "ota-download": return StartUpdateDownload();
                 case "apple-save-ipa":
                     if(!IsApple || !command.TryGetProperty("confirmed",out var save) || save.ValueKind!=JsonValueKind.True)
-                        throw new IOException("请手动选择下载 IPA");
+                        throw new IOException(L.T("请手动选择下载 IPA"));
                     return StartUpdateDownload(Text("version"));
                 case "ota-install": return await InstallUpdateAsync();
                 case "ota-install-permission":
@@ -367,12 +379,12 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "ota-cancel": try{otaCancel?.Cancel();}catch(ObjectDisposedException){}return new{ok=true};
                 case "ota-clear":
                     await StopStartupUpdateCheckAsync();
-                    if(!SupportsServerUpdates||!otaGate.Wait(0))throw new IOException("更新操作正在进行");
-                    try{ClearUpdateFiles();ota=new();return new{ok=true,message="更新缓存已删除"};}finally{otaGate.Release();}
+                    if(!SupportsServerUpdates||!otaGate.Wait(0))throw new IOException(L.T("更新操作正在进行"));
+                    try{ClearUpdateFiles();ota=new();return new{ok=true,message=L.T("更新缓存已删除")};}finally{otaGate.Release();}
                 case "refresh-devices":
                     lock (addressGate) addressSnapshot = default;
                     Interlocked.Increment(ref discoveryRefresh);
-                    service.RefreshDiscovery();return new{ok=true,message="正在刷新附近设备与在线状态"};
+                    service.RefreshDiscovery();return new{ok=true,message=L.T("正在刷新附近设备与在线状态")};
                 case "ready": return new { ok = true };
                 case "invite-pairing":
                     try{await service.InviteAsync(Text("id"),life.Token);}
@@ -391,34 +403,34 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 case "reconnect-device":
                 {
                     string id=Text("id"), address=Text("address");
-                    if(await trust.FindAsync(id) is null)throw new IOException("找不到已配对的设备，请先完成配对");
+                    if(await trust.FindAsync(id) is null)throw new IOException(L.T("找不到已配对的设备，请先完成配对"));
                     int port=command.TryGetProperty("port",out var targetPort)?targetPort.GetInt32():LanService.DefaultPort;
                     using var timeout=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
                     timeout.CancelAfter(TimeSpan.FromSeconds(6));
                     var connection=await service.ConnectAsync(address,port,null,id,timeout.Token);
                     await using(connection.Channel)await connection.Channel.SendJsonAsync(new{PairOnly=true},timeout.Token);
-                    return new{ok=true,message="已验证设备身份，连接成功"};
+                    return new{ok=true,message=L.T("已验证设备身份，连接成功")};
                 }
                 case "pick":
                     return SelectNativeFiles(await host.PickAsync());
                 case "prepare-retry":
                 {
                     string id=Text("id");
-                    if(!tasks.TryGetValue(id,out var original)||original.State!="failed"||original.Direction!="send"||controls.ContainsKey(id))throw new IOException("只能重试已结束的失败发送任务");
-                    if(await trust.FindAsync(original.PeerId) is null)throw new IOException("设备信任已移除，请重新配对后发送");
+                    if(!tasks.TryGetValue(id,out var original)||original.State!="failed"||original.Direction!="send"||controls.ContainsKey(id))throw new IOException(L.T("只能重试已结束的失败发送任务"));
+                    if(await trust.FindAsync(original.PeerId) is null)throw new IOException(L.T("设备信任已移除，请重新配对后发送"));
                     IReadOnlyList<PickedFile> files;
                     if(!retrySources.TryGetValue(id,out files!))
                     {
                         var paths=original.Files.Select(f=>f.LocalPath).ToArray();
                         files=host.Platform=="Windows"&&paths.Length>0&&paths.All(p=>p is not null)?await host.RestoreSourcesAsync(paths.Select(p=>p!).ToArray()):await host.PickAsync();
                     }
-                    if(files.Count==0)return new{ok=false,message="未选择源文件，原失败记录保留"};
-                    if(original.Files.Count>0&&(files.Count!=original.Files.Count||files.Where((f,i)=>f.Source.Name!=original.Files[i].Name||f.Source.Size!=original.Files[i].Size).Any()))throw new IOException("源文件已变化，请重新选择原文件；发送其他内容请新建任务");
+                    if(files.Count==0)return new{ok=false,message=L.T("未选择源文件，原失败记录保留")};
+                    if(original.Files.Count>0&&(files.Count!=original.Files.Count||files.Where((f,i)=>f.Source.Name!=original.Files[i].Name||f.Source.Size!=original.Files[i].Size).Any()))throw new IOException(L.T("源文件已变化，请重新选择原文件；发送其他内容请新建任务"));
                     // Re-open handles before offering a retry; expired URI grants and missing
                     // files must not silently create another doomed task.
-                    foreach(var file in files){await using var stream=await file.Source.OpenRead();if(!stream.CanRead||(stream.CanSeek&&stream.Length!=file.Source.Size))throw new IOException("源文件已变化或不可读，请重新选择文件发送");}
+                    foreach(var file in files){await using var stream=await file.Source.OpenRead();if(!stream.CanRead||(stream.CanSeek&&stream.Length!=file.Source.Size))throw new IOException(L.T("源文件已变化或不可读，请重新选择文件发送"));}
                     lock(selectionGate){selection=files;selectionId=Guid.NewGuid().ToString("N");}service.RefreshDiscovery();
-                    return new{ok=true,peerId=original.PeerId,selectionId,selection=files.Select((f,i)=>new{id=i.ToString(),name=f.Source.Name,size=f.Source.Size,mime=f.Source.Mime,preview=f.Preview}).ToArray(),message="已准备重试，请确认文件和目标设备；将从头创建新任务"};
+                    return new{ok=true,peerId=original.PeerId,selectionId,selection=files.Select((f,i)=>new{id=i.ToString(),name=f.Source.Name,size=f.Source.Size,mime=f.Source.Mime,preview=f.Preview}).ToArray(),message=L.T("已准备重试，请确认文件和目标设备；将从头创建新任务")};
                 }
                 case "send":
                     return await QueueSendAsync(command);
@@ -430,7 +442,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     {
                         if (!tasks.TryGetValue(taskId, out var task) || task.State is not ("transferring" or "paused") ||
                             !controls.TryGetValue(taskId, out var transfer))
-                            return new { ok = false, message = "当前任务阶段无法暂停或继续" };
+                            return new { ok = false, message = L.T("当前任务阶段无法暂停或继续") };
                         if (transfer.Control.IsPaused) transfer.Control.Resume(); else transfer.Control.Pause();
                         task.State = transfer.Control.IsPaused ? "paused" : "transferring";
                         task.Speed = 0;
@@ -441,12 +453,12 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                     CancelSpeedForPeer(Text("id"));
                     foreach (var task in tasks.Values.Where(t => t.PeerId == Text("id"))) if (controls.TryGetValue(task.Id, out var c)) c.Cancel.Cancel();
                     await trust.ForgetAsync(Text("id"));service.ForgetPresence(Text("id"));
-                    return new { ok = true, message = "已撤销设备信任" };
+                    return new { ok = true, message = L.T("已撤销设备信任") };
                 case "open-folder":
                     if (tasks.TryGetValue(Text("id"), out var open) && open.Folder is not null &&
                         (host.Platform!="Android" || open.Direction=="receive"&&open.State=="completed"))
                         await host.OpenFolderAsync(open.Folder);
-                    else throw new IOException("接收文件夹不存在"); break;
+                    else throw new IOException(L.T("接收文件夹不存在")); break;
                 case "choose-receive-folder": await host.ChooseReceiveFolderAsync();break;
                 case "reset-receive-folder": await host.ResetReceiveFolderAsync();break;
                 case "preview-thumbnails": return ReadThumbnails(command.GetProperty("items"));
@@ -459,85 +471,90 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 {
                     bool supported=IsApple ? type is "open-file" or "export-apple-file"
                         : host.Platform=="Android" ? type=="open-file" : host.Platform=="Windows" && type!="export-apple-file";
-                    if(!supported||!tasks.TryGetValue(Text("id"),out var task))throw new IOException("任务不存在");
-                    if(host.Platform=="Android"&&task.Direction!="receive")throw new IOException("请从文件管理器打开原文件");
-                    var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException("文件不存在");
-                    if(file.Deleted||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("文件尚不可打开");
-                    if(task.Direction=="receive" && task.State!="completed")throw new IOException("文件尚未通过接收校验");
+                    if(!supported||!tasks.TryGetValue(Text("id"),out var task))throw new IOException(L.T("任务不存在"));
+                    if(host.Platform=="Android"&&task.Direction!="receive")throw new IOException(L.T("请从文件管理器打开原文件"));
+                    var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException(L.T("文件不存在"));
+                    if(file.Deleted||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException(L.T("文件尚不可打开"));
+                    if(task.Direction=="receive" && task.State!="completed")throw new IOException(L.T("文件尚未通过接收校验"));
                     if(type=="export-apple-file")
                     {
-                        if(task.Direction!="receive")throw new IOException("请选择收到的文件");
+                        if(task.Direction!="receive")throw new IOException(L.T("请选择收到的文件"));
                         await host.ExportReceivedFileAsync(ResolveLocalFile(task,file));
                         break;
                     }
-                    if(type=="copy-file"){await host.CopyLocalFileAsync(ResolveLocalFile(task,file),task.Direction=="receive");return new{ok=true,message="文件已复制，可在文件夹中粘贴"};}
+                    if(type=="copy-file"){await host.CopyLocalFileAsync(ResolveLocalFile(task,file),task.Direction=="receive");return new{ok=true,message=L.T("文件已复制，可在文件夹中粘贴")};}
                     await host.OpenLocalFileAsync(ResolveLocalFile(task,file),type=="reveal-file",task.Direction=="receive");break;
                 }
                 case "delete-file":
                 {
                     await receivedGate.WaitAsync(life.Token);
                     try{
-                        if(!command.TryGetProperty("confirmed",out var confirmation)||!confirmation.GetBoolean())throw new IOException("删除文件需要确认");
-                        if(host.Platform is not ("Windows" or "iOS" or "iPadOS")||!tasks.TryGetValue(Text("id"),out var task)||task.Direction!="receive"||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("当前任务不能删除文件");
-                        var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException("文件不存在");
-                        if(file.Deleted)throw new IOException("文件已删除");
+                        if(!command.TryGetProperty("confirmed",out var confirmation)||!confirmation.GetBoolean())throw new IOException(L.T("删除文件需要确认"));
+                        if(host.Platform is not ("Windows" or "iOS" or "iPadOS")||!tasks.TryGetValue(Text("id"),out var task)||task.Direction!="receive"||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException(L.T("当前任务不能删除文件"));
+                        var file=task.Files.FirstOrDefault(f=>f.Id==Text("fileId"))??throw new IOException(L.T("文件不存在"));
+                        if(file.Deleted)throw new IOException(L.T("文件已删除"));
                         await host.DeleteLocalFileAsync(ResolveLocalFile(task,file));file.Deleted=true;file.Preview=null;
-                        await SaveHistoryAsync();return new{ok=true,message="接收文件已删除，记录保留"};
+                        await SaveHistoryAsync();return new{ok=true,message=L.T("接收文件已删除，记录保留")};
                     }finally{receivedGate.Release();}
                 }
                 case "delete-records":
                 {
-                    if(!command.TryGetProperty("confirmed",out var confirmation)||confirmation.ValueKind!=JsonValueKind.True)throw new IOException("删除记录需要确认");
+                    if(!command.TryGetProperty("confirmed",out var confirmation)||confirmation.ValueKind!=JsonValueKind.True)throw new IOException(L.T("删除记录需要确认"));
                     var ids=command.GetProperty("ids").EnumerateArray().Select(x=>x.GetString()??"").Distinct(StringComparer.Ordinal).ToArray();
-                    if(ids.Length is <1 or >500)throw new IOException("请选择 1–500 条记录");
+                    if(ids.Length is <1 or >500)throw new IOException(L.T("请选择 1–500 条记录"));
                     await receivedGate.WaitAsync(life.Token);
                     try{
-                        var selectedTasks=ids.Select(id=>tasks.TryGetValue(id,out var task)?task:throw new IOException("记录已发生变化，请重新选择")).ToArray();
+                        var selectedTasks=ids.Select(id=>tasks.TryGetValue(id,out var task)?task:throw new IOException(L.T("记录已发生变化，请重新选择"))).ToArray();
                         foreach(var task in selectedTasks){
-                            if(!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("进行中的任务不能删除记录");
-                            if(host.Platform=="Android"&&task.Direction=="receive"&&task.Folder is not null&&!task.Folder.StartsWith("lantern-public:",StringComparison.Ordinal))throw new IOException("请先导出或删除旧版接收文件");
+                            if(!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException(L.T("进行中的任务不能删除记录"));
+                            if(host.Platform=="Android"&&task.Direction=="receive"&&task.Folder is not null&&!task.Folder.StartsWith("lantern-public:",StringComparison.Ordinal))throw new IOException(L.T("请先导出或删除旧版接收文件"));
                         }
                         foreach(var task in selectedTasks){RemoveTask(task.Id);retrySources.TryRemove(task.Id,out _);}
-                        await SaveHistoryAsync();return new{ok=true,count=selectedTasks.Length,message=$"已删除 {selectedTasks.Length} 条记录，文件保留"};
+                        await SaveHistoryAsync();return new{ok=true,count=selectedTasks.Length,message=L.F($"已删除 {selectedTasks.Length} 条记录，文件保留")};
                     }finally{receivedGate.Release();}
                 }
                 case "delete-record":
                 {
                     await receivedGate.WaitAsync(life.Token);
                     try{
-                        if(!command.TryGetProperty("confirmed",out var confirmation)||!confirmation.GetBoolean())throw new IOException("删除记录需要确认");
-                        if(!tasks.TryGetValue(Text("id"),out var task)||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException("进行中的任务不能删除记录");
-                        if(host.Platform=="Android"&&task.Direction=="receive"&&task.Folder is not null&&!task.Folder.StartsWith("lantern-public:",StringComparison.Ordinal))throw new IOException("请先导出或删除旧版接收文件");
-                        RemoveTask(task.Id);retrySources.TryRemove(task.Id,out _);await SaveHistoryAsync();return new{ok=true,message="传输记录已删除，文件保留"};
+                        if(!command.TryGetProperty("confirmed",out var confirmation)||!confirmation.GetBoolean())throw new IOException(L.T("删除记录需要确认"));
+                        if(!tasks.TryGetValue(Text("id"),out var task)||!IsFinished(task.State)||controls.ContainsKey(task.Id))throw new IOException(L.T("进行中的任务不能删除记录"));
+                        if(host.Platform=="Android"&&task.Direction=="receive"&&task.Folder is not null&&!task.Folder.StartsWith("lantern-public:",StringComparison.Ordinal))throw new IOException(L.T("请先导出或删除旧版接收文件"));
+                        RemoveTask(task.Id);retrySources.TryRemove(task.Id,out _);await SaveHistoryAsync();return new{ok=true,message=L.T("传输记录已删除，文件保留")};
                     }finally{receivedGate.Release();}
                 }
                 case "export-received":
                     await receivedGate.WaitAsync(life.Token);
                     try{
-                    if(!tasks.TryGetValue(Text("id"),out var export)||export.Direction!="receive"||export.State!="completed"||export.Folder is null)throw new IOException("没有可导出的接收文件");
+                    if(!tasks.TryGetValue(Text("id"),out var export)||export.Direction!="receive"||export.State!="completed"||export.Folder is null)throw new IOException(L.T("没有可导出的接收文件"));
                     string oldFolder=export.Folder;
                     export.Folder=await host.PublishReceivedAsync(oldFolder,life.Token);await SaveHistoryAsync();
                     if(host.Platform=="Android"&&oldFolder!=export.Folder)await host.DeleteReceivedAsync(oldFolder);
-                    export.Message="已保存至 "+host.ReceiveLocation;return new {ok=true,message="已保存到手机公开目录"};
+                    export.Message=L.T("已保存至 ")+host.ReceiveLocation;return new {ok=true,message=L.T("已保存到手机公开目录")};
                     }finally{receivedGate.Release();}
                 case "delete-received":
                     await receivedGate.WaitAsync(life.Token);
                     try{
-                    if(!command.TryGetProperty("confirmed",out var confirmed)||!confirmed.GetBoolean())throw new IOException("删除文件需要确认");
-                    if(!tasks.TryGetValue(Text("id"),out var deletion)||deletion.Direction!="receive"||deletion.Folder is null||controls.ContainsKey(deletion.Id))throw new IOException("当前任务不能删除文件");
-                    await host.DeleteReceivedAsync(deletion.Folder);deletion.Folder=null;deletion.Message="接收文件已删除";foreach(var file in deletion.Files){file.Preview=null;file.Deleted=true;}
-                    await SaveHistoryAsync();return new {ok=true,message="已删除此任务接收的文件，传输记录保留"};
+                    if(!command.TryGetProperty("confirmed",out var confirmed)||!confirmed.GetBoolean())throw new IOException(L.T("删除文件需要确认"));
+                    if(!tasks.TryGetValue(Text("id"),out var deletion)||deletion.Direction!="receive"||deletion.Folder is null||controls.ContainsKey(deletion.Id))throw new IOException(L.T("当前任务不能删除文件"));
+                    await host.DeleteReceivedAsync(deletion.Folder);deletion.Folder=null;deletion.Message=L.T("接收文件已删除");foreach(var file in deletion.Files){file.Preview=null;file.Deleted=true;}
+                    await SaveHistoryAsync();return new {ok=true,message=L.T("已删除此任务接收的文件，传输记录保留")};
                     }finally{receivedGate.Release();}
                 case "clear-history":
-                    if(HasPrivateAndroidFiles())throw new IOException("请先将旧版接收文件保存到手机公开目录或删除，再清空记录");
+                    if(HasPrivateAndroidFiles())throw new IOException(L.T("请先将旧版接收文件保存到手机公开目录或删除，再清空记录"));
                     foreach (var item in tasks.Values.Where(t => IsFinished(t.State))){RemoveTask(item.Id);retrySources.TryRemove(item.Id,out _);}
                     await SaveHistoryAsync(); break;
                 case "open-network-settings": await host.OpenNetworkSettingsAsync(); break;
                 case "diagnostics-read": return GetDiagnostics();
                 case "diagnostics-settings": return SetDiagnostics(Text("endpoint"), command.GetProperty("automatic").GetBoolean());
                 case "diagnostics-upload": return await UploadDiagnosticsAsync();
+                case "setting" when Text("key")=="language":
+                    var language = Text("value");
+                    if(!L.Supported(language)) throw new InvalidDataException(L.T("不支持的操作"));
+                    await SaveSettingsAsync(language:language);
+                    break;
                 case "setting":
-                    if(Text("key")=="history"&&!command.GetProperty("value").GetBoolean()&&HasPrivateAndroidFiles())throw new IOException("请先导出或删除旧版接收文件，再关闭记录");
+                    if(Text("key")=="history"&&!command.GetProperty("value").GetBoolean()&&HasPrivateAndroidFiles())throw new IOException(L.T("请先导出或删除旧版接收文件，再关闭记录"));
                     ApplySetting(Text("key"), command.GetProperty("value")); service.Discoverable = settings.Discoverable;
                     await SaveSettingsAsync();
                     if (!settings.History)
@@ -547,15 +564,15 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                         finally { saveGate.Release(); }
                     }
                     else await SaveHistoryAsync(); break;
-                default: throw new InvalidDataException("不支持的操作");
+                default: throw new InvalidDataException(L.T("不支持的操作"));
             }
             return new { ok = true };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return new { ok = false, message = ex is OperationCanceledException ? "操作已取消或超时" : "操作失败：" + ex.Message }; }
+        { return new { ok = false, message = ex is OperationCanceledException ? L.T("操作已取消或超时") : L.T("操作失败：") + L.Error(ex.Message) }; }
     }
     private readonly SemaphoreSlim settingsGate=new(1);
-    private async Task SaveSettingsAsync((string Channel, string Source)? updateOptions = null)
+    private async Task SaveSettingsAsync((string Channel, string Source)? updateOptions = null, string? language = null)
     {
         await settingsGate.WaitAsync();
         try
@@ -563,9 +580,21 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             var snapshot = updateOptions is { } update
                 ? settings.WithUpdateOptions(update.Channel, update.Source)
                 : settings;
+            if(language != null)
+            {
+                snapshot=settings.WithUpdateOptions(settings.UpdateChannel,settings.UpdateSource);
+                snapshot.Language=language;
+            }
             string file = Path.Combine(host.DataDirectory, "settings.json");
             await File.WriteAllTextAsync(file + ".tmp", JsonSerializer.Serialize(snapshot, Json));
             File.Move(file + ".tmp", file, true);
+            if(language != null)
+            {
+                settings.Language=language;
+                L.Select(language);
+                notice=null;
+                lock(addressGate) addressSnapshot=default;
+            }
             if (updateOptions.HasValue)
             {
                 settings.UpdateChannel = snapshot.UpdateChannel;
@@ -581,7 +610,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             case "theme": settings.Theme = value.GetString() is "light" or "dark" or "system" ? value.GetString()! : throw new InvalidDataException("Invalid theme"); break;
             case "accent":
                 settings.Accent = value.GetString() is "jade" or "ocean" or "iris" or "berry" or "amber" or "lime"
-                    ? value.GetString()! : throw new InvalidDataException("请选择可用的主题色");
+                    ? value.GetString()! : throw new InvalidDataException(L.T("请选择可用的主题色"));
                 break;
             case "uiScale": settings.UiScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
             case "fontScale": settings.FontScale = new[] {90,100,110,125,150}.Contains(value.GetInt32())?value.GetInt32():100; break;
@@ -675,13 +704,13 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
                 lock (taskGate) item.State = "waiting";
                 await Transfers.SendAsync(connected.Channel, me, files.Select(f => f.Source).ToArray(), item.Id, new(settings.ChunkBytes, settings.LimitMiB), control, p => Progress(item, p), cancel.Token, offer => SetManifest(item, offer, files), value => stage = value);
             }
-            if (settings.Notifications) notice = "已完成发送：" + item.Name;
+            if (settings.Notifications) notice = L.T("已完成发送：") + item.Name;
         }
         catch (Exception ex)
         {
             SetTransferFailure(item, ex, cancel.IsCancellationRequested);
             if (!cancel.IsCancellationRequested) RecordTransferFailure("send", stage, ex, item);
-            if (settings.Notifications) notice = "传输已结束：" + item.Message;
+            if (settings.Notifications) notice = L.T("传输已结束：") + L.Error(item.Message);
         }
         finally { controls.TryRemove(item.Id, out var ignored); if(item.State!="failed")retrySources.TryRemove(item.Id,out _);foreach(var id in retrySources.Keys.Where(id=>!tasks.ContainsKey(id)).ToArray())retrySources.TryRemove(id,out _);foreach(var old in tasks.Values.Where(t=>t.State=="failed").OrderByDescending(t=>t.Created).Skip(100))retrySources.TryRemove(old.Id,out _);if (entered) sendSlots.Release(); await SaveHistoryAsync(); }
     }
@@ -700,10 +729,10 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             {
                 // Disk-space check is done before accepting any content.
                 if (await trust.FindAsync(connection.Peer.Id) is not {} trusted||ConversationKey(trusted)!=ConversationKey(authenticatedTrust)) return false;
-                if (!host.CanReceive) throw new IOException("接收目录的写入权限已失效");
+                if (!host.CanReceive) throw new IOException(L.T("接收目录的写入权限已失效"));
                 var drive = new DriveInfo(host.Platform == "Windows" ? Path.GetPathRoot(Path.GetFullPath(Inbox))! : host.DataDirectory);
-                if (host.Platform == "Windows" && !drive.IsReady) throw new IOException("接收磁盘不可用");
-                if (drive.IsReady && drive.AvailableFreeSpace < offer.Total + 64L * 1024 * 1024) throw new IOException("接收磁盘剩余空间不足");
+                if (host.Platform == "Windows" && !drive.IsReady) throw new IOException(L.T("接收磁盘不可用"));
+                if (drive.IsReady && drive.AvailableFreeSpace < offer.Total + 64L * 1024 * 1024) throw new IOException(L.T("接收磁盘剩余空间不足"));
                 if (settings.AutoAccept) return true;
                 var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 pending[offer.Id] = (offer, answer);
@@ -713,8 +742,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             {
                 lock(taskGate)
                 {
-                    if(tasks.ContainsKey(offer.Id))throw new InvalidDataException("任务编号已存在，请新建发送任务");
-                    task = new() { Id = offer.Id, PeerId = connection.Peer.Id, Peer = connection.Peer.Name, Direction = "receive", Name = offer.Files.Length == 1 ? offer.Files[0].Name : $"收到文件 · {offer.Files.Length} 个文件", State = "waiting", Total = offer.Total, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") };
+                    if(tasks.ContainsKey(offer.Id))throw new InvalidDataException(L.T("任务编号已存在，请新建发送任务"));
+                    task = new() { Id = offer.Id, PeerId = connection.Peer.Id, Peer = connection.Peer.Name, Direction = "receive", Name = offer.Files.Length == 1 ? offer.Files[0].Name : L.F($"收到文件 · {offer.Files.Length} 个文件"), State = "waiting", Total = offer.Total, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") };
                     task.ConversationKey=ConversationKey(authenticatedTrust);
                     SetManifest(task, offer); StoreTask(task); sessionTasks[task.Id] = 0; controls[task.Id] = (control, cancel);
                 }
@@ -742,8 +771,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             {
                 task.Folder ??= folder;
                 if(host.Platform=="Android"&&task.Folder!=folder&&Directory.Exists(folder))Directory.Delete(folder,true);
-                task.Message="已保存至 "+host.ReceiveLocation;
-                if (settings.Notifications) notice = "已接收并校验：" + task.Name;
+                task.Message=L.T("已保存至 ")+host.ReceiveLocation;
+                if (settings.Notifications) notice = L.T("已接收并校验：") + task.Name;
             }
         }
         catch (Exception ex)
@@ -760,7 +789,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             bool offline = task.Message == OfflineReason;
             task.State = cancelled && !offline ? "cancelled" : "failed";
             if (!offline) task.Message = ConnectionRefused(error)?RefusedMessage:error is EndOfStreamException
-                ? "连接在传输完成前关闭，请查看接收端的失败详情或上传两端诊断日志"
+                ? L.T("连接在传输完成前关闭，请查看接收端的失败详情或上传两端诊断日志")
                 : error.Message;
             task.Speed = 0;
         }
@@ -782,8 +811,8 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
     }
     private static string ResolveLocalFile(UiTask task,UiFile file)
     {
-        if(task.Direction=="send")return file.LocalPath??throw new IOException("旧记录没有源文件位置，请从文件管理器打开");
-        if(task.Folder is null||file.Id.Length!=32||!file.Id.All(Uri.IsHexDigit))throw new IOException("接收文件位置无效");
+        if(task.Direction=="send")return file.LocalPath??throw new IOException(L.T("旧记录没有源文件位置，请从文件管理器打开"));
+        if(task.Folder is null||file.Id.Length!=32||!file.Id.All(Uri.IsHexDigit))throw new IOException(L.T("接收文件位置无效"));
         Transfers.ValidateName(file.Name);
         return Path.Combine(task.Folder,file.Id[..8]+"-"+file.Name);
     }
@@ -801,7 +830,7 @@ public sealed partial class AppController(IPlatformHost host,ServerUpdateClient?
             File.Move(EncryptedHistoryPath + ".tmp", EncryptedHistoryPath, true);
             File.Delete(HistoryPath);File.Delete(HistoryPath+".tmp");
         }
-        catch (Exception ex) when (!required && (ex is IOException or UnauthorizedAccessException)) { notice = "文件传输状态已更新，但历史记录保存失败"; }
+        catch (Exception ex) when (!required && (ex is IOException or UnauthorizedAccessException)) { notice = L.T("文件传输状态已更新，但历史记录保存失败"); }
         finally { saveGate.Release(); }
     }
     public async ValueTask DisposeAsync()

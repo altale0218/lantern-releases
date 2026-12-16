@@ -9,7 +9,7 @@ if($env:JAVA_HOME){$javac=Join-Path $env:JAVA_HOME "bin/javac$suffix";$java=Join
 else{$javac=(Get-Command javac -ErrorAction Stop).Source;$java=(Get-Command java -ErrorAction Stop).Source}
 $tests=Join-Path $root 'tests/NativeStartup';$source=Join-Path $root 'src/Lantern.Android/Native'
 $files=@(Get-ChildItem -LiteralPath "$tests/WindowStyle" -Recurse -File -Filter '*.java'|Select-Object -ExpandProperty FullName)
-& $javac -encoding UTF-8 -d $classes @files "$source/StartupWindowStyle.java" "$source/CrashJournal.java" "$tests/CrashJournalTest.java"
+& $javac -encoding UTF-8 -d $classes @files "$source/StartupWindowStyle.java" "$source/BootLabels.java" "$source/CrashJournal.java" "$tests/CrashJournalTest.java"
 if($LASTEXITCODE -ne 0){throw 'Startup test compilation failed'}
 & $java -cp $classes StartupWindowStyleTest
 if($LASTEXITCODE -ne 0){throw 'Window lifecycle contract failed'}

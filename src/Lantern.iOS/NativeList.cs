@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using CoreGraphics;
 using Foundation;
 using Lantern.AppLogic;
@@ -38,10 +39,10 @@ internal abstract class NativeList : UITableViewController
         new(UIImage.GetSystemImage(symbol)!,UIBarButtonItemStyle.Plain,(_,_)=>action()){AccessibilityLabel=label};
     protected virtual void Buttons()
     {
-        if(ShowClose)NavigationItem.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel="关闭"};
+        if(ShowClose)NavigationItem.LeftBarButtonItem=new UIBarButtonItem(UIBarButtonSystemItem.Close,(_,_)=>Close()){AccessibilityLabel=L.T("关闭")};
         if(UpdateButton)NavigationItem.RightBarButtonItem=Updates();
     }
-    protected UIBarButtonItem Updates()=>Button(lastUpdate?"arrow.down.circle.fill":"arrow.down.circle",lastUpdate?"发现新版本":"更新中心",()=>Push(new UpdatePage(App)));
+    protected UIBarButtonItem Updates()=>Button(lastUpdate?"arrow.down.circle.fill":"arrow.down.circle",lastUpdate?L.T("发现新版本"):L.T("更新中心"),()=>Push(new UpdatePage(App)));
     protected virtual void Close()=>DismissViewController(true,null);
     internal void Push(UIViewController page)
     {
@@ -210,7 +211,7 @@ internal abstract class NativeList : UITableViewController
         {
             var bar=new UIProgressView(UIProgressViewStyle.Default){Frame=new CGRect(0,0,64,4),ProgressTintColor=App.Accent};
             bar.Progress=(float)Math.Clamp(progress,0,1);
-            bar.AccessibilityLabel="进度";cell.AccessoryView=bar;
+            bar.AccessibilityLabel=L.T("进度");cell.AccessoryView=bar;
         }
         if(row.Thumbnail is {Length:>0}||row.FileId!=null)_=Thumbnail(cell,row,indexPath);
         return cell;
@@ -249,7 +250,7 @@ internal abstract class NativeList : UITableViewController
             if(key=="history"&&!toggle.On)
             {
                 toggle.SetState(true,true);
-                Confirm("关闭记录保存？","这将删除已保存的聊天及传输记录。接收的文件会保留。","关闭并删除记录",
+                Confirm(L.T("关闭记录保存？"),L.T("这将删除已保存的聊天及传输记录。接收的文件会保留。"),L.T("关闭并删除记录"),
                     ()=>_ = App.Call(new{type="setting",key,value=false}));
             }
             else await App.Call(new {type="setting",key,value=toggle.On});

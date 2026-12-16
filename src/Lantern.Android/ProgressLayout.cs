@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using Android.App;
 using Android.Content;
 using Android.Graphics;
@@ -69,25 +70,26 @@ internal sealed partial class NativeShell
     {
         var stack=Column();
         var heading=Line();
-        var title=Text("传输任务  "+row.Title,18,ink,true);
+        var title=Text(L.T("传输任务  ")+row.Title,18,ink,true);
         title.SetSingleLine(true);
         title.SetAutoSizeTextTypeUniformWithConfiguration(11,Math.Max(14,(int)(18*font)),1,(int)Android.Util.ComplexUnitType.Sp);
         heading.AddView(title,new LP(0,Dp(42),1));
         title.Gravity=GravityFlags.CenterVertical;
-        if(!editing)heading.AddView(Icon("info","统计说明",()=>Dialog("统计说明",ProgressSummary.Explanation),false,40));
+        if(!editing)heading.AddView(Icon("info",L.T("统计说明"),()=>Dialog(L.T("统计说明"),ProgressSummary.Explanation),false,40));
         if(!editing&&row.Title!="0")
         {
-            string scope=int.Parse(row.Title)>progressLimit?"已显示":"全部";
-            var label=scope=="全部"?scope+(row.Marked?"合并":"展开"):(row.Marked?"合并":"展开")+scope;
+            var label=int.Parse(row.Title)>progressLimit
+                ?(row.Marked?L.T("合并已显示"):L.T("展开已显示"))
+                :(row.Marked?L.T("全部合并"):L.T("全部展开"));
             heading.AddView(Control(label,ExpandTasks),new LP(Dp(92),-2));
         }
         stack.AddView(heading,new LP(-1,-2));
         var bar=Line();
-        var manage=Control(editing?"完成":"批量管理",Edit);manage.Background=Shape(soft,14);
+        var manage=Control(editing?L.T("完成"):L.T("批量管理"),Edit);manage.Background=Shape(soft,14);
         bar.AddView(manage,new LP(Dp(89),Dp(44)){RightMargin=Dp(10)});
         var choices=Line();choices.Background=Shape(Mix(surface,muted,dark?.20f:.1f),15);
         choices.SetPadding(Dp(3),Dp(3),Dp(3),Dp(3));
-        foreach(var (id,label) in new[]{("","全部"),("send","发送"),("receive","接收")})
+        foreach(var (id,label) in new[]{("",L.T("全部")),("send",L.SendFilter),("receive",L.ReceiveFilter)})
         {
             var option=Control(label,()=>FilterProgress(id));
             option.SetPadding(0,0,0,0);option.Selected=filter==id;
@@ -127,7 +129,7 @@ internal sealed partial class NativeShell
         {
             Max=1000,ProgressTintList=Android.Content.Res.ColorStateList.ValueOf(status),
             ProgressBackgroundTintList=Android.Content.Res.ColorStateList.ValueOf(Mix(surface,muted,.17f)),
-            Progress=(int)(1000*job.Ratio),ContentDescription=$"传输进度 {job.Ratio*100:0}%"
+            Progress=(int)(1000*job.Ratio),ContentDescription=L.F($"传输进度 {job.Ratio*100:0}%")
         };
         card.AddView(track,new LP(-1,Dp(10)){TopMargin=Gap(8)});
         var caption=Line();
@@ -147,7 +149,7 @@ internal sealed partial class NativeShell
             {
                 int next=(int)(1000*update.Ratio);
                 track.SetProgress(next,canAnimate&&next>track.Progress&&track.IsShown);
-                track.ContentDescription=$"传输进度 {update.Ratio*100:0}%";
+                track.ContentDescription=L.F($"传输进度 {update.Ratio*100:0}%");
                 percentage.Text=$"{update.Ratio*100:0}%";
                 amount.Text=update.Amount;note.Text=update.Note;
                 note.Visibility=update.Note==""?ViewStates.Gone:ViewStates.Visible;
@@ -163,11 +165,11 @@ internal sealed partial class NativeShell
         {
             if(row.Tap==null)
             {
-                card.AddView(Text("任务结束后可选择",12,muted),new LP(-1,-2){TopMargin=Gap(5)});
+                card.AddView(Text(L.T("任务结束后可选择"),12,muted),new LP(-1,-2){TopMargin=Gap(5)});
                 return card;
             }
             if(row.Marked)card.Background=Shape(soft,20);
-            Add(row.Marked?"取消选择":"选择记录",row.Tap);
+            Add(row.Marked?L.T("取消选择"):L.T("选择记录"),row.Tap);
         }
         else
         {
@@ -175,8 +177,8 @@ internal sealed partial class NativeShell
             if(task.ValueKind!=System.Text.Json.JsonValueKind.Object)return card;
             foreach(var action in Operations(task))Add(action.Title,action.Tap!);
             if(!open&&job.State=="completed"&&!job.Sent&&task.S("folder")!="")
-                Add(task.S("folder").StartsWith("lantern-public:")?"保存目录":"查看文件",()=>_=Call(new{type="open-folder",id=job.Id}));
-            Add(open?"收起详情":"文件详情",row.Tap!);
+                Add(task.S("folder").StartsWith("lantern-public:")?L.T("保存目录"):L.T("查看文件"),()=>_=Call(new{type="open-folder",id=job.Id}));
+            Add(open?L.T("收起详情"):L.T("文件详情"),row.Tap!);
         }
         card.AddView(actions,new LP(-1,-2){TopMargin=Dp(3)});
         // Child controls are focusable. Route the rest of the surface to the same toggle.

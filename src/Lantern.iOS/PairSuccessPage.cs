@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using UIKit;
 
 namespace Lantern.iOS;
@@ -13,13 +14,13 @@ internal sealed class PairSuccessPage(string device,UIColor accent):UIViewContro
         var badge=new UIImageView(UIImage.GetSystemImage("checkmark.circle.fill")!)
         {TintColor=accent,ContentMode=UIViewContentMode.ScaleAspectFit};
         badge.HeightAnchor.ConstraintEqualTo(58).Active=true;
-        var heading=new UILabel{Text="双方已确认配对",TextAlignment=UITextAlignment.Center,
+        var heading=new UILabel{Text=L.T("双方已确认配对"),TextAlignment=UITextAlignment.Center,
             Font=UIFont.BoldSystemFontOfSize(23),TextColor=UIColor.Label,Lines=0};
         var peer=new UILabel{Text=device,TextAlignment=UITextAlignment.Center,
             Font=UIFont.PreferredBody,TextColor=UIColor.SecondaryLabel,Lines=2,LineBreakMode=UILineBreakMode.MiddleTruncation};
         var done=new UIButton(UIButtonType.System);
         var config=UIButtonConfiguration.FilledButtonConfiguration;
-        config.Title="完成";config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
+        config.Title=L.T("完成");config.CornerStyle=UIButtonConfigurationCornerStyle.Large;
         config.BaseBackgroundColor=accent;
         config.BaseForegroundColor=UIColor.SystemBackground;
         done.Configuration=config;

@@ -13,13 +13,13 @@ public final class CrashCaptureApplication extends Application {
         super.attachBaseContext(base);
         process=Build.VERSION.SDK_INT>=28?Application.getProcessName():base.getPackageName();
         installJournal();
-        if(!process.endsWith(":startup"))stage("原生 Application.attachBaseContext 完成；准备初始化 Provider / .NET runtime");
+        if(!process.endsWith(":startup"))stage(BootLabels.t("原生 Application.attachBaseContext 完成；准备初始化 Provider / .NET runtime"));
     }
     @Override public void onCreate() {
         super.onCreate();
         // Preserve capture if the runtime installed its own handler while providers initialized.
         installJournal();
-        if(!process.endsWith(":startup"))stage("原生 Application.onCreate 完成；准备创建 MainActivity");
+        if(!process.endsWith(":startup"))stage(BootLabels.t("原生 Application.onCreate 完成；准备创建 MainActivity"));
     }
     private void installJournal() {
         try {
@@ -27,13 +27,13 @@ public final class CrashCaptureApplication extends Application {
             if(previous instanceof CrashJournal)return;
             File report=new File(getFilesDir(),process.endsWith(":startup")?"startup-java-crash.txt":"java-crash.txt");
             Thread.setDefaultUncaughtExceptionHandler(new CrashJournal(report,()-> {
-                String phase=process.endsWith(":startup")?"原生启动进程，尚未加载 .NET":"未知";
+                String phase=process.endsWith(":startup")?BootLabels.t("原生启动进程，尚未加载 .NET"):BootLabels.t("未知");
                 try(FileInputStream input=new FileInputStream(new File(getFilesDir(),process.endsWith(":startup")?"startup-launch-stage.txt":"startup-stage.txt"))) {
                     byte[] bytes=new byte[4096];int count=input.read(bytes);if(count>0)phase=new String(bytes,0,count,StandardCharsets.UTF_8);
                 } catch(Exception ignored) {}
-                return "Lantern Android 0.7.48\n来源：原生 Java 未捕获异常\n设备："+Build.MANUFACTURER+" "+Build.MODEL+
+                return BootLabels.t("Lantern Android 0.7.49\n来源：原生 Java 未捕获异常\n设备：")+Build.MANUFACTURER+" "+Build.MODEL+
                     "\nAndroid："+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT+
-                    "\n时间："+new java.util.Date()+"\n进程："+process+"\n阶段："+phase;
+                    BootLabels.t("\n时间：")+new java.util.Date()+BootLabels.t("\n进程：")+process+BootLabels.t("\n阶段：")+phase;
             },previous));
         } catch(Exception ignored) {}
     }

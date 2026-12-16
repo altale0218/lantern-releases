@@ -1,3 +1,4 @@
+using L = Lantern.Core.UiText;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
@@ -51,10 +52,12 @@ public sealed class MainWindow : Form
     private int appliedScale;
     public MainWindow()
     {
-        Text = "闪传 Lantern"; Size = new Size(1260,900); MinimumSize = new Size(750,650); StartPosition = FormStartPosition.CenterScreen;
+        host=new WindowsHost(this);
+        L.ReadPreference(host.DataDirectory);
+        Text = L.T("闪传 Lantern"); Size = new Size(1260,900); MinimumSize = new Size(750,650); StartPosition = FormStartPosition.CenterScreen;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(13,16,22); Controls.Add(web);
-        host=new WindowsHost(this);controller = new AppController(host);
+        controller = new AppController(host);
         localDiscovery = new(controller);
         bool startupDark=WindowsHost.CurrentSystemTheme()!="light";
         try {var file=Path.Combine(host.DataDirectory,"settings.json");if(new FileInfo(file).Length<=32768){using var pref=JsonDocument.Parse(File.ReadAllText(file));var theme=pref.RootElement.GetProperty("theme").GetString();if(theme=="dark"||theme=="light")startupDark=theme=="dark";}}catch{}
@@ -89,11 +92,11 @@ public sealed class MainWindow : Form
                             object dropped;
                             try
                             {
-                                if(!controller.AllowFileDrop)throw new IOException("拖拽发送已关闭，可在设置中开启");
+                                if(!controller.AllowFileDrop)throw new IOException(L.T("拖拽发送已关闭，可在设置中开启"));
                                 var objects=e.AdditionalObjects;
-                                if(objects is null||objects.Count==0)throw new IOException("未收到有效的本机文件，请从文件管理器拖入");
+                                if(objects is null||objects.Count==0)throw new IOException(L.T("未收到有效的本机文件，请从文件管理器拖入"));
                                 var paths=objects.OfType<CoreWebView2File>().Select(f=>f.Path).ToArray();
-                                if(paths.Length==0||paths.Length!=objects.Count)throw new IOException("未收到有效的本机文件，请从文件管理器拖入");
+                                if(paths.Length==0||paths.Length!=objects.Count)throw new IOException(L.T("未收到有效的本机文件，请从文件管理器拖入"));
                                 bool append=doc.RootElement.GetProperty("command").TryGetProperty("append",out var add)&&add.ValueKind==JsonValueKind.True;
                                 dropped=controller.SelectNativeFiles(await host.PrepareFilesAsync(paths),append);
                             }
@@ -104,7 +107,7 @@ public sealed class MainWindow : Form
                         var command=doc.RootElement.GetProperty("command");
                         object result;
                         if(command.GetProperty("type").GetString()=="test-windows-notification")
-                        {notifications.Test();result=new{ok=true,message="已请求 Windows 显示测试通知；请检查系统通知与勿扰设置。"};}
+                        {notifications.Test();result=new{ok=true,message=L.T("已请求 Windows 显示测试通知；请检查系统通知与勿扰设置。")};}
                         else result=await controller.DispatchAsync(command);
                         if (id == 0) ready = true;
                         await web.ExecuteScriptAsync($"window.lanternNativeResult?.({id},{JsonSerializer.Serialize(result, AppController.Json)})");
@@ -118,7 +121,7 @@ public sealed class MainWindow : Form
                 core.Navigate("https://lantern.local/index.html");
                 tick.Tick += async (_,_) => await PollAsync(); tick.Start();
             }
-            catch (Exception ex) { if(closing)return;MessageBox.Show(this, ex is System.Net.Sockets.SocketException socket && socket.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse ? "传输端口 53319 已被其他进程占用，请关闭占用程序后重试。" : ex is WebView2RuntimeNotFoundException ? "未找到 Microsoft Edge WebView2 Runtime，请安装后重试。" : "启动失败：" + ex.Message, "闪传", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
+            catch (Exception ex) { if(closing)return;MessageBox.Show(this, ex is System.Net.Sockets.SocketException socket && socket.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse ? L.T("传输端口 53319 已被其他进程占用，请关闭占用程序后重试。") : ex is WebView2RuntimeNotFoundException ? L.T("未找到 Microsoft Edge WebView2 Runtime，请安装后重试。") : L.T("启动失败：") + ex.Message, L.T("闪传"), MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
         };
         FormClosing += async (_,e) =>
         {
@@ -161,6 +164,7 @@ public sealed class MainWindow : Form
     }
     private void ApplyTheme()
     {
+        if(Text!=L.T("闪传 Lantern"))Text=L.T("闪传 Lantern");
         bool dark=(controller.ThemePreference=="system"?WindowsHost.CurrentSystemTheme():controller.ThemePreference)!="light";
         if(appliedDark==dark)return;appliedDark=dark;
         Color background=dark?Color.FromArgb(13,16,22):Color.FromArgb(245,247,250);
