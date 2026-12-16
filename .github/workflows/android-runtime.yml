@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ed1fe587f5a8621840f3d6b4a75d4a0f0a440c37
+          ref: 5b20bddeb0e9944d459056a745470c55ca0b9533
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -190,7 +190,17 @@ jobs:
           message=find('Demo short chat')
           screen('short')
           def bottom(n):return int(re.findall(r'\d+',n.get('bounds'))[3])
-          assert bottom(message)<bottom(find('输入消息'))*.6, 'Short chat pinned to bottom'
+          editor=next(n for n in tree() if n.get('class')=='android.widget.EditText')
+          assert bottom(message)<bottom(editor)*.6, 'Short chat pinned to bottom'
+          x1,y1,x2,y2=map(int,re.findall(r'\d+',message.get('bounds')))
+          x=str((x1+x2)//2);y=str((y1+y2)//2)
+          call('shell','input','swipe',x,y,x,y,'850')
+          find('复制消息')
+          find('删除记录')
+          screen('popup')
+          call('shell','input','keyevent','4')
+          time.sleep(1)
+          find('Demo short chat')
           call('shell','input','keyevent','4')
           time.sleep(2)
           tap(find('进度'))
