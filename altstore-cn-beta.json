@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.43",
+          "buildVersion": "76",
+          "date": "2026-12-16",
+          "localizedDescription": "闪传 Lantern 0.7.43 测试版\n\n- Android 和 iOS 更新中心改为独立页面，先显示更新状态和下一步操作，完整更新日志单独查看。\n- Android 的配对、本机信息、隐私与外观选项使用页面导航，返回时保留列表位置和搜索内容。\n- iPhone 和 iPad 将 AltStore 订阅与备用安装分开，手动选择下载后才会保存 IPA。\n- 发送前提示不可用的已选设备，聊天区分验证中与离线。诊断页面根据配置和错误记录显示可用操作。\n- Android versionCode 76，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.43/Lantern-iOS.ipa",
+          "size": 17996329,
+          "minOSVersion": "17.0",
+          "sha256": "985a205d5afbc5295c4c1862b8e5fbafae0d7cacede87e9c0821e90d0f17555a"
+        },
+        {
           "version": "0.7.42",
           "buildVersion": "75",
           "date": "2026-12-15",
@@ -60,23 +70,13 @@
           "size": 17865289,
           "minOSVersion": "17.0",
           "sha256": "9b048a1535e6a0c7515baee70a3d6abb5659695c73ca07fdbe1712f5d62fd86f"
-        },
-        {
-          "version": "0.7.37",
-          "buildVersion": "70",
-          "date": "2026-12-15",
-          "localizedDescription": "闪传 Lantern 0.7.37 测试版\n\n- iPhone 和 iPad 设置页接入原生 UISwitch，开关随系统外观和主题色变化。\n- 稍微缩小 iPhone 底部标签图标，保留系统点击区域。\n- iOS 26 起采用系统柔和滚动边缘，改善导航栏下方的过渡，聊天内容可滚入顶部安全区。\n- 本机信息改用 iOS 系统表单和 Android 系统对话框，按手机、平板显示图标，改进遮罩和开合动画。\n- Android 设置接入系统开关，调整移动端卡片层次、图标与切页反馈。\n- 首次进入 Apple 更新中心时对比 Gitee、GitHub 的订阅响应、下载采样速度、波动和失败次数。确认后固定线路，支持跳转 AltStore 和复制订阅链接。\n- Android versionCode 70，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n请在常用网络下选择。确认后闪传应用内无法切换，已有订阅请在 AltStore 中管理。",
-          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.37/Lantern-iOS.ipa",
-          "size": 17615380,
-          "minOSVersion": "17.0",
-          "sha256": "5fe4acca89b9ad5954582834ef72e40f14c05c60a3e2012b76c1560aa407a91d"
         }
       ],
       "appPermissions": {
+        "entitlements": [],
         "privacy": {
           "NSLocalNetworkUsageDescription": "闪传需要查找同一局域网的设备，进行配对、加密传输和双向测速。"
-        },
-        "entitlements": []
+        }
       },
       "subtitle": "局域网文件互传 · Gitee 国内下载"
     }
