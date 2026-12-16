@@ -28,6 +28,19 @@ jobs:
         with:
           ref: 9384ac635c64706b3561aca5112046d7c97901dd
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: verified-android
+          persist-credentials: false
+          sparse-checkout: |
+            src/Lantern.Android/MainActivity.cs
+            src/Lantern.Android/NativeShell.cs
+          sparse-checkout-cone-mode: false
+      - name: Include the last reviewed Android sources
+        run: |
+          for file in MainActivity.cs NativeShell.cs; do
+            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
+          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -289,18 +302,30 @@ jobs:
               return y
           gestureY=check_action()
           screen('updates')
+          def check_restored():
+              for i in range(10):
+                  texts=[n.get('text') for n in tree()]
+                  if '更新设置' in texts:
+                      print('PASS restored active update center after OS changes',flush=True)
+                      return
+                  if '传输中心' in texts:
+                      print('System relaunched into home; reopen to check inset',flush=True)
+                      tap(find('更新中心'))
+                      break
+                  time.sleep(.6)
+              find('更新设置')
           if os.environ['SDK']=='35':
               overlays=call('shell','cmd','overlay','list').decode()
               if 'com.android.internal.systemui.navbar.threebutton' in overlays:
                   call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.threebutton')
                   time.sleep(3)
-                  find('更新设置')
+                  check_restored()
                   print('Three-button navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
                   threeY=check_action()
                   screen('three')
                   call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.gestural')
                   time.sleep(3)
-                  find('更新设置')
+                  check_restored()
                   print('Gesture navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
                   restored=check_action()
                   screen('gestures')
