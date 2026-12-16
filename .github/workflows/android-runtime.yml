@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 507b9ae6dea51255851ee06b13dd2b1505398230
+          ref: 9384ac635c64706b3561aca5112046d7c97901dd
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -154,7 +154,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 78 0.7.45
+          startup 79 0.7.46
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -275,7 +275,37 @@ jobs:
           for attempt in range(16):
               if not any('正在检查更新' in n.get('text','') for n in tree()): break
               time.sleep(1)
+          def bounds(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
+          def check_action():
+              nodes=tree()
+              button=next((n for n in nodes if n.get('text') in ('检查更新','重新检查','下载更新','检查中…','安装更新','允许安装此来源的应用')),None)
+              if button is None:
+                  screen('missing')
+                  raise RuntimeError('missing bottom update action')
+              h=max(bounds(n)[3] for n in nodes)
+              y=bounds(button)[3]
+              print('Update button position',y,'window',h,flush=True)
+              assert .78*h<y<=h
+              return y
+          gestureY=check_action()
           screen('updates')
+          if os.environ['SDK']=='35':
+              overlays=call('shell','cmd','overlay','list').decode()
+              if 'com.android.internal.systemui.navbar.threebutton' in overlays:
+                  call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.threebutton')
+                  time.sleep(3)
+                  find('更新设置')
+                  print('Three-button navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
+                  threeY=check_action()
+                  screen('three')
+                  call('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.gestural')
+                  time.sleep(3)
+                  find('更新设置')
+                  print('Gesture navigation mode',call('shell','settings','get','secure','navigation_mode'),flush=True)
+                  restored=check_action()
+                  screen('gestures')
+                  assert abs(restored-gestureY)<=3 and restored>threeY
+                  print('PASS gesture / three-button switch and restored bottom action',flush=True)
           tap(locate('更新源'))
           find('国际 · GitHub')
           screen('sources')
@@ -287,7 +317,7 @@ jobs:
           find('测试版')
           back()
           tap(locate('更新日志'))
-          find('闪传 0.7.45')
+          find('闪传 0.7.46')
           screen('notes')
           back()
           find('更新设置')
@@ -295,10 +325,22 @@ jobs:
           find('传输中心')
           print('PASS standalone update center, source cancellation, channel, release notes, toolbar and system Back',flush=True)
           tap(find('设置'))
+          titles={'自动接收','局域网发现','接收位置','本机信息','更新中心','外观模式','主题色','字体大小','界面间距','图片和视频缩略图','保存聊天与传输记录','传输限速','分块大小','传输通知','在通知中显示文件名','系统通知权限','测试传输通知','使用引导','安全与隐私','传输诊断'}
+          coords={}
+          def menu():
+              for n in tree():
+                  if n.get('class')=='android.widget.TextView' and n.get('text') in titles:
+                      coords[n.get('text')]=bounds(n)[0]
+          menu()
           screen('settings')
           call('shell','input','swipe','540','1500','540','940','760')
           time.sleep(1.5)
           screen('edge')
+          menu()
+          call('shell','input','swipe','540','1600','540','720','650')
+          time.sleep(1.5)
+          menu()
+          screen('middle')
           for i in range(3):
               call('shell','input','swipe','540','1620','540','380','270')
               time.sleep(1.3)
@@ -306,6 +348,9 @@ jobs:
           nav=next(n for n in tree() if n.get('content-desc')=='进度')
           def box(n):return list(map(int,re.findall(r'\d+',n.get('bounds'))))
           screen('end')
+          menu()
+          print('Measured settings labels',len(coords),'leading edges',sorted(set(coords.values())),flush=True)
+          assert len(coords)>=10 and max(coords.values())-min(coords.values())<=1,coords
           assert box(last)[3]<box(nav)[1], (last.attrib,nav.attrib)
           print('PASS last settings item above gesture navigation', flush=True)
           for i in range(3):
@@ -320,7 +365,25 @@ jobs:
               tap(locate('外观模式'))
               find('跟随系统')
               screen('choices')
+              tap(find('深色'))
+              screen('choicedark')
               back()
+              find('设置')
+              screen('settingsdark')
+              tap(locate('外观模式'))
+              tap(find('浅色'))
+              screen('choicelight')
+              tap(find('跟随系统'))
+              back()
+              find('设置')
+              screen('systemlight')
+              call('shell','cmd','uimode','night','yes')
+              time.sleep(3)
+              find('设置')
+              screen('systemdark')
+              call('shell','cmd','uimode','night','no')
+              time.sleep(3)
+              print('PASS forced dark, forced light and system setting toggles',flush=True)
               find('设置')
           def switch():
               return next(n for n in tree() if n.get('class')=='android.widget.Switch' and '自动接收' in n.get('content-desc',''))
@@ -425,7 +488,12 @@ jobs:
           screen('compact')
           tap(find('更新中心'))
           find('更新设置')
+          check_action()
           screen('smallupdates')
+          call('shell','input','swipe','420','1200','420','420','350')
+          time.sleep(1.4)
+          screen('smallend')
+          assert bounds(find('更新日志'))[3]<check_action()
           back()
           find('传输中心')
           tap(find('进度'))
@@ -444,6 +512,7 @@ jobs:
           screen('landscape')
           tap(find('更新中心'))
           find('更新中心')
+          check_action()
           screen('wideupdates')
           back()
           find('传输中心')
