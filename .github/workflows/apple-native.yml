@@ -102,13 +102,19 @@ jobs:
             grep -Eo '([[:alnum:]_.]+Exception|Lantern\.iOS\.[[:alnum:]_.]+)' "$RUNNER_TEMP/lantern-stderr.log" | head -n 16 || true
             return 1
           }
-          for scene in guide home devices pull info progress expanded chats thread widechat settings updates subscription notes available backup routes options dark success inbox; do
-            if [[ "$scene" == widechat && "$DEVICE_FAMILY" != iPad ]]; then continue; fi
+          for scene in guide home devices pull info progress expanded chats thread settings updates subscription notes available backup routes options dark success inbox; do
             wait_for_phase "$scene"
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$DEVICE_FAMILY-$scene.png"
             touch "$data/tmp/native-captured-$scene"
           done
           wait_for_phase passed
+          if [[ "$DEVICE_FAMILY" == iPad ]]; then
+            for width in 1366 720 719 390 320 1024; do grep -Fxq "window-$width" "$phase"; done
+            for name in widechat narrowchat; do
+              cp "$data/tmp/native-$name.png" "$RUNNER_TEMP/iPad-$name.png"
+            done
+            echo "PASS iPad chat column layout at 1366, 720, 719, 390, 320 and 1024 points"
+          fi
           grep -Fxq "messages-verified" "$phase"
           grep -Fxq "file-verified" "$phase"
           echo "PASS Apple simulator authenticated loopback messages and attachment"

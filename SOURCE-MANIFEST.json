@@ -33,8 +33,8 @@
     },
     {
       "path": ".github/workflows/apple-native.yml",
-      "bytes": 9722,
-      "sha256": "8c08c69cd4443b88e1b410a4d00533cbf330f7f710c288e646d2be09df943f93"
+      "bytes": 10016,
+      "sha256": "9e84995961be90b7dd22aa626c2327b9a7d0272ac1d06e78ca740b2ab96bf465"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -688,8 +688,8 @@
     },
     {
       "path": "tests/AppleSimulator/NativeSmoke.cs",
-      "bytes": 24862,
-      "sha256": "b6927e8a1945699239a89e463713673e2212c667733bd0274949ee3831e2bdbb"
+      "bytes": 26431,
+      "sha256": "816f25e71855178aaf957bda094be8da1e8796dd8d3f0fe5538b98e5c99dab7f"
     },
     {
       "path": "tests/Lantern.BulkTests/Lantern.BulkTests.csproj",

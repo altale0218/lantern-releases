@@ -247,13 +247,40 @@ internal sealed partial class LanternTabs
                     Inspect(chat.Log.SendAnimations<=1,"receipt replayed animation");
                     if(Host.Platform=="iPadOS")
                     {
-                        var scene=View!.Window!.WindowScene!;
-                        scene.RequestGeometryUpdate(new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),_=>Phase("rotation unavailable"));
-                        await Task.Delay(1300);
-                        await Capture("widechat");
-                        Inspect(contacts.View!.Frame.Right<=chat.Log.View!.Frame.Left+1&&chat.Log.ActiveKey=="sample-desktop","conversation lost on rotation");
-                        scene.RequestGeometryUpdate(new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Portrait),_=>Phase("portrait unavailable"));
-                        await Task.Delay(1300);
+                        // Resizing a child exercises both size classes even if
+                        // Stage Manager declines a simulator rotation request.
+                        var probe=new ChatView(this,"sample-desktop");
+                        chat.AddChildViewController(probe);
+                        var pane=probe.View!;
+                        chat.View!.AddSubview(pane);
+                        probe.DidMoveToParentViewController(chat);
+                        foreach(int w in new[]{1366,720,719,390,320,1024})
+                        {
+                            pane.Frame=new CGRect(0,0,w,w>719?1024:600);
+                            for(int pass=0;pass<3;pass++){pane.SetNeedsLayout();pane.LayoutIfNeeded();}
+                            var side=probe.Sidebar!.View!;
+                            var detail=probe.Log.View!;
+                            Inspect(side.Hidden==(w<720)&&!detail.Hidden&&probe.Log.ActiveKey=="sample-desktop","wrong column count at "+w);
+                            Inspect((side.Hidden?Math.Abs(detail.Frame.Left)<1:Math.Abs(side.Frame.Right-detail.Frame.Left)<1)
+                                &&Math.Abs(detail.Frame.Right-w)<1,"column boundaries at "+w);
+                            if(w==1366||w==390)
+                            {
+                                using var renderer=new UIGraphicsImageRenderer(pane.Bounds.Size);
+                                using var png=renderer.CreatePng(ctx=>pane.Layer.RenderInContext(ctx.CGContext));
+                                File.WriteAllBytes(TestPath(w==1366?"widechat.png":"narrowchat.png"),png.ToArray());
+                            }
+                            if(w==390)
+                            {
+                                probe.Open("");
+                                pane.LayoutIfNeeded();
+                                Inspect(!side.Hidden&&detail.Hidden,"narrow back navigation");
+                                probe.Open("sample-desktop");
+                            }
+                            Phase("window-"+w);
+                        }
+                        probe.WillMoveToParentViewController(null);
+                        pane.RemoveFromSuperview();
+                        probe.RemoveFromParentViewController();
                         chat.Open("");
                     }
                     State=retained;
