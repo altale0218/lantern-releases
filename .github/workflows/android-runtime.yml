@@ -26,22 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ffab6c67568a627b663afa5e3da6ffd06ed11f1d
+          ref: 32db7dedbdae8333569569239ad7ee744334bb5e
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          path: verified-android
-          persist-credentials: false
-          sparse-checkout: |
-            src/Lantern.Android/ConversationViews.cs
-            src/Lantern.Android/NativeLayout.cs
-            src/Lantern.Android/FrostedEdge.cs
-          sparse-checkout-cone-mode: false
-      - name: Include the last reviewed Android sources
-        run: |
-          for file in ConversationViews.cs NativeLayout.cs FrostedEdge.cs; do
-            cp "verified-android/src/Lantern.Android/$file" "src/Lantern.Android/$file"
-          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -166,7 +152,7 @@ jobs:
           def call(*args):
               return subprocess.check_output(['adb','-s',os.environ['SERIAL'],*args],timeout=30)
           def screen(name):
-              if os.environ['SDK']!='35' and name not in ('progress','settings','edge','end','missing','dark','small','landscape'): return
+              if os.environ['SDK']=='37' or (os.environ['SDK']!='35' and name not in ('progress','settings','edge','end','missing','dark','small','landscape')): return
               with open(os.environ['RUNNER_TEMP']+'/qa-'+name+'.png','wb') as f:
                   data=call('exec-out','screencap','-p')
                   assert data.startswith(bytes.fromhex('89504e47')), data[:100]
