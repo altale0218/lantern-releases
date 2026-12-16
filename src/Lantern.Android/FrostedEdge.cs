@@ -32,7 +32,7 @@ internal sealed class FrostedEdge : View
     internal void Style(Color color,bool dark)
     {
         background=color;
-        tint.Color=Color.Argb(dark?178:168,color.R,color.G,color.B);
+        tint.Color=Color.Argb(dark?191:182,color.R,color.G,color.B);
         Invalidate();
     }
     protected override void OnSizeChanged(int w,int h,int oldw,int oldh)
@@ -46,13 +46,13 @@ internal sealed class FrostedEdge : View
     protected override void OnDraw(Canvas canvas)
     {
         if(Width<=0||Height<=0||Source is not {} source||source.Visibility!=ViewStates.Visible)return;
-        int x=source.Left-Left,y=source.Top-Top;
+        int x=source.Left-Left-source.ScrollX,y=source.Top-Top-source.ScrollY;
         int layer=canvas.SaveLayer(0,0,Width,Height,null);
         try
         {
             if(renderer==null)
                 renderer=!fallback&&canvas.IsHardwareAccelerated&&OperatingSystem.IsAndroidVersionAtLeast(31)
-                    ?new GpuStrip(9*density):new SampleStrip(density);
+                    ?new GpuStrip(12*density):new SampleStrip(density);
             renderer.Draw(canvas,source,Width,Height,x,y,background);
             canvas.DrawRect(0,0,Width,Height,tint);
         }
@@ -119,7 +119,7 @@ internal sealed class FrostedEdge : View
         private int[] pixels=[],temp=[];
         public void Draw(Canvas canvas,View view,int w,int h,int x,int y,Color color)
         {
-            int scale=Math.Max(5,(int)(density*5));
+            int scale=Math.Max(5,(int)(density*6));
             int width=Math.Max(1,w/scale),height=Math.Max(1,h/scale);
             if(bitmap?.Width!=width||bitmap.Height!=height)
             {

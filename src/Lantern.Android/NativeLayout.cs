@@ -17,7 +17,7 @@ internal sealed partial class NativeShell
     private sealed record Row(string Icon,string Title,string Detail="",Action? Tap=null,string Kind="card",
         bool Marked=false,string? Toggle=null,double? Ratio=null,string? Preview=null,string? File=null,string? TaskId=null,
         ProgressSummary? Summary=null,ProgressItem? Transfer=null,bool Nested=false,bool Last=false,UpdateDisplay? Update=null,
-        bool JoinedAbove=false,bool JoinedBelow=false);
+        bool JoinedAbove=false,bool JoinedBelow=false,bool Failed=false);
     private sealed class Holder(Context c):FrameLayout(c)
     {
         internal Row? Item;
@@ -46,6 +46,10 @@ internal sealed partial class NativeShell
         {
             var box=convertView as Holder??new Holder(screen.owner);
             var item=data[position];
+            if(box.Item?.Kind=="outgoing"&&box.Item.TaskId!=item.TaskId)
+            {
+                box.Animate()?.Cancel();box.Alpha=box.ScaleX=box.ScaleY=1;box.TranslationY=0;
+            }
             if(box.Revision==revision&&box.Item is {} current&&Same(current,item))return box;
             if(box.Revision==revision&&box.UpdateProgress!=null&&box.Item is {Transfer:{} prior} old&&
                 item.Transfer is {State:"transferring"} update&&Same(old,item with{Transfer=prior})&&
@@ -210,17 +214,18 @@ internal sealed partial class NativeShell
             if(r.Tap!=null)band.AddView(Icon(r.Icon,"刷新设备",r.Tap,false,40));
             return band;
         }
-        bool bubble=r.Kind is "message" or "outgoing",sent=r.Kind=="outgoing",primary=r.Kind=="primary",destructive=r.Kind=="danger";
+        if(r.Kind is "message" or "outgoing")return MessageBubble(r);
+        bool primary=r.Kind=="primary",destructive=r.Kind=="danger";
         bool compact=r.Kind=="compact";
         Color tone=destructive?danger:r.Marked?accent:ink;
         var card=Line();
-        card.Background=Shape(primary?accent:r.Marked||sent?soft:surface,bubble?19:21,!bubble&&!primary);
+        card.Background=Shape(primary?accent:r.Marked?soft:surface,21,!primary);
         if(r.Nested)card.Background=TaskSurface(false,r.Last);
         if(r.JoinedAbove||r.JoinedBelow)card.Background=TaskSurface(!r.JoinedAbove,!r.JoinedBelow);
-        int y=Gap(bubble?10:compact?11:15);
+        int y=Gap(compact?11:15);
         card.SetPadding(Gap(14),y,Gap(14),y);
         card.SetMinimumHeight(Dp(50));
-        if(!bubble&&r.Icon!=""&&r.Kind!="choice")
+        if(r.Icon!=""&&r.Kind!="choice")
         {
             var icon=new FrameLayout(owner){Background=Shape(destructive?Alpha(danger,25):primary?Alpha(onAccent,25):soft,14)};
             icon.AddView(new Glyph(owner,r.Icon,destructive?danger:primary?onAccent:accent),new FrameLayout.LayoutParams(Dp(22),Dp(22),GravityFlags.Center));
@@ -229,12 +234,12 @@ internal sealed partial class NativeShell
             if(r.Preview!=""&&r.Preview!=null||r.File!=null)_=Thumbnail(holder,r,icon);
         }
         var copy=Column();
-        var heading=Text(r.Title,primary?17:bubble?16:15.5f,primary?onAccent:tone,!bubble);
+        var heading=Text(r.Title,primary?17:15.5f,primary?onAccent:tone,true);
         if(r.Kind=="conversation"){heading.SetMaxLines(2);heading.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
         copy.AddView(heading,new LP(-1,-2));
         if(r.Detail!="")
         {
-            var detail=Text(r.Detail,bubble?12:13,primary?onAccent:muted);
+            var detail=Text(r.Detail,13,primary?onAccent:muted);
             if(r.Kind=="conversation"){detail.SetMaxLines(2);detail.Ellipsize=Android.Text.TextUtils.TruncateAt.End;}
             detail.SetPadding(0,Dp(5),0,0);copy.AddView(detail,new LP(-1,-2));
         }
@@ -266,7 +271,7 @@ internal sealed partial class NativeShell
             card.AddView(sw,new LP(-2,-2){LeftMargin=Gap(8)});
             card.Click+=(_,_)=>{if(sw.Enabled)sw.Toggle();};
         }
-        else if(r.Tap!=null&&!bubble&&!primary&&!r.Nested&&(r.Kind=="link"||page is "settings" or "history" || page=="send"&&r.Marked || page=="transfer"&&r.Icon is "phone" or "desktop" or "tablet"))
+        else if(r.Tap!=null&&!primary&&!r.Nested&&(r.Kind=="link"||page is "settings" or "history" || page=="send"&&r.Marked || page=="transfer"&&r.Icon is "phone" or "desktop" or "tablet"))
             card.AddView(new Glyph(owner,r.Marked?"check":"chevron",r.Marked?accent:muted),new LP(Dp(17),Dp(17)){LeftMargin=Gap(7)});
         if(r.JoinedBelow)
         {
@@ -275,11 +280,7 @@ internal sealed partial class NativeShell
             line.AddView(new View(owner){Background=new ColorDrawable(stroke)},new FrameLayout.LayoutParams(-1,1){LeftMargin=Gap(r.Icon==""?15:60),RightMargin=Gap(14)});
             group.AddView(line,new LP(-1,1));return group;
         }
-        if(!bubble)return card;
-        var wrap=Line();
-        wrap.SetPadding(sent?Dp(42):0,0,sent?0:Dp(42),0);
-        wrap.AddView(card,new LP(-1,-2));
-        return wrap;
+        return card;
     }
     private async Task Thumbnail(Holder holder,Row r,FrameLayout icon)
     {

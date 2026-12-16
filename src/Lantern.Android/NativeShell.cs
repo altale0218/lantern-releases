@@ -89,7 +89,7 @@ internal sealed partial class NativeShell:IDisposable
         };
         list.SetClipToPadding(false);
         list.Scroll+=(_,_)=>RefreshEdges();
-        panels.Surface.ScrollChange+=(_,_)=>upper.Invalidate();
+        panels.Surface.ScrollChange+=(_,_)=>{upper.Invalidate();lower.Invalidate();};
         list.ItemClick+=(_,e)=>{if(e.Position>=0&&e.Position<adapter.Count)Act(adapter[e.Position].Tap);};
         header.Clickable=footer.Clickable=dock.Clickable=true;
         Root.AddView(list,new FrameLayout.LayoutParams(-1,-1));
@@ -105,9 +105,14 @@ internal sealed partial class NativeShell:IDisposable
     private bool FitContent()
     {
         int above=header.MeasuredHeight;
+        int inset=keyboard?0:Math.Max(bottom,Dp(12));
         int below=footer.Visibility==ViewStates.Visible?footer.MeasuredHeight:
-            dock.Visibility==ViewStates.Visible?dock.MeasuredHeight:0;
+            inset+(dock.Visibility==ViewStates.Visible?dock.MeasuredHeight:0);
         bool changed=false;
+        if(dock.LayoutParameters is FrameLayout.LayoutParams dockLayout&&dockLayout.BottomMargin!=inset)
+        {
+            dockLayout.BottomMargin=inset;changed=true;
+        }
         void Size(FrostedEdge edge,int height)
         {
             var lp=edge.LayoutParameters!;
@@ -121,7 +126,7 @@ internal sealed partial class NativeShell:IDisposable
             list.SetPadding(0,padTop,0,padBottom);
             changed=true;
         }
-        if(panels.Open)changed|=panels.Resize(above);
+        if(panels.Open)changed|=panels.Resize(above,below);
         return changed;
     }
     internal void Insets(int l,int t,int r,int b,bool ime)
@@ -137,10 +142,10 @@ internal sealed partial class NativeShell:IDisposable
         int safe=keyboard?bottom:Math.Max(bottom,Dp(12));
         // The navigation surface continues behind the home indicator. Only its
         // interactive contents move, so neither the bar nor the IME is counted twice.
-        Root.SetPadding(left,0,right,visible?0:safe);
+        Root.SetPadding(left,0,right,keyboard?bottom:0);
         header.SetPadding(header.PaddingLeft,top+Dp(5),header.PaddingRight,Dp(5));
         upper.Source=page=="pair"?panels.Surface:list;
-        lower.Source=list;
+        lower.Source=upper.Source;
         footer.SetPadding(Dp(6),Dp(7),Dp(6),safe+Dp(9));
         RefreshEdges();
     }

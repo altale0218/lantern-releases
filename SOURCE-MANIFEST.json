@@ -33,8 +33,8 @@
     },
     {
       "path": ".github/workflows/apple-native.yml",
-      "bytes": 9448,
-      "sha256": "80abdbe751737451c6c05ec4aa7ad7d5c98de969a37223b0a8b567cb4b98d8a5"
+      "bytes": 9546,
+      "sha256": "32366c500eb807a6f0aca54787a744b5dcc6193b9f9a100b301d7ff99f121288"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -213,13 +213,13 @@
     },
     {
       "path": "src/Lantern.Android/ConversationViews.cs",
-      "bytes": 9084,
-      "sha256": "92ffac5d0cefbb38c330322f59d7082d6b57ab1f846c2e7c0ae2ed197e7567ea"
+      "bytes": 11673,
+      "sha256": "5e546590ab73e8509744725456d669da3009e402609da5c865d2538c2fbce849"
     },
     {
       "path": "src/Lantern.Android/FrostedEdge.cs",
-      "bytes": 6913,
-      "sha256": "ab91158aff39c30de1f4202a588f800112435cc203af24af9b88668071f39b5f"
+      "bytes": 6944,
+      "sha256": "a4479847e21cfe5ee7bef51f69b6c4ab886b00c03fdedd1c1615d2f7a8d8a30c"
     },
     {
       "path": "src/Lantern.Android/Glyph.cs",
@@ -273,18 +273,18 @@
     },
     {
       "path": "src/Lantern.Android/NativeLayout.cs",
-      "bytes": 16742,
-      "sha256": "c2edb7450c808a795448e36914d960e06e38e186f36e7734f54c5236b2297500"
+      "bytes": 16727,
+      "sha256": "1ae2d42bdd11e490663a3865df4710ed355e8ba7a7974e58b37299ef60a667c4"
     },
     {
       "path": "src/Lantern.Android/NativePanels.cs",
-      "bytes": 11811,
-      "sha256": "926799db4c0c77c83526047abea5a7778cee7f86bbd9e08ebdb411996bc16f16"
+      "bytes": 11869,
+      "sha256": "e652e439bcb5a3051ebc0d191ab11b1c08ade3d357ad08549500560a9d742b8e"
     },
     {
       "path": "src/Lantern.Android/NativeShell.cs",
-      "bytes": 16647,
-      "sha256": "9bb92a36647d219493541df0ad33a9d9c1447a499ec627c1f78d4facdf1524f2"
+      "bytes": 16929,
+      "sha256": "19a9b130be500a548327010458571a5b375ac449b0fbf5f5c79ae63c36a1f84b"
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
@@ -543,8 +543,8 @@
     },
     {
       "path": "src/Lantern.iOS/Conversations.cs",
-      "bytes": 18755,
-      "sha256": "d47d036ff9a52a189de33d8a0bc69a8f144afa27f2cbc778e83dd0f257b71c86"
+      "bytes": 19765,
+      "sha256": "e2af8a218e68717104d2a9a981a3a2e2ffa7b38ac775b907699b571ebb1e1770"
     },
     {
       "path": "src/Lantern.iOS/DeviceInfoController.cs",
@@ -688,8 +688,8 @@
     },
     {
       "path": "tests/AppleSimulator/NativeSmoke.cs",
-      "bytes": 23638,
-      "sha256": "a6f8279dff869a154130144eab54cda0291912be7f68164294be0b15bc4a34e1"
+      "bytes": 24862,
+      "sha256": "b6927e8a1945699239a89e463713673e2212c667733bd0274949ee3831e2bdbb"
     },
     {
       "path": "tests/Lantern.BulkTests/Lantern.BulkTests.csproj",

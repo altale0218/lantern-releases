@@ -12,6 +12,8 @@ namespace Lantern.iOS;
 internal sealed partial class LanternTabs
 {
     private bool observing;
+    private readonly List<string> layoutFailures=[];
+    private void Inspect(bool ok,string reason){if(!ok)layoutFailures.Add(reason);}
     private static string TestPath(string name)=>Path.Combine(Path.GetTempPath(),"native-"+name);
     private static void Phase(string value)=>File.AppendAllText(TestPath("phases"),value+Environment.NewLine);
     partial void OnResume(){if(ready)Phase("resumed");}
@@ -215,32 +217,45 @@ internal sealed partial class LanternTabs
                     var cell=contacts.TableView.VisibleCells.First();
                     var search=contacts.SearchBox;
                     var searchBounds=search.ConvertRectToView(search.Bounds,contacts.TableView);
-                    Require(Math.Abs(searchBounds.X-cell.Frame.X)<2&&Math.Abs(searchBounds.Width-cell.Frame.Width)<2,"search and peer edges differ");
+                    var peer=cell.ConvertRectToView(cell.Bounds,contacts.TableView);
+                    var padding=cell.BackgroundConfiguration!.BackgroundInsets;
+                    Inspect(Math.Abs(searchBounds.Left-peer.Left-padding.Leading)<1&&Math.Abs(searchBounds.Right-peer.Right+padding.Trailing)<1,
+                        $"search and peer edges differ {searchBounds} {peer}");
                     contacts.Open("sample-desktop");
                     await Task.Delay(950);
                     var chat=(ChatView)stacks[i].TopViewController!;
                     Require(stacks[i].ViewControllers!.Length==(Host.Platform=="iPadOS"?1:2),"duplicate conversation stack");
                     if(Host.Platform=="iPadOS")
                     {
-                        Require(chat.Sidebar==contacts&&contacts.View!.Frame.Right<=chat.Log.View!.Frame.Left+1,"sidebar overlaps conversation");
+                        Inspect(chat.Sidebar==contacts&&contacts.View!.Frame.Right<=chat.Log.View!.Frame.Left+1,"sidebar overlaps conversation");
                         contacts.Open("sample-phone");contacts.Open("sample-desktop");
-                        Require(chat.Log.ActiveKey=="sample-desktop"&&stacks[i].ViewControllers!.Length==1,"switch created a second list");
+                        Inspect(chat.Log.ActiveKey=="sample-desktop"&&stacks[i].ViewControllers!.Length==1,"switch created a second list");
                     }
-                    Require(chat.Log.SendAnimations==0,"history animated as a new message");
+                    Inspect(chat.Log.SendAnimations==0,"history animated as a new message");
                     messages.Insert(0,JsonNode.Parse("""{"id":"demo-d","kind":"text","direction":"send","chatText":"发过去了，记得看一下最后一页的集合地点。","created":"2026-03-21 11:33:00","state":"transferring","conversationKey":"sample-desktop","files":[]}"""));
                     State=JsonSerializer.SerializeToElement(fixture);
                     chat.Log.Render();
                     await Task.Delay(500);
-                    Require(UIAccessibility.IsReduceMotionEnabled||chat.Log.SendAnimations==1,"outgoing animation missing");
+                    Inspect(UIAccessibility.IsReduceMotionEnabled||chat.Log.SendAnimations==1,"outgoing animation missing");
                     messages[0]!["state"]="completed";
                     State=JsonSerializer.SerializeToElement(fixture);
                     chat.Log.Render();
                     await Capture("thread");
                     var bubbles=chat.Log.TableView.VisibleCells.OfType<ChatBubbleCell>().ToArray();
-                    Require(bubbles.Length==4&&bubbles.All(b=>b.Bubble.Frame.Bottom<=b.Meta.Frame.Top&&
+                    Inspect(bubbles.Length==4&&bubbles.All(b=>b.Bubble.Frame.Bottom<=b.Meta.Frame.Top&&
                         Math.Abs(b.Bubble.Frame.Right-b.Meta.Frame.Right)<1),"bubble status alignment");
-                    Require(chat.Log.SendAnimations<=1,"receipt replayed animation");
-                    if(Host.Platform=="iPadOS")chat.Open("");
+                    Inspect(chat.Log.SendAnimations<=1,"receipt replayed animation");
+                    if(Host.Platform=="iPadOS")
+                    {
+                        var scene=View!.Window!.WindowScene!;
+                        scene.RequestGeometryUpdate(new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Landscape),_=>Phase("rotation unavailable"));
+                        await Task.Delay(1300);
+                        await Capture("widechat");
+                        Inspect(contacts.View!.Frame.Right<=chat.Log.View!.Frame.Left+1&&chat.Log.ActiveKey=="sample-desktop","conversation lost on rotation");
+                        scene.RequestGeometryUpdate(new UIWindowSceneGeometryPreferencesIOS(UIInterfaceOrientationMask.Portrait),_=>Phase("portrait unavailable"));
+                        await Task.Delay(1300);
+                        chat.Open("");
+                    }
                     State=retained;
                     stacks[i].PopToRootViewController(false);
                 }
@@ -347,6 +362,7 @@ internal sealed partial class LanternTabs
             Require(!Host.ReadSavedItems().Any(x=>x.Path==entry.Path),"saved file deletion failed");
             stacks[0].PopViewController(false);
             await CheckPeer();
+            Require(layoutFailures.Count==0,string.Join(" / ",layoutFailures));
             Phase("passed");
         }
         catch(Exception ex){Phase("FAILED "+ex.GetType().Name+" "+ex.Message);}

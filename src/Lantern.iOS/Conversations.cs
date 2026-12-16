@@ -12,12 +12,15 @@ internal sealed class Conversations : NativeList
     private string search="",activeKey="";
     internal readonly UISearchTextField SearchBox=new(CGRect.Empty){Placeholder="搜索设备或消息",ReturnKeyType=UIReturnKeyType.Search};
     private readonly UIView header=new(new CGRect(0,0,320,56));
-    internal Conversations(LanternTabs app,Action<string>? select=null):base(app,"设备聊天"){this.select=select;}
+    internal Conversations(LanternTabs app,Action<string>? select=null):base(app,"设备聊天",UITableViewStyle.Plain){this.select=select;}
     protected override bool UpdateButton=>select==null;
-    protected override bool ShowDisclosure=>select==null;
+    protected override bool ShowDisclosure=>false;
+    private const int CardInset=16;
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
+        TableView.SeparatorStyle=UITableViewCellSeparatorStyle.None;
+        TableView.SectionHeaderTopPadding=0;
         SearchBox.AccessibilityLabel="搜索设备或消息";
         SearchBox.EditingChanged+=(_,_)=>{search=SearchBox.Text?.Trim()??"";Render();};
         SearchBox.ShouldReturn=_=>{SearchBox.ResignFirstResponder();return true;};
@@ -27,10 +30,23 @@ internal sealed class Conversations : NativeList
     public override void ViewDidLayoutSubviews()
     {
         base.ViewDidLayoutSubviews();
-        var cell=TableView.VisibleCells.FirstOrDefault();
-        var inset=cell!=null&&cell.Frame.X>0?cell.Frame.X:TableView.LayoutMargins.Left;
         var w=header.Bounds.Width;
-        if(w>2*inset)SearchBox.Frame=new CGRect(inset,6,w-2*inset,42);
+        if(w>2*CardInset)SearchBox.Frame=new CGRect(CardInset,6,w-2*CardInset,42);
+    }
+    public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
+    {
+        var cell=base.GetCell(tableView,indexPath);
+        var background=cell.BackgroundConfiguration!;
+        background.CornerRadius=19;
+        background.BackgroundInsets=new NSDirectionalEdgeInsets(4,CardInset,4,CardInset);
+        cell.BackgroundConfiguration=background;
+        var content=(UIListContentConfiguration)cell.ContentConfiguration!;
+        var padding=content.DirectionalLayoutMargins.Top+4;
+        content.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(padding,CardInset+14,padding,CardInset+14);
+        content.TextProperties.Color=RowAt(indexPath).Highlighted?App.Accent:UIColor.Label;
+        cell.ContentConfiguration=content;
+        if(RowAt(indexPath).Tap!=null)cell.AccessibilityTraits|=UIAccessibilityTrait.Button;
+        return cell;
     }
     internal void Highlight(string key){activeKey=key;if(IsViewLoaded)Render();}
     internal void Open(string key)
@@ -261,6 +277,7 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
         if(section<0)return;
         int count=(int)TableView.NumberOfRowsInSection(section);
         if(count>0)TableView.ScrollToRow(NSIndexPath.FromRowSection(count-1,section),UITableViewScrollPosition.Bottom,false);
+        TableView.LayoutIfNeeded();
     }
     internal override void Render()
     {
@@ -270,6 +287,7 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,"消
         base.Render();
         update();
         if(opening||latest==old||managing||query!="")return;
+        if(old!=""&&!History().Any(t=>t.S("id")==old))return;
         var newest=History().FirstOrDefault();
         bool sent=newest.S("direction")=="send";
         if(pinned||sent)Latest();
