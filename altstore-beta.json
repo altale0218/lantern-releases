@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.48",
+          "buildVersion": "81",
+          "date": "2026-12-16",
+          "localizedDescription": "闪传 Lantern 0.7.48 测试版\n\n- Android 更新提醒展示版本、大小、来源和主要变化。选择稍后，同一版本一天内不再弹出。\n- 在传输详情中点保存目录可跳转到接收位置。展开和收起文件详情时增加了短暂过渡。\n- 设备聊天列表分开显示在线状态、时间和最近消息。Windows 未联网时改用页内提醒。\n- Android versionCode 81，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.48/Lantern-iOS.ipa",
+          "size": 18058215,
+          "minOSVersion": "17.0",
+          "sha256": "569caaaa6aa48909994ec274d2b7a98eb76ce1d135b4ac2c103767094bdab55a"
+        },
+        {
           "version": "0.7.47",
           "buildVersion": "80",
           "date": "2026-12-16",
@@ -60,16 +70,6 @@
           "size": 17996329,
           "minOSVersion": "17.0",
           "sha256": "985a205d5afbc5295c4c1862b8e5fbafae0d7cacede87e9c0821e90d0f17555a"
-        },
-        {
-          "version": "0.7.42",
-          "buildVersion": "75",
-          "date": "2026-12-15",
-          "localizedDescription": "闪传 Lantern 0.7.42 测试版\n\n- 区分发现设备、正在验证身份和已验证在线。刷新时重新解析附近地址，避免设备列表因单个解析超时而卡住。\n- 点选设备配对时核对所选目标和连接身份。排队的文件发送前再次检查配对，撤销信任时清除旧连接状态。\n- 独立探测短暂中断时给正在传输的文件留出恢复时间，避免误停仍有进度的任务。\n- 手机和平板设备卡片可直接发送文件、聊天和查看详情。进度变化时复用原生控件，Windows 统一设备状态和配对反馈。\n- Android 与 Windows 检查更新时分别限制各源的等待时间，避免网络异常阻塞切换更新源。\n- Android versionCode 75，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
-          "downloadURL": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.42/Lantern-iOS.ipa",
-          "size": 17982667,
-          "minOSVersion": "17.0",
-          "sha256": "4d9998daa236854d63ae837b2e5bea02139da330ca11778c76ab33969922a025"
         }
       ],
       "appPermissions": {
