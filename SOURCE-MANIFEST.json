@@ -33,8 +33,8 @@
     },
     {
       "path": ".github/workflows/apple-native.yml",
-      "bytes": 9546,
-      "sha256": "32366c500eb807a6f0aca54787a744b5dcc6193b9f9a100b301d7ff99f121288"
+      "bytes": 9722,
+      "sha256": "8c08c69cd4443b88e1b410a4d00533cbf330f7f710c288e646d2be09df943f93"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -213,8 +213,8 @@
     },
     {
       "path": "src/Lantern.Android/ConversationViews.cs",
-      "bytes": 11673,
-      "sha256": "5e546590ab73e8509744725456d669da3009e402609da5c865d2538c2fbce849"
+      "bytes": 11838,
+      "sha256": "5f164b38e5f3df50512e347a820304c8287afa30e8bd673ed9e80dba8a40539f"
     },
     {
       "path": "src/Lantern.Android/FrostedEdge.cs",
@@ -288,8 +288,8 @@
     },
     {
       "path": "src/Lantern.Android/Preferences.cs",
-      "bytes": 12472,
-      "sha256": "b5cb525be3d5bcb3d1f4e019e73a1ae715107b7fbb5ceb523c999806e7a75703"
+      "bytes": 12478,
+      "sha256": "25f177ed1dbba5cf761a4bf8b7c8c2bcb99dd35da19402d76f60614891bc44ef"
     },
     {
       "path": "src/Lantern.Android/ProgressLayout.cs",
@@ -363,8 +363,8 @@
     },
     {
       "path": "src/Lantern.Android/TransferViews.cs",
-      "bytes": 16450,
-      "sha256": "d4fc3e2a8a7aa864714b8af405a3f4a9529224848e2aed6a321a771e578b5d86"
+      "bytes": 16540,
+      "sha256": "88f2cb54ec50ff0b305347038788c5826f2cfde8bd01b0a539a641dcf9b46fda"
     },
     {
       "path": "src/Lantern.Android/UpdateCenter.cs",
@@ -543,8 +543,8 @@
     },
     {
       "path": "src/Lantern.iOS/Conversations.cs",
-      "bytes": 19765,
-      "sha256": "e2af8a218e68717104d2a9a981a3a2e2ffa7b38ac775b907699b571ebb1e1770"
+      "bytes": 19373,
+      "sha256": "e0f8fef0737a94950e6283df7654f1436b9b4489457d09525429e9b644e11d2d"
     },
     {
       "path": "src/Lantern.iOS/DeviceInfoController.cs",
@@ -573,8 +573,8 @@
     },
     {
       "path": "src/Lantern.iOS/NativeList.cs",
-      "bytes": 13026,
-      "sha256": "032aa4a04e299b1ee52a335a50dc890c03cd197893be397874afc2ed909c7f84"
+      "bytes": 13194,
+      "sha256": "59f4f7af123b0c59394a18a453bb142d6ce27efbee31fbdbc10f87b20ea7b9c6"
     },
     {
       "path": "src/Lantern.iOS/PairCodeCell.cs",
@@ -603,8 +603,8 @@
     },
     {
       "path": "src/Lantern.iOS/ProgressPage.cs",
-      "bytes": 10518,
-      "sha256": "4455ca75420d6bc0a9b07f8467c4029a297bd721d2664cf28ea3bc64218fca86"
+      "bytes": 10658,
+      "sha256": "468d94f37355bfe74e94dc9993b311e68f9d4c3bb6c3609c2b81238669fe9cef"
     },
     {
       "path": "src/Lantern.iOS/README.md",

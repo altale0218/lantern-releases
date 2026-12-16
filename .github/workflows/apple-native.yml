@@ -82,7 +82,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" "$app"
-          if ! xcrun simctl launch --terminate-running-process "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-launch.txt"; then
+          if ! xcrun simctl launch --terminate-running-process --stderr="$RUNNER_TEMP/lantern-stderr.log" "$device" "$id" | tee "$RUNNER_TEMP/lantern-native-launch.txt"; then
             xcrun simctl spawn "$device" log show --last 45s --predicate 'eventMessage CONTAINS[c] "com.lantern.transfer"' | tail -n 38
             exit 1
           fi
@@ -99,6 +99,7 @@ jobs:
               sleep 2
             done
             if [[ -f "$phase" ]]; then cat "$phase"; fi
+            grep -Eo '([[:alnum:]_.]+Exception|Lantern\.iOS\.[[:alnum:]_.]+)' "$RUNNER_TEMP/lantern-stderr.log" | head -n 16 || true
             return 1
           }
           for scene in guide home devices pull info progress expanded chats thread widechat settings updates subscription notes available backup routes options dark success inbox; do

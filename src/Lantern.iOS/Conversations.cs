@@ -33,20 +33,13 @@ internal sealed class Conversations : NativeList
         var w=header.Bounds.Width;
         if(w>2*CardInset)SearchBox.Frame=new CGRect(CardInset,6,w-2*CardInset,42);
     }
-    public override UITableViewCell GetCell(UITableView tableView,NSIndexPath indexPath)
+    protected override void ConfigureRow(Row row,UIListContentConfiguration content,UIBackgroundConfiguration background)
     {
-        var cell=base.GetCell(tableView,indexPath);
-        var background=cell.BackgroundConfiguration!;
         background.CornerRadius=19;
         background.BackgroundInsets=new NSDirectionalEdgeInsets(4,CardInset,4,CardInset);
-        cell.BackgroundConfiguration=background;
-        var content=(UIListContentConfiguration)cell.ContentConfiguration!;
-        var padding=content.DirectionalLayoutMargins.Top+4;
+        var padding=13*App.Scale+4;
         content.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(padding,CardInset+14,padding,CardInset+14);
-        content.TextProperties.Color=RowAt(indexPath).Highlighted?App.Accent:UIColor.Label;
-        cell.ContentConfiguration=content;
-        if(RowAt(indexPath).Tap!=null)cell.AccessibilityTraits|=UIAccessibilityTrait.Button;
-        return cell;
+        content.TextProperties.Color=row.Highlighted?App.Accent:UIColor.Label;
     }
     internal void Highlight(string key){activeKey=key;if(IsViewLoaded)Render();}
     internal void Open(string key)

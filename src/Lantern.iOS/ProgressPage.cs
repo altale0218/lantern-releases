@@ -25,7 +25,8 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
     internal static void Delete(LanternTabs app,string[] ids,Action after)
     {
         if(ids.Length is 0 or >500){app.Message("请选择记录","一次可删除 1 至 500 条已结束的记录。");return;}
-        app.Message($"删除 {ids.Length} 条记录？","记录无法恢复。已保存的文件仍可在「传输 → 接收文件」中管理。",async ()=>
+        bool files=app.Tasks.Any(t=>ids.Contains(t.S("id"))&&t.S("kind")!="text");
+        app.Message($"删除 {ids.Length} 条记录？",files?"记录无法恢复。已保存的文件仍可在「传输 → 接收文件」中管理。":"只删除本机消息，删除后无法恢复。",async ()=>
         {
             if((await app.Call(new{type="delete-records",ids,confirmed=true})).B("ok"))after();
         },"删除记录",true);

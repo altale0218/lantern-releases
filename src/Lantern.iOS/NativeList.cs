@@ -32,6 +32,7 @@ internal abstract class NativeList : UITableViewController
         App=app;Title=title;App.Track(this);
     }
     protected abstract IEnumerable<Group> Build();
+    protected virtual void ConfigureRow(Row row,UIListContentConfiguration content,UIBackgroundConfiguration background){}
     protected virtual bool UpdateVisible(UITableViewCell? cell,Row previous,Row current)=>false;
     protected static UIBarButtonItem Button(string symbol,string label,Action action) =>
         new(UIImage.GetSystemImage(symbol)!,UIBarButtonItemStyle.Plain,(_,_)=>action()){AccessibilityLabel=label};
@@ -172,6 +173,7 @@ internal abstract class NativeList : UITableViewController
             background.BackgroundInsets=new NSDirectionalEdgeInsets(3,outgoing?36:0,3,outgoing?0:36);
             config.DirectionalLayoutMargins=new NSDirectionalEdgeInsets(14,outgoing?50:14,14,outgoing?14:50);
         }
+        ConfigureRow(row,config,background);
         cell.BackgroundConfiguration=background;
         cell.ContentConfiguration=config;
         cell.AccessibilityIdentifier=row.Toggle??row.Symbol;
