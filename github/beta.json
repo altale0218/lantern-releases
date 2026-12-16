@@ -1,27 +1,27 @@
 [
   {
-    "tag_name": "v0.7.48",
+    "tag_name": "v0.7.49",
     "draft": false,
     "prerelease": true,
-    "body": "闪传 Lantern 0.7.48 测试版\n\n- Android 更新提醒展示版本、大小、来源和主要变化。选择稍后，同一版本一天内不再弹出。\n- 在传输详情中点保存目录可跳转到接收位置。展开和收起文件详情时增加了短暂过渡。\n- 设备聊天列表分开显示在线状态、时间和最近消息。Windows 未联网时改用页内提醒。\n- Android versionCode 81，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+    "body": "闪传 Lantern 0.7.49 测试版\n\n- 新增简体中文、繁体中文、英语、日语和韩语，可在设置中切换。\n- 更新说明、文件预览、通知和错误提示将使用所选语言。\n- Android versionCode 82，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
     "assets": [
       {
         "name": "Lantern-Android.apk",
-        "size": 47217659,
-        "digest": "sha256:af405686184cea422516a56730ecdaf1db664b0d505e652df25229d27314d6cd",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.48/Lantern-Android.apk"
+        "size": 47447035,
+        "digest": "sha256:0649e02f9da2d06e9bb74299cb0cff94e2299cc549f2e784f32be4757fbe6bf9",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.49/Lantern-Android.apk"
       },
       {
         "name": "Lantern-Windows.zip",
-        "size": 3458676,
-        "digest": "sha256:6bc5f8cbb1e28d91b30d082ff208d40aa3e0b4437b4a8e9bb823b7c1eb9e0f67",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.48/Lantern-Windows.zip"
+        "size": 3687162,
+        "digest": "sha256:b7469cae02dc4991757578590bed72af238d457ccc739b5a18296eec92562009",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.49/Lantern-Windows.zip"
       },
       {
         "name": "SHA256SUMS.txt",
         "size": 254,
-        "digest": "sha256:825e9c22662508011042664da96444830be0dbf241afe26ef34608e1b7247287",
-        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.48/SHA256SUMS.txt"
+        "digest": "sha256:ec41366e1c57469a7296efa2d4236a3c5ac5b80187c92dfcc368252b84a26dfa",
+        "browser_download_url": "https://github.com/altale0218/lantern-releases/releases/download/v0.7.49/SHA256SUMS.txt"
       }
     ]
   }
