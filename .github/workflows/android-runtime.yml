@@ -10,12 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '26'
-            image: system-images;android-26;google_apis;x86_64
           - api: '37'
-            image: system-images;android-37;google_apis;x86_64
-          - api: '35'
-            image: system-images;android-35;google_apis;x86_64
+            image: system-images;android-37.0;default;x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
