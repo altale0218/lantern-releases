@@ -277,6 +277,10 @@ internal sealed partial class LanternTabs
                     Inspect(bubbles.Length==4&&bubbles.All(b=>b.Bubble.Frame.Bottom<=b.Meta.Frame.Top&&
                         Math.Abs(b.Bubble.Frame.Right-b.Meta.Frame.Right)<1),"bubble status alignment");
                     Inspect(chat.Log.SendAnimations<=1,"receipt replayed animation");
+                    var messageCell=bubbles.First(c=>chat.Log.MessageActions(c.Id!).Any(a=>a.Symbol=="doc.on.doc"));
+                    var menuPath=chat.Log.TableView.IndexPathForCell(messageCell)!;
+                    Require(chat.Log.GetContextMenuConfiguration(chat.Log.TableView,menuPath,CGPoint.Empty)!=null,"missing native bubble menu");
+                    Require(chat.Log.MessageActions(messageCell.Id!).Any(a=>a.Danger&&a.Tap!=null),"missing confirmed deletion");
                     if(Host.Platform=="iPadOS")
                     {
                         // Resizing a child exercises both size classes even if

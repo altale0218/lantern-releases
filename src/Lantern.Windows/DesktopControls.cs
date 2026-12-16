@@ -61,6 +61,7 @@ internal sealed partial class DesktopView : Grid
             accent=SystemColors.HighlightBrush;onAccent=SystemColors.HighlightTextBrush;
             edge=SystemColors.WindowTextBrush;tint=hover=SystemColors.ControlBrush;
         }
+        Resources["SecondaryInk"]=muted;Resources["HoverFill"]=hover;
         Background=canvas;caption(dark,canvas.Color);
         Resources[SystemColors.WindowBrushKey]=surface;Resources[SystemColors.WindowTextBrushKey]=ink;
         Resources[SystemColors.ControlBrushKey]=surface;Resources[SystemColors.ControlTextBrushKey]=ink;
@@ -75,6 +76,7 @@ internal sealed partial class DesktopView : Grid
     static WrapPanel Flow(params UIElement[] nodes)
     {
         var p=new WrapPanel();
+        p.Resources[typeof(Button)]=new Style(typeof(Button)){Setters={new Setter(MarginProperty,new Thickness(0,2,6,2))}};
         foreach(FrameworkElement n in nodes){n.Margin=new Thickness(0,3,7,3);p.Children.Add(n);}
         return p;
     }
@@ -162,6 +164,13 @@ internal sealed partial class DesktopView : Grid
         var text=Txt(label,13.5,fg,true);
         b.Content=glyph==""?text:label==""?Symbol(glyph,16,fg):Line(MarginOf(Symbol(glyph,16,fg),right:8),text);
         AutomationProperties.SetName(b,label);
+        b.PreviewMouseLeftButtonDown+=(_,_)=>{
+            if(!Motion)return;
+            var pulse=new ScaleTransform(1,1);
+            b.RenderTransformOrigin=new Point(.5,.5);b.RenderTransform=pulse;
+            Tween(pulse,ScaleTransform.ScaleXProperty,.96,1,180);
+            Tween(pulse,ScaleTransform.ScaleYProperty,.96,1,180);
+        };
         b.Click+=(_,_)=>onClick();
         return b;
     }
@@ -176,6 +185,15 @@ internal sealed partial class DesktopView : Grid
             VerticalContentAlignment=VerticalAlignment.Center,ToolTip=label,MaxLength=multiline?16384:512,
             TextWrapping=multiline?TextWrapping.Wrap:TextWrapping.NoWrap,AcceptsReturn=multiline,
             VerticalScrollBarVisibility=multiline?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled};
+        var frame=new FrameworkElementFactory(typeof(Border));
+        frame.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
+        frame.SetValue(Border.BorderBrushProperty,new TemplateBindingExtension(Control.BorderBrushProperty));
+        frame.SetValue(Border.BorderThicknessProperty,new TemplateBindingExtension(Control.BorderThicknessProperty));
+        frame.SetValue(Border.CornerRadiusProperty,new CornerRadius(10));
+        frame.AppendChild(new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost"));
+        box.Template=new ControlTemplate(typeof(TextBox)){VisualTree=frame};
+        box.GotKeyboardFocus+=(_,_)=>box.BorderBrush=accent;
+        box.LostKeyboardFocus+=(_,_)=>box.BorderBrush=edge;
         AutomationProperties.SetName(box,label);
         return box;
     }

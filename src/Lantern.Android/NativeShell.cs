@@ -68,7 +68,7 @@ internal sealed partial class NativeShell:IDisposable
     {
         "transfer"=>L.T("传输中心"),"progress"=>L.T("传输进度"),"history"=>L.T("设备聊天"),"settings"=>L.T("设置"),
         "send"=>L.T("确认发送"),"outbox"=>L.T("待发送文件"),"chat"=>Peer(key).S("name") is {Length:>0} name?name:L.T("历史会话"),"speed"=>L.T("双向测速"),
-        "device"=>L.T("设备详情"),"record"=>L.T("记录详情"),"diagnostics"=>L.T("传输诊断"),"guide"=>L.T("使用引导"),
+        "device"=>L.T("设备详情"),"diagnostics"=>L.T("传输诊断"),"guide"=>L.T("使用引导"),
         "updates"=>L.T("更新中心"),"release-notes"=>L.T("更新日志"),"update-source"=>L.T("更新源"),"update-channel"=>L.T("更新渠道"),
         "privacy"=>L.T("安全与隐私"),"local-info"=>L.T("本机信息"),"options"=>optionTitle,"pair"=>L.T("配对设备"),_=>L.T("闪传")
     };
@@ -91,6 +91,11 @@ internal sealed partial class NativeShell:IDisposable
         list.SetClipToPadding(false);
         list.Scroll+=(_,_)=>RefreshEdges();
         panels.Surface.ScrollChange+=(_,_)=>{upper.Invalidate();lower.Invalidate();};
+        list.ItemLongClick+=(_,e)=>{
+            if(page!="chat"||editing||e.Position<0||e.Position>=adapter.Count)return;
+            if(adapter[e.Position] is {Kind:"message" or "outgoing",TaskId:{} id})
+            {e.Handled=true;MessageMenu(id);}
+        };
         list.ItemClick+=(_,e)=>{if(e.Position>=0&&e.Position<adapter.Count)Act(adapter[e.Position].Tap);};
         header.Clickable=footer.Clickable=dock.Clickable=true;
         Root.AddView(list,new FrameLayout.LayoutParams(-1,-1));
@@ -333,7 +338,7 @@ internal sealed partial class NativeShell:IDisposable
         var rows=page switch
         {
             "transfer"=>Home(),"progress"=>Progress(),"history"=>Conversations(),"chat"=>Messages(),
-            "send"=>Sending(),"outbox"=>selection.Items("selection").Select(f=>FileRow(f,default,true)),"device"=>Device(),"speed"=>Speed(),"record"=>Record(),
+            "send"=>Sending(),"outbox"=>selection.Items("selection").Select(f=>FileRow(f,default,true)),"device"=>Device(),"speed"=>Speed(),
             "diagnostics"=>Diagnostics(),"guide"=>Guide(),"local-info"=>LocalInfo(),"privacy"=>Privacy(),
             "options"=>PreferenceOptions(),"updates"=>UpdateCenter(),"release-notes"=>ReleaseNotes(),
             "update-source" or "update-channel"=>UpdateOptions(),_=>Settings()

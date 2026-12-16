@@ -26,7 +26,7 @@ internal sealed partial class DesktopView
         }
         if(route!="chat"){dock.Child=null;composer=null;post=null;return;}
         string k=key;
-        var input=Input(T("输入消息"),drafts.GetValueOrDefault(k,""),true);composer=input;
+        var input=Input(T("输入消息"),drafts.GetValueOrDefault(k,""),true);composer=input;input.Tag=$"{key}/{revision}";
         input.MaxHeight=128;
         post=Btn(T("发送"),()=>_=SubmitMessage(k,input),"\uE724",true);
         input.TextChanged+=(_,_)=>{drafts[k]=input.Text;UpdateComposer();};
@@ -36,7 +36,7 @@ internal sealed partial class DesktopView
         post.ToolTip="Ctrl + Enter";
         var plus=IconButton(T("添加文件"),"\uE710",()=>_=Choose(null,k));
         plus.IsEnabled=ChatPeer(k).B("trusted");
-        dock.Child=MarginOf(Line(MarginOf(plus,right:8),input,MarginOf(post,left:8)),top:9,bottom:14);
+        dock.Child=MarginOf(Box(Line(MarginOf(plus,right:8),input,MarginOf(post,left:8)),surface,7,16),top:5,bottom:12);
         UpdateComposer();
     }
     void UpdateComposer()
@@ -68,8 +68,13 @@ internal sealed partial class DesktopView
     FrameworkElement Search()
     {
         var box=Input(T("搜索消息或文件"),query);
+        var hint=Txt(T("搜索消息或文件"),13,muted);hint.IsHitTestVisible=false;
+        hint.VerticalAlignment=VerticalAlignment.Center;hint.Margin=Pad(12,0);
+        var layer=new Grid();layer.Children.Add(box);layer.Children.Add(hint);
+        hint.Visibility=query==""?Visibility.Visible:Visibility.Hidden;
+        box.TextChanged+=(_,_)=>hint.Visibility=box.Text.Length==0?Visibility.Visible:Visibility.Hidden;
         box.TextChanged+=(_,_)=>{query=box.Text.Trim();Paint();};
-        return Line(MarginOf(Symbol("\uE721",17,muted),right:10),box,IconButton(T("清除搜索"),"\uE711",()=>box.Clear()));
+        return Line(MarginOf(Symbol("\uE721",17,muted),right:10),layer,IconButton(T("清除搜索"),"\uE711",()=>box.Clear()));
     }
     bool Match(JsonElement t)=>query==""||new[]{t.S("chatText"),t.S("name"),t.S("peer")}.Any(s=>s.Contains(query,StringComparison.OrdinalIgnoreCase))||
         t.Items("files").Any(f=>f.S("name").Contains(query,StringComparison.OrdinalIgnoreCase));
@@ -127,15 +132,7 @@ internal sealed partial class DesktopView
                 if(job.S("kind")=="text")
                 {
                     var copy=Txt(text,15);
-                    var menu=new ContextMenu{Background=surface,Foreground=ink};
-                    var entry=new MenuItem{Header=T("复制消息")};entry.Click+=(_,_)=>CopyText(text);
-                    menu.Items.Add(entry);
-                    if(job.Done())
-                    {
-                        var remove=new MenuItem{Header=T("删除记录"),Foreground=red};
-                        remove.Click+=(_,_)=>RemoveRecords([id]);menu.Items.Add(remove);
-                    }
-                    var bubble=Box(copy,sent?tint:surface,12,16,false);bubble.ContextMenu=menu;
+                    var bubble=Box(copy,sent?tint:surface,12,16,false);
                     line.Children.Add(bubble);
                 }
                 else line.Children.Add(FileList(job));
@@ -150,8 +147,9 @@ internal sealed partial class DesktopView
                         if(job.S("kind")=="text")Do(new{type="chat-retry",id});else _=Retry(id);
                     },"\uE72C",plain:true));
                 }
+                MessageMenu(line,job);
                 line.HorizontalAlignment=sent?HorizontalAlignment.Right:HorizontalAlignment.Left;
-                line.MaxWidth=Math.Max(210,Math.Min(650,contentWidth*.79));
+                line.MaxWidth=Math.Max(200,Math.Min(650,contentWidth*.82));
                 if(newest==id&&lastMessage!=""&&lastMessage!=id&&query=="")Enter(line,14);
                 return Line(editing&&job.Done()?Check(id):null,line);
             });

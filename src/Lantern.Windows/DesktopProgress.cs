@@ -182,7 +182,7 @@ internal sealed partial class DesktopView
         var art=Box(fallback,tint,2,10,false);art.Width=art.Height=48;
         var info=Line(MarginOf(art,right:11),Copy(name,f.B("deleted")?T("文件已删除"):Bytes(f.N("size")),14));
         var buttons=Flow();
-        var menu=new ContextMenu{Background=surface,Foreground=ink};
+        var menu=Popup();
         void Add(string title,string glyph,Action act,bool visible=true)
         {
             var option=new MenuItem{Header=title,Foreground=ink,Background=surface};
@@ -201,7 +201,11 @@ internal sealed partial class DesktopView
         }
         if(!queued&&job.Done())Add(T("删除记录"),"\uE74D",()=>RemoveRecords([id]),false);
         var tile=Box(narrow?Col(info,buttons):Line(null,info,buttons),padding:11,radius:12);
-        if(menu.Items.Count!=0)tile.ContextMenu=menu;
+        if(menu.Items.Count!=0)
+        {
+            System.Windows.Input.Stylus.SetIsPressAndHoldEnabled(tile,true);
+            tile.ContextMenu=menu;tile.Focusable=true;
+        }
         if(media&&Settings.B("thumbnails")&&(queued||f.B("hasPreview")))
         {
             async void Load(object sender,RoutedEventArgs args)

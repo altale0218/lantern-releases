@@ -307,6 +307,67 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,L.T(
         if(previous.Detail!=current.Detail||previous.Failed!=current.Failed||previous.Selected!=current.Selected)bubble.Status(current);
         return true;
     }
+    // Capture a message ID, not its position. New arrivals may shift the table
+    // while UIKit is previewing the bubble.
+    internal Row[] MessageActions(string id)
+    {
+        var item=History().FirstOrDefault(t=>t.S("id")==id);
+        if(item.S("id")=="")return [];
+        var actions=new List<Row>();
+        if(item.S("kind")=="text")
+            actions.Add(new("doc.on.doc",L.T("复制消息"),"",()=>UIPasteboard.General.String=item.S("chatText")));
+        foreach(var op in ProgressPage.Operations(App,item))
+        {
+            if(op.Tap==null)actions.Add(op with{Tap=()=>App.Message(op.Title,op.Detail)});
+            else actions.Add(op);
+        }
+        var files=item.Items("files");
+        int index=0;
+        foreach(var op in ProgressPage.Files(App,item))
+        {
+            if(op.Symbol=="square.and.arrow.up")
+            {
+                if(files.Length==1)actions.Add(op);
+                else actions.Add(op with {Title=op.Title+" · "+files[index-1].S("name")});
+            }
+            else
+            {
+                index++;
+                if(op.Tap!=null)actions.Add(op with{Title=files.Length==1?L.T("打开文件"):op.Title});
+            }
+        }
+        if(item.Done())actions.Add(new("checkmark.circle",L.T("选择记录"),"",()=>{managing=true;selected.Clear();selected.Add(id);Render();}));
+        actions.AddRange(ProgressPage.Deletion(App,item,Render));
+        return actions.ToArray();
+    }
+    private void Perform(string id,Row op)
+    {
+        if(ViewIfLoaded?.Window==null||!History().Any(t=>t.S("id")==id))return;
+        op.Tap?.Invoke();
+    }
+    public override UIContextMenuConfiguration GetContextMenuConfiguration(UITableView tableView,NSIndexPath path,CGPoint point)
+    {
+        if(managing||tableView.CellAt(path) is not ChatBubbleCell {Id:{} id})return null!;
+        return UIContextMenuConfiguration.Create(new NSString(id),null,_=>
+            UIMenu.Create(MessageActions(id).Select(op=>{
+                var action=UIAction.Create(op.Title,UIImage.GetSystemImage(op.Symbol),null,_=>Perform(id,op));
+                if(op.Danger)action.Attributes=UIMenuElementAttributes.Destructive;
+                return (UIMenuElement)action;
+            }).ToArray()));
+    }
+    private void ShowActions(string id)
+    {
+        var anchor=TableView.VisibleCells.OfType<ChatBubbleCell>().FirstOrDefault(c=>c.Id==id)?.Bubble;
+        if(anchor==null)return;
+        var menu=UIAlertController.Create(null,null,UIAlertControllerStyle.ActionSheet);
+        foreach(var op in MessageActions(id))
+            menu.AddAction(UIAlertAction.Create(op.Title,op.Danger?UIAlertActionStyle.Destructive:UIAlertActionStyle.Default,async _=>{
+                await Task.Delay(320);Perform(id,op);
+            }));
+        menu.AddAction(UIAlertAction.Create(L.T("取消"),UIAlertActionStyle.Cancel,null));
+        if(menu.PopoverPresentationController is {} pop){pop.SourceView=anchor;pop.SourceRect=anchor.Bounds;}
+        App.Presenter().PresentViewController(menu,true,null);
+    }
     private JsonElement[] History()=>App.Tasks.Where(t=>t.S("conversationKey")==key).ToArray();
     internal void Manage()
     {
@@ -361,7 +422,7 @@ internal sealed class ChatLog(LanternTabs app,Action update):NativeList(app,L.T(
             var first=item.Items("files").FirstOrDefault();
             rows.Add(new(text?"":ProgressPage.FileIcon(first),title,detail,()=>
             {
-                if(!managing){Push(new RecordPage(App,id));return;}
+                if(!managing){ShowActions(id);return;}
                 if(item.Done()&&!selected.Remove(id)&&selected.Count<500)selected.Add(id);
                 Render();
             },Selected:selected.Contains(id),Sent:sent,ThumbnailTask:id,FileId:first.B("hasPreview")?first.S("id"):null,Failed:item.S("state")=="failed"));

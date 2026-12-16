@@ -14,7 +14,7 @@ internal sealed partial class DesktopView
     void Sheet(string title,FrameworkElement content,FrameworkElement actions,Action? cancel=null,string token="")
     {
         if(!shell.IsEnabled)return;
-        popup=token;onDismiss=cancel;
+        CloseChoices(true);popup=token;onDismiss=cancel;
         var close=IconButton(T("关闭"),"\uE711",Dismiss);
         var top=Line(null,Txt(title,18,ink,true),close);
         var panel=new DockPanel();
@@ -97,38 +97,35 @@ internal sealed partial class DesktopView
     FrameworkElement Setting(string title,FrameworkElement action,string detail="")
     {
         var label=Copy(title,detail,14);
-        return Box(narrow?Col(label,MarginOf(action,top:8)):Line(null,MarginOf(label,right:15),action),padding:14,radius:13);
+        bool stack=narrow&&action is WrapPanel||contentWidth<390*font&&action.MinWidth>100;
+        if(stack)action.HorizontalAlignment=HorizontalAlignment.Left;
+        return Box(stack?Col(label,MarginOf(action,top:8)):Line(null,MarginOf(label,right:15),action),padding:14,radius:13);
     }
     void Toggle(string name,string title,string detail="")
     {
         bool enabled=Settings.B(name);
         Part("switch:"+name,enabled,()=>{
-            var sw=new CheckBox{IsChecked=enabled,VerticalAlignment=VerticalAlignment.Center,Foreground=accent,
-                LayoutTransform=new ScaleTransform(1.3,1.3),Padding=new Thickness(4),ToolTip=title};
-            System.Windows.Automation.AutomationProperties.SetName(sw,title);
+            var puck=new Border{Background=enabled?onAccent:muted,Width=16,Height=16,CornerRadius=new CornerRadius(8),
+                HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};
+            var slide=new TranslateTransform(enabled?19:0,0);puck.RenderTransform=slide;
+            var track=Box(puck,enabled?accent:edge,4,14,false);track.Width=43;track.Height=24;
+            var sw=Btn(title,()=>{},plain:true);sw.Padding=new Thickness(4);sw.Content=track;sw.ToolTip=title;
+            System.Windows.Automation.AutomationProperties.SetName(sw,title+" · "+(enabled?T("已启用"):T("关闭")));
             sw.Click+=async (_,_)=>{
-                sw.IsChecked=enabled;
                 if(name=="history"&&enabled)
                 {
                     Confirm(T("关闭记录保存？"),T("将移除已结束任务的记录。已接收的文件仍保留在接收目录。"),T("关闭并删除"),
                         ()=>Run(new{type="setting",key=name,value=false}));return;
                 }
                 sw.IsEnabled=false;
-                await Run(new{type="setting",key=name,value=!enabled});
+                slide.X=enabled?0:19;
+                Tween(slide,TranslateTransform.XProperty,enabled?19:0,slide.X,160);
+                if(Motion)await Task.Delay(150);
+                if(!(await Run(new{type="setting",key=name,value=!enabled})).B("ok"))slide.X=enabled?19:0;
                 sw.IsEnabled=true;
             };
             return Setting(title,sw,detail);
         });
-    }
-    ComboBox Options(string title,string selected,(string Key,string Label)[] options,Action<string> change)
-    {
-        var c=new ComboBox{MinWidth=154,MaxWidth=300,Padding=Pad(9,7),FontSize=13.5*font,
-            HorizontalAlignment=HorizontalAlignment.Left,ToolTip=title,Foreground=SystemColors.WindowTextBrush};
-        System.Windows.Automation.AutomationProperties.SetName(c,title);
-        foreach(var item in options)c.Items.Add(new ComboBoxItem{Tag=item.Key,Content=item.Label,Foreground=ink,Background=surface});
-        c.SelectedIndex=Array.FindIndex(options,x=>x.Key==selected);
-        c.SelectionChanged+=(_,_)=>{if(c.SelectedItem is ComboBoxItem {Tag:string id}&&id!=selected)change(id);};
-        return c;
     }
     void Option(string key,string label,(string Key,string Label)[] options,bool number=false)
     {

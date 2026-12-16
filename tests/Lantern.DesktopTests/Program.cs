@@ -84,8 +84,18 @@ static class Program
                     foreach(var caption in new[]{"发送","接收","全部","发送","全部"}){Click(caption);Layout();Drain(32);}
                     Capture("rapid");Click("全部合并");Drain(280);
                 }
+                if(name=="updates")
+                {
+                    if(All<ComboBox>(pane).Any())throw new Exception("Legacy selector visible");
+                    Click("更新源 · 自动选择");Capture("sources");
+                    if(!All<Button>(pane).Any(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="GitHub"))throw new Exception("No providers");
+                    Click("GitHub");Drain(230);Layout();
+                    if(!actions.Any(x=>x.GetProperty("type").ToString()=="ota-options"&&x.GetProperty("source").ToString()=="github"))throw new Exception("Source action missing");
+                }
                 if(name=="chat")
                 {
+                    if(!All<StackPanel>(pane).Any(v=>v.ContextMenu?.Items.OfType<MenuItem>().Any(x=>x.Header.ToString()=="复制消息")==true))
+                        throw new Exception("Missing message actions");
                     var input=All<TextBox>(pane).First(x=>x.AcceptsReturn);input.Text="草稿";
                     Call("Update",Fixture(theme,scale,font,19000000));Layout();
                     if(input.Text!="草稿"||!All<TextBox>(pane).Contains(input))throw new Exception("Draft lost");

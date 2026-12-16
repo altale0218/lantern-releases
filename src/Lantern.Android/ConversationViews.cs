@@ -240,7 +240,7 @@ internal sealed partial class NativeShell
             yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),status,()=>
             {
                 if(editing){Select(t);return;}
-                Open("record",id);
+                MessageMenu(id);
             },editing?"card":sent?"outgoing":"message",Marked:chosen.Contains(id),TaskId:id,Failed:t.S("state")=="failed");
         }
     }
@@ -262,21 +262,38 @@ internal sealed partial class NativeShell
         wrap.AddView(group,new LP(-2,-2));
         return wrap;
     }
-    private IEnumerable<Row> Record()
+    private void MessageMenu(string id)
     {
-        var t=tasks.FirstOrDefault(t=>t.S("id")==key);
-        if(t.S("id")==""){yield return new("file",L.T("记录已移除"));yield break;}
-        bool text=t.S("kind")=="text";
-        yield return new(text?"chat":"file",text?t.S("chatText"):t.S("name"),string.Join("  ·  ",new[]{t.S("peer"),t.Time(),t.Status()}.Where(x=>x!="")));
-        if(text)yield return new("file",L.T("复制消息"),"",()=>{
-            ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),t.S("chatText"));
-            Notify(L.T("已复制消息"));
-        });
-        if(t.S("state")=="failed"&&t.S("message") is {Length:>0} error)
-            yield return new("info",L.T("未能送达"),error.Contains("Connection refused",StringComparison.OrdinalIgnoreCase)?
-                L.T("对方未接受连接，请打开另一台设备的闪传后重试。"):error);
-        foreach(var action in Operations(t))yield return action;
-        foreach(var row in Details(t))yield return row;
+        if(editing||page!="chat"||disposed)return;
+        var item=tasks.FirstOrDefault(t=>t.S("id")==id&&t.S("conversationKey")==key);
+        if(item.S("id")=="")return;
+        var anchor=Enumerable.Range(0,list.ChildCount).Select(i=>list.GetChildAt(i)).OfType<Holder>()
+            .FirstOrDefault(h=>h.Item?.TaskId==id);
+        if(anchor==null)return;
+        var popup=new Android.Widget.PopupMenu(owner,anchor);
+        var actions=new List<Action>();
+        void Add(string label,Action? action)
+        {
+            if(action==null)return;
+            popup.Menu!.Add(0,actions.Count+1,actions.Count,label);
+            actions.Add(action);
+        }
+        if(item.S("kind")=="text")
+            Add(L.T("复制消息"),()=>{
+                ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),item.S("chatText"));
+                Notify(L.T("已复制消息"));
+            });
+        if(item.S("state")=="failed"&&item.S("message") is {Length:>0} reason)
+            Add(L.T("未能送达"),()=>Dialog(L.T("未能送达"),reason));
+        foreach(var row in Operations(item))Add(row.Title,row.Tap);
+        if(item.Done())Add(L.T("选择记录"),()=>{editing=true;chosen.Clear();chosen.Add(id);Render();});
+        foreach(var row in Details(item))Add(row.Title,row.Tap);
+        popup.MenuItemClick+=(_,e)=>{
+            int pos=(e.Item?.ItemId??0)-1;
+            if(pos<0||pos>=actions.Count||page!="chat"||!tasks.Any(t=>t.S("id")==id&&t.S("conversationKey")==key))return;
+            Act(actions[pos]);
+        };
+        if(actions.Count>0)popup.Show();
     }
     private void Select(JsonElement t)
     {
@@ -300,7 +317,7 @@ internal sealed partial class NativeShell
         {
             if(!(await Call(new{type="delete-records",ids,confirmed=true})).B("ok")||disposed)return;
             foreach(var id in ids)expanded.Remove(id);
-            if(page=="record")Back();else if(editing)Edit();else Render();
+            if(editing)Edit();else Render();
         });
     }
 }

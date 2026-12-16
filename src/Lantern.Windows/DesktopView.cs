@@ -47,7 +47,7 @@ internal sealed partial class DesktopView : Grid
         overlay.Visibility=toast.Visibility=Visibility.Collapsed;
         overlay.Background=Brush("#69070C14");
         KeyboardNavigation.SetTabNavigation(overlay,KeyboardNavigationMode.Cycle);
-        Children.Add(overlay);
+        SetupMenus();Children.Add(overlay);
         toast.HorizontalAlignment=HorizontalAlignment.Center;toast.VerticalAlignment=VerticalAlignment.Bottom;
         toast.Margin=new Thickness(20);toast.CornerRadius=new(12);toast.Padding=Pad(17,12);
         toast.IsHitTestVisible=false;Children.Add(toast);
@@ -67,12 +67,13 @@ internal sealed partial class DesktopView : Grid
     {
         if(e.Key==Key.Escape)
         {
-            if(overlay.Visibility==Visibility.Visible)Dismiss();
+            if(flyout.Visibility==Visibility.Visible)CloseChoices();
+            else if(overlay.Visibility==Visibility.Visible)Dismiss();
             else if(editing){editing=false;chosen.Clear();Paint();}
             else if(!primary)Return();
             e.Handled=true;
         }
-        if(!loaded||!shell.IsEnabled)return;
+        if(!loaded||!shell.IsEnabled||flyout.Visibility==Visibility.Visible)return;
         if(e.Key==Key.F5){RefreshDevices();e.Handled=true;}
         if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.O){_=Choose(null,route=="chat"?key:"",route=="send");e.Handled=true;}
     }
@@ -86,11 +87,13 @@ internal sealed partial class DesktopView : Grid
         Prompts();
     }
     string layoutKey="";
+    bool shortRail=>ActualHeight/scale<405;
     void RefreshLayout(bool force=false)
     {
         compact=ActualWidth/scale<880||font>1.25;
-        var size=$"{compact}/{narrow}/{contentWidth<760*font}";
+        var size=$"{compact}/{shortRail}/{narrow}/{contentWidth<760*font}";
         if(!force&&layoutKey==size)return;
+        CloseChoices(true);
         layoutKey=size;heading="";revision++;
         shell.LayoutTransform=new ScaleTransform(scale,scale);
         rail.Width=compact?66:210;rail.Background=surface;rail.BorderBrush=edge;
@@ -105,13 +108,14 @@ internal sealed partial class DesktopView : Grid
     void Go(string page,string id="",bool returning=false,double offset=0)
     {
         if(!loaded||!shell.IsEnabled)return;
+        CloseChoices(true);
         if(page==route&&key==id&&!returning){scroller.ScrollToTop();return;}
         if(route=="pair"&&page!="pair"){code="";_=Run(new{type="close-pairing"},false);}
         if(route=="send"&&page!="send"){selection=default;targets.Clear();}
         if(page is "transfer" or "history" or "settings" or "progress")back.Clear();
         else if(!returning&&route!="send")back.Push((route,key,scroller.VerticalOffset));
         route=page;key=id;heading="";editing=false;chosen.Clear();query="";limit=40;
-        body.Children.Clear();slots.Clear();dock.Child=null;revision++;
+        body.Children.Clear();slots.Clear();dock.Child=null;composer=null;lastMessage="";revision++;
         Paint();
         if(route=="chat")scroller.ScrollToEnd();else scroller.ScrollToVerticalOffset(offset);
         Enter(body,6);
@@ -151,25 +155,27 @@ internal sealed partial class DesktopView : Grid
             "chat"=>ChatName(key),"send"=>T("确认发送"),"pair"=>T("配对设备"),"device"=>T("设备详情"),
             "speed"=>T("双向测速"),"updates"=>T("更新中心"),"diagnostics"=>T("传输诊断"),
             "privacy"=>T("安全与隐私"),_=>T("使用引导")};
-        string stamp=$"{route}/{title}/{revision}/{state.At("self").S("name")}/{state.At("ota").S("phase")}";
+        string stamp=$"{route}/{title}/{revision}/{state.At("self").S("name")}/{state.At("ota").S("phase")}/{peers.Any(p=>p.B("trusted"))}/{tasks.Count(t=>!t.Done()&&t.S("kind")!="text")}";
         if(heading==stamp)return;heading=stamp;
         var nav=Col();
         var mark=Box(Symbol("\uE945",21,onAccent),accent,8,12,false);
         mark.Width=mark.Height=38;
-        nav.Children.Add(MarginOf(compact?(FrameworkElement)mark:Line(MarginOf(mark,right:11),Txt("Lantern",19,ink,true)),top:10,bottom:24));
+        nav.Children.Add(MarginOf(compact?(FrameworkElement)mark:Line(MarginOf(mark,right:11),Txt("Lantern",19,ink,true)),top:shortRail?0:10,bottom:shortRail?8:24));
         foreach(var (page,label,glyph) in new[]{("transfer","传输中心","\uE8AB"),("progress","传输进度","\uE9D9"),("history","设备聊天","\uE8BD"),("settings","设置","\uE713")})
         {
             var active=selected==page;
             var b=Btn(T(label),()=>Go(page),plain:true);
             b.ToolTip=T(label);b.Background=active?tint:Brushes.Transparent;
-            b.MinHeight=45;b.Padding=Pad(compact?5:13,10);
+            b.MinHeight=shortRail?38:45;b.Padding=Pad(compact?5:13,shortRail?6:10);
             var icon=Symbol(glyph,18,active?accent:muted);
-            b.Content=compact?icon:Line(MarginOf(icon,right:12),Txt(T(label),14,active?accent:ink,active));
+            int count=page=="progress"?tasks.Count(t=>!t.Done()&&t.S("kind")!="text"):0;
+            b.Content=compact?icon:Line(MarginOf(icon,right:12),Txt(T(label),14,active?accent:ink,active),
+                count>0?Box(Txt(count.ToString(),12,onAccent,true),accent,4,8,false):null);
             b.HorizontalContentAlignment=compact?HorizontalAlignment.Center:HorizontalAlignment.Stretch;
             b.MouseEnter+=(_,_)=>{if(!active)b.Background=hover;};b.MouseLeave+=(_,_)=>{if(!active)b.Background=Brushes.Transparent;};
             nav.Children.Add(MarginOf(b,bottom:5));
         }
-        var left=new DockPanel{Margin=Pad(compact?9:14,14)};
+        var left=new DockPanel{Margin=Pad(compact?9:14,shortRail?5:14)};
         var me=Btn("",Self,"\uE946",plain:true);
         me.ToolTip=T("本机信息");System.Windows.Automation.AutomationProperties.SetName(me,T("本机信息"));
         if(!compact)
@@ -178,18 +184,19 @@ internal sealed partial class DesktopView : Grid
             me.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             me.Padding=new Thickness(2);
         }
-        DockPanel.SetDock(me,Dock.Bottom);left.Children.Add(me);left.Children.Add(Scroller(nav));rail.Child=left;
+        DockPanel.SetDock(me,Dock.Bottom);left.Children.Add(me);left.Children.Add(nav);rail.Child=left;
         var actions=Flow();
-        if(route=="transfer"||route=="send")actions.Children.Add(IconButton(T("刷新设备"),"\uE72C",RefreshDevices));
+        if(route=="transfer"&&peers.All(p=>!p.B("trusted")))actions.Children.Add(IconButton(T("刷新设备"),"\uE72C",RefreshDevices));
         if(route!="updates")
         {
             var update=IconButton(T("更新中心"),"\uE896",()=>Go("updates"));
             if(state.At("ota").S("phase") is "available" or "ready")update.Background=tint;
             actions.Children.Add(update);
         }
-        if(route=="transfer")actions.Children.Add(IconButton(T("配对新设备"),"\uE710",()=>Pair(default)));
+        if(route=="transfer")actions.Children.Add(narrow?IconButton(T("配对新设备"),"\uE710",()=>Pair(default)):
+            Btn(T("配对新设备"),()=>Pair(default),"\uE710"));
         header.Child=Line(primary?null:MarginOf(IconButton(T("返回"),"\uE72B",Return),right:7),Txt(title,19,ink,true),actions);
-        BuildDock();
+        if(route!="chat"||composer==null||composer.Tag?.ToString()!=$"{key}/{revision}")BuildDock();
     }
     void Paint(bool motion=false)
     {
@@ -223,7 +230,7 @@ internal sealed partial class DesktopView : Grid
                 Tween(box,OpacityProperty,1,0,135);
                 Tween(box,MaxHeightProperty,h,0,195,()=>body.Children.Remove(box));
             }
-            if(follow)scroller.ScrollToEnd();
+            if(follow&&query=="")scroller.ScrollToEnd();
         }
         finally{painting=false;}
     }
@@ -233,7 +240,7 @@ internal sealed partial class DesktopView : Grid
         var signature=(revision,version);
         if(!slots.TryGetValue(id,out var box))
         {
-            box=new Border{Padding=new Thickness(0,0,0,11)};
+            box=new Border{Padding=new Thickness(0,0,0,route=="settings"?7:11)};
             slots[id]=box;
             body.Children.Insert(Math.Min(position,body.Children.Count),box);
             if(animate)
@@ -245,11 +252,13 @@ internal sealed partial class DesktopView : Grid
                 Enter(box);
             }
         }
-        else if(body.Children.IndexOf(box)!=position)
+        else if(body.Children.IndexOf(box)!=position&&!animate)
         {
             body.Children.Remove(box);body.Children.Insert(position,box);
         }
-        position++;
+        // A collapsing row keeps its space until its animation completes.
+        // Advance past it so surviving tasks retain their original Y positions.
+        position=body.Children.IndexOf(box)+1;
         if(!Equals(box.Tag,signature)){box.Child=build();box.Tag=signature;}
     }
     void Section(string id,string title,FrameworkElement? action=null)=>Part("section:"+id,title,()=>

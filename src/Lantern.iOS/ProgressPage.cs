@@ -264,18 +264,3 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,L.T("传输�
         yield return new("trash",L.T("删除记录"),job.S("kind")=="text"?L.T("仅从本机移除"):job.S("direction")=="send"?L.T("保留原文件"):L.T("保留接收文件"),()=>Delete(app,[id],after),Danger:true);
     }
 }
-
-internal sealed class RecordPage(LanternTabs app,string id):NativeList(app,L.T("记录详情"))
-{
-    protected override IEnumerable<Group> Build()
-    {
-        var item=App.Tasks.FirstOrDefault(t=>t.S("id")==id);
-        if(item.S("id")==""){yield return new("",[new("tray",L.T("记录已移除"))]);yield break;}
-        string text=item.S("chatText");
-        yield return new(item.Status()+"  ·  "+item.When(),[new(text==""?"doc":"bubble.left",text==""?item.S("name"):text)]);
-        if(text!="")yield return new("",[new("doc.on.doc",L.T("复制消息"),"",()=>UIPasteboard.General.String=text,Direct:true)]);
-        yield return new("",ProgressPage.Operations(App,item).ToArray());
-        yield return new("",ProgressPage.Files(App,item).ToArray());
-        yield return new("",ProgressPage.Deletion(App,item,()=>NavigationController?.PopViewController(true)).ToArray());
-    }
-}
