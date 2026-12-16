@@ -10,6 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api: '26'
+            image: system-images;android-26;google_apis;x86_64
+          - api: '37'
+            image: system-images;android-37.0;default;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
     runs-on: ubuntu-24.04
@@ -22,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 01429c06079a91875f26f28c9d0cc6c951de8620
+          ref: 507b9ae6dea51255851ee06b13dd2b1505398230
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -36,6 +40,15 @@ jobs:
           grep -Fq 'Text="18370529"[i]' src/Lantern.Android/NativePanels.cs
           python3 - <<'PY'
           from pathlib import Path
+          # Feed only synthetic route and selection data, never submit a pairing request.
+          layout=Path("src/Lantern.Android/NativeLayout.cs")
+          text=layout.read_text()
+          assert '()=>Pair(),true,42' in text
+          layout.write_text(text.replace('()=>Pair(),true,42','()=>Pair(dark?System.Text.Json.JsonSerializer.SerializeToElement(new{name="示例手机 Pro",platform="Android",address="192.0.2.1",port=53319}):default),true,42'))
+          picks=Path("src/Lantern.Android/TransferViews.cs")
+          text=picks.read_text()
+          assert 'var result=retry==""?' in text
+          picks.write_text(text.replace('var result=retry==""?','var result=dark?System.Text.Json.JsonSerializer.SerializeToElement(new{selection=new[]{new{name="行程安排.pdf",size=1270000},new{name="资料.zip",size=820000}}}):retry==""?'))
           path=Path("src/Lantern.Android/NativeShell.cs")
           text=path.read_text()
           key='tasks=value.Items("tasks");'
@@ -141,7 +154,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 77 0.7.44
+          startup 78 0.7.45
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -274,7 +287,7 @@ jobs:
           find('测试版')
           back()
           tap(locate('更新日志'))
-          find('闪传 0.7.44')
+          find('闪传 0.7.45')
           screen('notes')
           back()
           find('更新设置')
@@ -349,6 +362,43 @@ jobs:
           time.sleep(3)
           find('选择文件')
           screen('dark')
+          tap(find('配对新设备'))
+          find('示例手机 Pro')
+          fields=[n for n in tree() if n.get('class')=='android.widget.EditText']
+          assert len(fields)==1
+          assert not any(n.get('text') in ('192.0.2.1','53319','对方局域网地址','传输端口') for n in tree())
+          tap(fields[0])
+          call('shell','input','text','0123')
+          time.sleep(.6)
+          screen('pin')
+          assert find('连接').get('enabled')=='false'
+          call('shell','input','text','4567')
+          time.sleep(.5)
+          assert find('连接').get('enabled')=='true'
+          screen('filled')
+          call('shell','input','keyevent','KEYCODE_DEL')
+          assert find('连接').get('enabled')=='false'
+          tap(find('返回'))
+          find('传输中心')
+          print('PASS discovered device, one native input, leading zero, length checks and backspace',flush=True)
+          tap(find('选择文件'))
+          find('确认发送')
+          find('刷新设备')
+          assert not any('配对新设备' in (n.get('text','')+n.get('content-desc','')) for n in tree())
+          tap(find('示例电脑'))
+          find('发送给 1 台设备')
+          screen('send')
+          summary=next(n for n in tree() if '查看待发送文件' in n.get('content-desc','') or '待发送  ·' in n.get('text',''))
+          assert box(summary)[1]>box(find('示例电脑'))[3]
+          tap(summary)
+          find('待发送文件')
+          find('资料.zip')
+          screen('files')
+          back()
+          find('发送给 1 台设备')
+          tap(find('返回'))
+          find('传输中心')
+          print('PASS refresh, send summary, files, selection after back',flush=True)
           if os.environ['SDK']=='35' and any(n.get('text')=='示例电脑' for n in tree()):
               tap(find('详情'))
               find('设备详情')
