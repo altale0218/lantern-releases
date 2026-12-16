@@ -35,6 +35,164 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          git apply - <<'PATCH'
+          --- a/src/Lantern.Android/ConversationViews.cs
+          +++ b/src/Lantern.Android/ConversationViews.cs
+          @@ -244,12 +244,12 @@
+                       },editing?"card":sent?"outgoing":"message",Marked:chosen.Contains(id),TaskId:id,Failed:t.S("state")=="failed");
+                   }
+               }
+          -    private View MessageBubble(Row row)
+          +    private View MessageBubble(Row row,Holder holder)
+               {
+                   bool mine=row.Kind=="outgoing",file=row.Icon=="file";
+                   var wrap=Column();wrap.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+                   int limit=Math.Max(132,Math.Min(520,(int)(owner.Resources!.Configuration!.ScreenWidthDp*.78f)));
+          -        var group=Column();group.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+          +        var group=Column();holder.Bubble=group;group.SetGravity(mine?GravityFlags.Right:GravityFlags.Left);
+                   var bubble=Line();bubble.Background=Shape(mine?soft:surface,19);
+                   bubble.SetPadding(Dp(15),Dp(11),Dp(15),Dp(11));
+                   if(file)bubble.AddView(new Glyph(owner,"file",accent),new LP(Dp(24),Dp(24)){RightMargin=Dp(9)});
+          @@ -262,38 +262,59 @@
+                   wrap.AddView(group,new LP(-2,-2));
+                   return wrap;
+               }
+          +    private PopupWindow? actionMenu;
+               private void MessageMenu(string id)
+               {
+                   if(editing||page!="chat"||disposed)return;
+                   var item=tasks.FirstOrDefault(t=>t.S("id")==id&&t.S("conversationKey")==key);
+                   if(item.S("id")=="")return;
+                   var anchor=Enumerable.Range(0,list.ChildCount).Select(i=>list.GetChildAt(i)).OfType<Holder>()
+          -            .FirstOrDefault(h=>h.Item?.TaskId==id);
+          -        if(anchor==null)return;
+          -        var popup=new Android.Widget.PopupMenu(owner,anchor);
+          -        var actions=new List<Action>();
+          -        void Add(string label,Action? action)
+          +            .FirstOrDefault(h=>h.Item?.TaskId==id)?.Bubble;
+          +        if(anchor==null||!anchor.IsAttachedToWindow)return;
+          +        actionMenu?.Dismiss();
+          +        var items=Column();
+          +        var scroll=new ScrollView(owner){VerticalScrollBarEnabled=false,OverScrollMode=OverScrollMode.Never};
+          +        scroll.AddView(items);
+          +        int width=Math.Min(list.Width-2*Gutter(),Dp(236));
+          +        if(width<1)return;
+          +        var popup=new PopupWindow(scroll,width,-2,true){OutsideTouchable=true,Elevation=Dp(12)};
+          +        popup.SetBackgroundDrawable(Shape(surface,19,true));
+          +        items.SetPadding(Dp(6),Dp(6),Dp(6),Dp(6));
+          +        void Add(string label,Action? action,string symbol,bool destructive=false)
+                   {
+                       if(action==null)return;
+          -            popup.Menu!.Add(0,actions.Count+1,actions.Count,label);
+          -            actions.Add(action);
+          +            var row=Line();row.SetMinimumHeight(Dp(46));row.SetPadding(Dp(10),Dp(7),Dp(10),Dp(7));
+          +            row.AddView(new Glyph(owner,symbol,destructive?danger:accent),new LP(Dp(21),Dp(21)){RightMargin=Dp(11)});
+          +            var title=Text(label,14.5f,destructive?danger:ink);
+          +            title.SetMaxLines(2);title.Ellipsize=Android.Text.TextUtils.TruncateAt.End;
+          +            row.AddView(title,new LP(0,-2,1));
+          +            Tappable(row,()=>{
+          +                popup.Dismiss();
+          +                if(page=="chat"&&tasks.Any(t=>t.S("id")==id&&t.S("conversationKey")==key))action();
+          +            },label);
+          +            items.AddView(row,new LP(-1,-2));
+                   }
+                   if(item.S("kind")=="text")
+                       Add(L.T("复制消息"),()=>{
+                           ((ClipboardManager)owner.GetSystemService(Context.ClipboardService)!).PrimaryClip=ClipData.NewPlainText(L.T("消息"),item.S("chatText"));
+                           Notify(L.T("已复制消息"));
+          -            });
+          +            },"copy");
+                   if(item.S("state")=="failed"&&item.S("message") is {Length:>0} reason)
+          -            Add(L.T("未能送达"),()=>Dialog(L.T("未能送达"),reason));
+          -        foreach(var row in Operations(item))Add(row.Title,row.Tap);
+          -        if(item.Done())Add(L.T("选择记录"),()=>{editing=true;chosen.Clear();chosen.Add(id);Render();});
+          -        foreach(var row in Details(item))Add(row.Title,row.Tap);
+          -        popup.MenuItemClick+=(_,e)=>{
+          -            int pos=(e.Item?.ItemId??0)-1;
+          -            if(pos<0||pos>=actions.Count||page!="chat"||!tasks.Any(t=>t.S("id")==id&&t.S("conversationKey")==key))return;
+          -            Act(actions[pos]);
+          -        };
+          -        if(actions.Count>0)popup.Show();
+          +            Add(L.T("未能送达"),()=>Dialog(L.T("未能送达"),reason),"info");
+          +        foreach(var row in Operations(item))Add(row.Title,row.Tap,row.Icon,row.Icon=="stop");
+          +        if(item.Done())Add(L.T("选择记录"),()=>{editing=true;chosen.Clear();chosen.Add(id);Render();},"check");
+          +        foreach(var row in Details(item))Add(row.Title,row.Tap,row.Icon,row.Kind=="danger");
+          +        if(items.ChildCount==0)return;
+          +        items.Measure(View.MeasureSpec.MakeMeasureSpec(width,MeasureSpecMode.Exactly),View.MeasureSpec.MakeMeasureSpec(0,MeasureSpecMode.Unspecified));
+          +        popup.Height=Math.Min(items.MeasuredHeight,Math.Max(Dp(54),popup.GetMaxAvailableHeight(anchor)-Dp(14)));
+          +        popup.DismissEvent+=(_,_)=>{if(actionMenu==popup)actionMenu=null;};
+          +        actionMenu=popup;
+          +        if(canAnimate&&Android.Animation.ValueAnimator.AreAnimatorsEnabled())
+          +        {
+          +            popup.SetEnterTransition(new Android.Transitions.Fade().SetDuration(155));
+          +            popup.SetExitTransition(new Android.Transitions.Fade().SetDuration(110));
+          +        }
+          +        popup.ShowAsDropDown(anchor,0,Dp(5),item.S("direction")=="send"?GravityFlags.Right:GravityFlags.Left);
+               }
+               private void Select(JsonElement t)
+               {
+          --- a/src/Lantern.Android/NativeLayout.cs
+          +++ b/src/Lantern.Android/NativeLayout.cs
+          @@ -29,6 +29,7 @@
+               private sealed class Holder(NativeShell shell):FrameLayout(shell.owner)
+               {
+                   internal Row? Item;
+          +        internal View? Bubble;
+                   internal int Revision;
+                   internal Action<ProgressItem>? UpdateProgress;
+                   protected override void OnMeasure(int widthMeasureSpec,int heightMeasureSpec)
+          @@ -74,7 +75,7 @@
+                           box.UpdateProgress(update);box.Item=item;
+                           return box;
+                       }
+          -            box.UpdateProgress=null;box.RemoveAllViews();box.Item=item;box.Revision=revision;
+          +            box.UpdateProgress=null;box.Bubble=null;box.RemoveAllViews();box.Item=item;box.Revision=revision;
+                       bool dense=screen.MenuPage&&item.Kind!="section"||item.Kind is "message" or "outgoing" or "compact";
+                       int gutter=screen.Gutter();
+                       int space=screen.Gap(dense?3:5);
+          @@ -231,7 +232,7 @@
+                       if(r.Tap!=null)band.AddView(Icon(r.Icon,L.T("刷新设备"),r.Tap,false,40));
+                       return band;
+                   }
+          -        if(r.Kind is "message" or "outgoing")return MessageBubble(r);
+          +        if(r.Kind is "message" or "outgoing")return MessageBubble(r,holder);
+                   bool primary=r.Kind=="primary",destructive=r.Kind=="danger";
+                   bool menu=MenuPage;
+                   bool compact=menu||r.Kind=="compact"||page=="transfer";
+          --- a/src/Lantern.Android/NativeShell.cs
+          +++ b/src/Lantern.Android/NativeShell.cs
+          @@ -307,6 +307,7 @@
+               private void Navigate(string target,string id="",bool returning=false,int first=0,int offset=0,string search="")
+               {
+                   StopFilter();FinishDetails();
+          +        actionMenu?.Dismiss();
+                   if(page is "chat" or "pair")HideKeyboard();
+                   if(page=="speed")LeaveSpeed();
+                   if(page=="pair")panels.Close();
+          @@ -377,7 +378,7 @@
+               {
+                   disposed=true;refreshId++;StopFilter();FinishDetails();
+                   Root.Animate()?.Cancel();Root.FitContent=null;upper.Release();lower.Release();
+          -        prompt?.Dismiss();panels.Dispose();
+          +        actionMenu?.Dismiss();prompt?.Dismiss();panels.Dispose();
+                   list.Adapter=null;adapter.Dispose();drafts.Clear();previous=null;
+               }
+           }
+          --- a/src/Lantern.Android/Glyph.cs
+          +++ b/src/Lantern.Android/Glyph.cs
+          @@ -54,6 +54,7 @@
+                       case "phone":Box(6,2,18,22,2.5f);Line(11,18,13,18);break;
+                       case "tablet":Box(2,5,22,19);Line(10,16,14,16);break;
+                       case "desktop":Box(2,4,22,17);Line(12,17,12,21);Line(8,21,16,21);break;
+          +            case "copy":Box(8,8,21,21);Line(4,16,3,16);Line(3,16,3,3);Line(3,3,16,3);Line(16,3,16,4);break;
+                       case "check":Line(4,12,10,18);Line(10,18,20,6);break;
+                       case "wifi":c.DrawArc(0,5,24,29,222,96,false,pen);c.DrawArc(5,10,19,24,222,96,false,pen);Dot(12,17);break;
+                       case "folder":Box(2,7,22,20);Line(3,7,3,4);Line(3,4,9,4);Line(9,4,12,7);break;
+          PATCH
+          echo 'dfaf852c6c6172d5434af46f319b885ea82367e98c3edb5bd38205ebbdc1a638  src/Lantern.Android/ConversationViews.cs' | sha256sum -c -
+          echo 'abed396e911f15a040e59769d6deb67d107c90e0f5838d33f64ece83e9068f65  src/Lantern.Android/NativeLayout.cs' | sha256sum -c -
+          echo 'd55a2bdfcb0b8d4cd93651bd16edc1fdfc5db7224e4a30606e96f600002d2d7e  src/Lantern.Android/NativeShell.cs' | sha256sum -c -
+          echo 'd0d53eb3f851da75c1b870e113a5f49b6358a17c12ec23e6339d6f3bc4d10743  src/Lantern.Android/Glyph.cs' | sha256sum -c -
           # Isolated presentation-only fixtures. No network traffic or real data in the sample rows.
           python3 - <<'PY'
           from pathlib import Path
