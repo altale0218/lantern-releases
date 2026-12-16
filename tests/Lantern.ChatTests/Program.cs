@@ -128,6 +128,27 @@ try
     if (apple)
     {
         await Pair(b,c);
+        // The receiver has returned to the foreground and its previous port is closed.
+        var oldPort=Service(c).Port;
+        c.ResumeListening();
+        Assert(Service(c).Port==oldPort,"iPad restores listener on its advertised port");
+        Service(c).ForgetPresence(bid);
+        Service(b).ForgetPresence(cid);
+        using var closed=new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,System.Net.Sockets.SocketType.Stream,System.Net.Sockets.ProtocolType.Tcp);
+        closed.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
+        int stalePort=((System.Net.IPEndPoint)closed.LocalEndPoint!).Port;
+        Service(b).Nearby[cid]=new(c.LocalIdentity,"127.0.0.1",stalePort,DateTimeOffset.UtcNow);
+        int refresh=b.DiscoveryRefresh;
+        var correction=await Cmd(b,new{type="chat-send",peerId=cid,text="hi"});
+        var recoveredId=correction.GetProperty("id").GetString();
+        for(int n=0;n<150&&b.DiscoveryRefresh==refresh;n++)await Task.Delay(25);
+        Assert(b.DiscoveryRefresh!=refresh,"Connection refused invalidates the old endpoint and requests rediscovery");
+        Service(b).Observe(new(c.LocalIdentity,"127.0.0.1",Service(c).Port,DateTimeOffset.UtcNow));
+        await Wait(b,recoveredId!);
+        Assert((await Records(b)).Any(t=>t.GetProperty("id").GetString()==recoveredId&&t.GetProperty("state").GetString()=="completed")&&
+            (await Records(c)).Count(t=>t.GetProperty("id").GetString()==recoveredId)==1,"iPhone sends hi once to the rediscovered iPad and verifies its receipt");
+        b.ResumeListening();
+        Service(c).Observe(new(b.LocalIdentity,"127.0.0.1",Service(b).Port,DateTimeOffset.UtcNow));
         var appleMessage=await Cmd(c,new{type="chat-send",peerId=bid,text="iPad 与 iPhone 加密消息"});
         await Wait(c,appleMessage.GetProperty("id").GetString()!);
         Assert((await Records(b)).Any(t=>t.GetProperty("id").GetString()==appleMessage.GetProperty("id").GetString()),"simulated iPad and iPhone exchange verified text without UDP discovery");

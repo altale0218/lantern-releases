@@ -37,6 +37,85 @@ internal sealed partial class LanternTabs
         }
         throw new InvalidOperationException("capture timeout "+name);
     }
+    private sealed class TestSecrets : Lantern.Core.ISecretStore
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> values=new();
+        public Task<string?> GetAsync(string key)=>Task.FromResult(values.GetValueOrDefault(key));
+        public Task SetAsync(string key,string value){values[key]=value;return Task.CompletedTask;}
+        public Task RemoveAsync(string key){values.TryRemove(key,out _);return Task.CompletedTask;}
+    }
+    private sealed class TestPeer(string platform):Lantern.AppLogic.IPlatformHost
+    {
+        public string DeviceName=>"示例设备";
+        public string Platform=>platform;
+        public string DataDirectory{get;}=TestPath("peer-"+Guid.NewGuid().ToString("N"));
+        public bool UseUdpDiscovery=>false;
+        public Lantern.Core.ISecretStore Secrets{get;}=new TestSecrets();
+        public Task<IReadOnlyList<Lantern.AppLogic.PickedFile>> PickAsync()=>Task.FromResult<IReadOnlyList<Lantern.AppLogic.PickedFile>>([]);
+        public Task OpenFolderAsync(string folder)=>Task.CompletedTask;
+        public Task<string?> ThumbnailAsync(string file,string mime)=>Task.FromResult<string?>(null);
+    }
+    private async Task CheckPeer()
+    {
+        var host=new TestPeer(Host.Platform=="iOS"?"iPadOS":"iOS");
+        suspended=true;
+        try
+        {
+            await using var other=new Lantern.AppLogic.AppController(host);
+            await other.InitializeAsync(0);
+            var json=Lantern.AppLogic.AppController.Json;
+            async Task<JsonElement> Command(Lantern.AppLogic.AppController target,object request)
+            {
+                var response=JsonSerializer.SerializeToElement(await target.DispatchAsync(JsonSerializer.SerializeToElement(request,json)),json);
+                Require(response.B("ok"),"simulator command rejected "+request.GetType().Name);
+                return response;
+            }
+            async Task<JsonElement> Read(Lantern.AppLogic.AppController target)=>JsonSerializer.SerializeToElement(await target.GetStateAsync(false),json);
+            async Task<JsonElement> Find(Lantern.AppLogic.AppController target,string collection,Func<JsonElement,bool> match)
+            {
+                for(int i=0;i<150;i++)
+                {
+                    var found=(await Read(target)).Items(collection).FirstOrDefault(match);
+                    if(found.ValueKind==JsonValueKind.Object)return found;
+                    await Task.Delay(80);
+                }
+                throw new Exception("missing "+collection);
+            }
+            var code=(await Command(other,new{type="open-pairing"})).S("code");
+            await Command(controller,new{type="pair",address="127.0.0.1",port=other.ListeningPort,code});
+            var local=await Find(controller,"pairingRequests",_=>true);
+            var remote=await Find(other,"pairingRequests",_=>true);
+            Require(local.S("verificationCode")!=""&&local.S("verificationCode")==remote.S("verificationCode"),"verification mismatch");
+            await Command(controller,new{type="pair-decision",id=local.S("id"),accept=true});
+            await Command(other,new{type="pair-decision",id=remote.S("id"),accept=true});
+            await Find(controller,"devices",p=>p.S("id")==other.LocalIdentity.Id&&p.B("online")&&p.B("trusted"));
+            await Find(other,"devices",p=>p.S("id")==controller.LocalIdentity.Id&&p.B("online")&&p.B("trusted"));
+            completedPair=(await Read(controller)).At("pairSuccess").S("id");
+            Phase("authenticated");
+            async Task Send(Lantern.AppLogic.AppController sender,Lantern.AppLogic.AppController receiver,string text)
+            {
+                var sent=await Command(sender,new{type="chat-send",peerId=receiver.LocalIdentity.Id,text});
+                var outcome=await Find(sender,"tasks",t=>t.S("id")==sent.S("id")&&t.Done());
+                Require(outcome.S("state")=="completed","message receipt failed "+outcome.S("message"));
+                var copy=await Find(receiver,"tasks",t=>t.S("id")==sent.S("id")&&t.Done());
+                Require(copy.S("chatText")==text&&copy.S("direction")=="receive","wrong message payload");
+            }
+            await Send(controller,other,"hi");
+            await Send(controller,other,"hi");
+            await Send(other,controller,"已收到，第二条也到了。");
+            Phase("messages-verified");
+            var payload=RandomNumberGenerator.GetBytes(100000);
+            var selected=JsonSerializer.SerializeToElement(controller.SelectNativeFiles([new Lantern.AppLogic.PickedFile(
+                new Lantern.Core.SourceFile("Sample.bin",payload.Length,"application/octet-stream",()=>Task.FromResult<Stream>(new MemoryStream(payload))),null)]),json);
+            await Command(controller,new{type="send",peerId=other.LocalIdentity.Id,selectionId=selected.S("selectionId")});
+            var transferred=await Find(other,"tasks",t=>t.S("name")=="Sample.bin"&&t.Done());
+            Require(transferred.S("state")=="completed"&&File.ReadAllBytes(Directory.GetFiles(transferred.S("folder")).Single()).SequenceEqual(payload),"attachment mismatch");
+            Phase("file-verified");
+            await Command(controller,new{type="forget",id=other.LocalIdentity.Id});
+        }
+        finally{suspended=false;}
+    }
+
     private async Task ObserveAsync()
     {
         try
@@ -83,7 +162,8 @@ internal sealed partial class LanternTabs
             {
                 Select(i);
                 await Task.Delay(850);
-                var list=(NativeList)stacks[i].TopViewController!;
+                var root=stacks[i].TopViewController!;
+                var list=root is ChatView pad?(NativeList)pad.Sidebar!:(NativeList)root;
                 Require(list.TableView.Window!=null&&list.TableView.VisibleCells.Length>0,"missing native tab "+i);
                 Require(list.TableView.MaximumZoomScale==1&&list.TableView.MinimumZoomScale==1,"unexpected tab zoom");
                 if(i==1)
@@ -118,10 +198,50 @@ internal sealed partial class LanternTabs
                 }
                 if(i==2)
                 {
+                    var retained=State;
+                    var fixture=JsonNode.Parse(devices.ToJsonString())!;
+                    var messages=JsonNode.Parse("""
+[
+ {"id":"demo-c","kind":"text","direction":"send","chatText":"hi","state":"failed","created":"2026-03-21 11:32:00","conversationKey":"sample-desktop","files":[]},
+ {"id":"demo-b","kind":"files","direction":"send","name":"旅行手册.pdf","state":"completed","total":2150500,"created":"2026-03-21 11:31:00","conversationKey":"sample-desktop","files":[{"name":"旅行手册.pdf","mime":"application/pdf"}]},
+ {"id":"demo-a","kind":"text","direction":"receive","chatText":"路线图整理好了吗？","state":"completed","created":"2026-03-21 11:30:00","conversationKey":"sample-desktop","files":[]}
+]
+""")!.AsArray();
+                    fixture["tasks"]=messages;
+                    State=JsonSerializer.SerializeToElement(fixture);
+                    var contacts=(Conversations)list;
+                    contacts.Render();
                     await Capture("chats");
-                    ((Conversations)list).Open("fictional-conversation");
+                    var cell=contacts.TableView.VisibleCells.First();
+                    var search=contacts.SearchBox;
+                    var searchBounds=search.ConvertRectToView(search.Bounds,contacts.TableView);
+                    Require(Math.Abs(searchBounds.X-cell.Frame.X)<2&&Math.Abs(searchBounds.Width-cell.Frame.Width)<2,"search and peer edges differ");
+                    contacts.Open("sample-desktop");
+                    await Task.Delay(950);
+                    var chat=(ChatView)stacks[i].TopViewController!;
+                    Require(stacks[i].ViewControllers!.Length==(Host.Platform=="iPadOS"?1:2),"duplicate conversation stack");
+                    if(Host.Platform=="iPadOS")
+                    {
+                        Require(chat.Sidebar==contacts&&contacts.View!.Frame.Right<=chat.Log.View!.Frame.Left+1,"sidebar overlaps conversation");
+                        contacts.Open("sample-phone");contacts.Open("sample-desktop");
+                        Require(chat.Log.ActiveKey=="sample-desktop"&&stacks[i].ViewControllers!.Length==1,"switch created a second list");
+                    }
+                    Require(chat.Log.SendAnimations==0,"history animated as a new message");
+                    messages.Insert(0,JsonNode.Parse("""{"id":"demo-d","kind":"text","direction":"send","chatText":"发过去了，记得看一下最后一页的集合地点。","created":"2026-03-21 11:33:00","state":"transferring","conversationKey":"sample-desktop","files":[]}"""));
+                    State=JsonSerializer.SerializeToElement(fixture);
+                    chat.Log.Render();
+                    await Task.Delay(500);
+                    Require(UIAccessibility.IsReduceMotionEnabled||chat.Log.SendAnimations==1,"outgoing animation missing");
+                    messages[0]!["state"]="completed";
+                    State=JsonSerializer.SerializeToElement(fixture);
+                    chat.Log.Render();
                     await Capture("thread");
-                    Require(stacks[i].TopViewController is ChatView,"chat did not open");
+                    var bubbles=chat.Log.TableView.VisibleCells.OfType<ChatBubbleCell>().ToArray();
+                    Require(bubbles.Length==4&&bubbles.All(b=>b.Bubble.Frame.Bottom<=b.Meta.Frame.Top&&
+                        Math.Abs(b.Bubble.Frame.Right-b.Meta.Frame.Right)<1),"bubble status alignment");
+                    Require(chat.Log.SendAnimations<=1,"receipt replayed animation");
+                    if(Host.Platform=="iPadOS")chat.Open("");
+                    State=retained;
                     stacks[i].PopToRootViewController(false);
                 }
             }
@@ -138,6 +258,9 @@ internal sealed partial class LanternTabs
             Require(stacks[3].TopViewController==center&&PresentedViewController==null,"update center must be a pushed page");
             Require(center.TableView.VisibleCells.OfType<UpdateCardCell>().Count()==1,"expected one update status");
             await Capture("updates");
+            center.Push(new SubscriptionPage(this));
+            await Capture("subscription");
+            stacks[3].PopViewController(false);
             center.Push(new ReleaseNotesPage(this,Lantern.AppLogic.AppRelease.Version,Lantern.AppLogic.AppRelease.Notes));
             await Capture("notes");
             Require(stacks[3].TopViewController is ReleaseNotesPage,"release notes unavailable");
@@ -223,6 +346,7 @@ internal sealed partial class LanternTabs
             await Host.DeleteLocalFileAsync(entry.Path);
             Require(!Host.ReadSavedItems().Any(x=>x.Path==entry.Path),"saved file deletion failed");
             stacks[0].PopViewController(false);
+            await CheckPeer();
             Phase("passed");
         }
         catch(Exception ex){Phase("FAILED "+ex.GetType().Name+" "+ex.Message);}

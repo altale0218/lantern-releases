@@ -27,7 +27,7 @@ internal sealed partial class NativeShell
         dock.Visibility=ViewStates.Gone;
         if(page is not ("chat" or "send" or "guide")&&!editing)return;
         dock.Visibility=ViewStates.Visible;
-        dock.SetBackgroundColor(surface);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
+        dock.SetBackgroundColor(Color.Transparent);dock.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
         if(page=="guide")
         {
             var done=Control("完成",()=>Back(),true);

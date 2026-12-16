@@ -51,10 +51,11 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
     private readonly SemaphoreSlim admissions=new(12),transfers=new(4),messages=new(4),speedTests=new(1),probeSlots=new(8),probePulse=new(0,1);
     private readonly ConcurrentDictionary<int,Task> handlers=new();
     private readonly ConcurrentDictionary<string,NearbyDevice> candidates=new();
-    private sealed record Health(bool Online,DateTimeOffset CheckedAt,int Failures=0);
+    private sealed record Health(bool Online,DateTimeOffset CheckedAt,int Failures=0,bool InferredPort=false);
     private readonly ConcurrentDictionary<string,Health> health=new();
     private int handlerId,disposed;
     private TcpListener? listener;
+    private readonly object listenerGate=new();
     private LanDiscovery? discovery;
     private Task? acceptLoop,discoveryLoop,presenceLoop;
     public bool Discoverable {get;set;}=true;
@@ -80,14 +81,29 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         if(candidates.Count>=100&&!candidates.ContainsKey(device.Identity.Id))return;
         // A broadcast cannot redirect a recently authenticated live endpoint.
         if(candidates.TryGetValue(device.Identity.Id,out var previous)&&health.TryGetValue(device.Identity.Id,out var h)&&h.Online&&DateTimeOffset.UtcNow-h.CheckedAt<DiscoveryLifetime&&
-            (previous.Address!=device.Address||previous.Port!=device.Port))return;
+            (previous.Address!=device.Address||previous.Port!=device.Port))
+        {
+            // Receiving an authenticated TCP stream proves who called, not which
+            // port they listen on. Let discovery correct a guess on that same IP.
+            if(!h.InferredPort||previous.Address!=device.Address)return;
+            if(!health.TryRemove(new KeyValuePair<string,Health>(device.Identity.Id,h)))return;
+        }
         candidates[device.Identity.Id]=device;Nearby[device.Identity.Id]=device;
         if(previous==null||previous.Address!=device.Address||previous.Port!=device.Port)WakeProbes();
         Changed?.Invoke();
     }
-    private void Authenticated(DeviceIdentity peer,string address,int port)
+    private void Authenticated(DeviceIdentity peer,string address,int port,bool incoming=false)
     {
-        var entry=new NearbyDevice(peer,address,port,DateTimeOffset.UtcNow);candidates[peer.Id]=entry;Nearby[peer.Id]=entry;health[peer.Id]=new(true,entry.SeenAt);Changed?.Invoke();
+        var now=DateTimeOffset.UtcNow;
+        bool inferred=incoming;
+        if(incoming&&health.TryGetValue(peer.Id,out var previous)&&previous is {Online:true,InferredPort:false}&&
+            now-previous.CheckedAt<DiscoveryLifetime&&candidates.TryGetValue(peer.Id,out var active))
+        {
+            if(active.Address!=address||active.Port!=port)return;
+            inferred=false;
+        }
+        var entry=new NearbyDevice(peer,address,port,now);candidates[peer.Id]=entry;Nearby[peer.Id]=entry;
+        health[peer.Id]=new(true,entry.SeenAt,InferredPort:inferred);Changed?.Invoke();
     }
     public string Presence(string id)
     {
@@ -118,15 +134,74 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             client.Client.SetSocketOption(SocketOptionLevel.Tcp,SocketOptionName.TcpKeepAliveRetryCount,3);
         }catch(Exception ex) when(ex is SocketException or PlatformNotSupportedException){}
     }
+    public void InvalidateRefusedRoute(NearbyDevice rejected)
+    {
+        string id=rejected.Identity.Id;
+        // A failed request must not evict a different, newly discovered route.
+        if(Nearby.TryGetValue(id,out var current)&&current.Address==rejected.Address&&current.Port==rejected.Port&&
+           Nearby.TryRemove(new KeyValuePair<string,NearbyDevice>(id,current)))
+        {
+            if(health.TryGetValue(id,out var prior)&&prior.CheckedAt<=rejected.SeenAt)
+                health.TryUpdate(id,new Health(false,DateTimeOffset.UtcNow),prior);
+            WakeProbes();
+            Changed?.Invoke();
+        }
+    }
+    public void ResumeListening()
+    {
+        // Replace only the passive socket after a background suspension.
+        // Established transfers are owned by separate connection handlers.
+        lock(listenerGate)
+        {
+            if(disposed!=0||Port==0)return;
+            listener?.Stop();
+            listener=null;
+            try{BindListener();}
+            catch(SocketException){/* The accept loop retries the same port. */}
+        }
+        RefreshDiscovery();
+    }
+    private TcpListener BindListener()
+    {
+        var replacement=new TcpListener(IPAddress.Any,Port);
+        try{replacement.Start(32);return listener=replacement;}
+        catch{replacement.Stop();throw;}
+    }
     private async Task AcceptLoopAsync(CancellationToken ct)
     {
-        try{while(!ct.IsCancellationRequested)
+        int delay=120;
+        while(!ct.IsCancellationRequested)
         {
-            var client=await listener!.AcceptTcpClientAsync(ct);
-            if(!LocalNetwork.IsPrivate(((IPEndPoint)client.Client.RemoteEndPoint!).Address)||!admissions.Wait(0)){client.Dispose();continue;}
-            int id=Interlocked.Increment(ref handlerId);var task=HandleAsync(client,ct);handlers[id]=task;
-            _=task.ContinueWith(_=>handlers.TryRemove(id,out var ignored),CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
-        }}catch(Exception ex) when(ex is OperationCanceledException or SocketException or ObjectDisposedException){}
+            TcpListener? current=null;
+            TcpClient? client=null;
+            try
+            {
+                lock(listenerGate)
+                {
+                    if(disposed!=0)return;
+                    current=listener??BindListener();
+                }
+                client=await current.AcceptTcpClientAsync(ct);
+                delay=120;
+                if(client.Client.RemoteEndPoint is not IPEndPoint endpoint||!LocalNetwork.IsPrivate(endpoint.Address)||!admissions.Wait(0))continue;
+                int id=Interlocked.Increment(ref handlerId);
+                var task=HandleAsync(client,ct);client=null;handlers[id]=task;
+                _=task.ContinueWith(_=>handlers.TryRemove(id,out var ignored),CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+            }
+            catch(Exception ex)when(ex is SocketException or OperationCanceledException or InvalidOperationException)
+            {
+                if(ct.IsCancellationRequested)return;
+                lock(listenerGate)
+                {
+                    if(current!=listener)continue;
+                    if(client==null&&ex is not SocketException { SocketErrorCode:SocketError.ConnectionReset or SocketError.ConnectionAborted })
+                    {current?.Stop();listener=null;}
+                }
+                await Task.Delay(delay,ct);
+                delay=Math.Min(3000,delay*2);
+            }
+            finally{client?.Dispose();}
+        }
     }
     private async Task HandleAsync(TcpClient client,CancellationToken ct)
     {
@@ -151,7 +226,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             var ip=((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString();
             var current=Nearby.GetValueOrDefault(connection.Peer.Id);
             int peerPort=current?.Address==ip?current.Port:candidates.GetValueOrDefault(connection.Peer.Id)?.Port??DefaultPort;
-            Authenticated(connection.Peer,ip,peerPort);
+            Authenticated(connection.Peer,ip,peerPort,incoming:true);
             await using(connection.Channel)
             {
                 using var firstTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);firstTimeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -192,7 +267,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
         await probeSlots.WaitAsync(ct);try
         {
             var before=health.GetValueOrDefault(id);
-            if(before is {Online:true,Failures:0}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromMilliseconds(1500))return;
+            if(before is {Online:true,Failures:0,InferredPort:false}&&DateTimeOffset.UtcNow-before.CheckedAt<TimeSpan.FromMilliseconds(1500))return;
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(2));
             try
             {
@@ -204,7 +279,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
             catch(Exception ex) when(ex is not OutOfMemoryException)
             {
                 if(ct.IsCancellationRequested||!candidates.TryGetValue(id,out var route)||route.Address!=device.Address||route.Port!=device.Port)return;
-                var failed=new Health(before is {Online:true,Failures:0},DateTimeOffset.UtcNow,(before?.Failures??0)+1);
+                var failed=new Health(before is {Online:true,Failures:0},DateTimeOffset.UtcNow,(before?.Failures??0)+1,before?.InferredPort??false);
                 // A slow probe may finish after a transfer authenticated the same device.
                 if(!(before is null?health.TryAdd(id,failed):health.TryUpdate(id,failed,before)))return;
                 if(failed is {Online:true,Failures:1})WakeProbes();
@@ -241,7 +316,7 @@ public sealed class LanService(DeviceIdentity me,ITrustStore trust,Func<IReadOnl
     public async ValueTask DisposeAsync()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
-        stop.Cancel();listener?.Stop();
+        stop.Cancel();lock(listenerGate){listener?.Stop();listener=null;}
         foreach(var task in new[]{acceptLoop,discoveryLoop,presenceLoop}.OfType<Task>())try{await task;}catch(OperationCanceledException){}
         await Task.WhenAll(handlers.Values);Pairing.Dispose();stop.Dispose();admissions.Dispose();transfers.Dispose();messages.Dispose();speedTests.Dispose();probeSlots.Dispose();probePulse.Dispose();
     }

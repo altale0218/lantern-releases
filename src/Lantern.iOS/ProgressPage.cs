@@ -156,7 +156,13 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
             yield return new("xmark.circle","取消传输","",()=>app.Message("取消传输？",job.S("name"),()=>_=app.Call(new{type="cancel",id}),"停止传输",true),Danger:true);
         if(job.S("state")=="failed")
         {
-            if(includeError)yield return new("exclamationmark.triangle","未能传输",job.S("message"));
+            if(includeError)
+            {
+                var explanation=job.S("message");
+                if(explanation.Contains("Connection refused",StringComparison.OrdinalIgnoreCase))
+                    explanation="连接被拒绝。请在对方设备上打开闪传，确认两端接入同一局域网后重试。";
+                yield return new("exclamationmark.triangle",job.S("kind")=="text"?"消息未送达":"未能传输",explanation);
+            }
             if(job.S("direction")=="send")
                 yield return new("arrow.clockwise","重试发送","",()=>
                 {
@@ -185,7 +191,7 @@ internal sealed class ProgressPage(LanternTabs app):NativeList(app,"传输进度
         string id=job.S("id");
         if(job.S("direction")=="receive"&&job.S("folder")!="")
             yield return new("trash","删除接收文件","保留传输记录",()=>app.Message("删除此任务接收的全部文件？","此操作无法撤销。",()=>_=app.Call(new{type="delete-received",id,confirmed=true}),"删除文件",true),Danger:true);
-        yield return new("trash","删除记录","保留接收文件",()=>Delete(app,[id],after),Danger:true);
+        yield return new("trash","删除记录",job.S("kind")=="text"?"仅从本机移除":job.S("direction")=="send"?"保留原文件":"保留接收文件",()=>Delete(app,[id],after),Danger:true);
     }
 }
 
@@ -197,7 +203,7 @@ internal sealed class RecordPage(LanternTabs app,string id):NativeList(app,"记�
         if(item.S("id")==""){yield return new("",[new("tray","记录已移除")]);yield break;}
         string text=item.S("chatText");
         yield return new(item.Status()+"  ·  "+item.When(),[new(text==""?"doc":"bubble.left",text==""?item.S("name"):text)]);
-        if(text!="")yield return new("",[new("doc.on.doc","复制消息","",()=>UIPasteboard.General.String=text)]);
+        if(text!="")yield return new("",[new("doc.on.doc","复制消息","",()=>UIPasteboard.General.String=text,Direct:true)]);
         yield return new("",ProgressPage.Operations(App,item).ToArray());
         yield return new("",ProgressPage.Files(App,item).ToArray());
         yield return new("",ProgressPage.Deletion(App,item,()=>NavigationController?.PopViewController(true)).ToArray());

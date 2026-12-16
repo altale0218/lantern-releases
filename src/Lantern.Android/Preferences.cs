@@ -82,7 +82,7 @@ internal sealed partial class NativeShell
             Dialog("接收文件？",$"{p.S("peer")} · {p.N("count")} 个文件\n{Bytes(p.N("total"))}\n设备身份已验证，校验后保存到：\n{host.ReceiveLocation}",null,"接收",()=>Decide(true),"拒绝",()=>Decide(false));
             return;
         }
-        if(state.S("pairInvitation") is {Length:>0} token&&token!=shownPairInvite&&owner.HasWindowFocus)
+        if(Primary&&!editing&&query==""&&state.S("pairInvitation") is {Length:>0} token&&token!=shownPairInvite&&owner.HasWindowFocus)
         {
             shownPairInvite=token;Pair(invitation:token);return;
         }

@@ -135,7 +135,7 @@ internal sealed partial class NativeShell
         footer.RemoveAllViews();
         footer.Visibility=Primary&&!keyboard?ViewStates.Visible:ViewStates.Gone;
         if(!Primary)return;
-        footer.SetBackgroundColor(surface);
+        footer.SetBackgroundColor(Color.Transparent);
         bool shortScreen=owner.Resources!.Configuration!.ScreenHeightDp<440;
         foreach(var (route,glyph,title) in new[]{("transfer","transfer","传输"),("progress","progress","进度"),("history","chat","聊天"),("settings","settings","设置")})
         {

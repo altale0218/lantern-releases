@@ -132,7 +132,7 @@ internal sealed partial class NativeShell
             card.AddView(bar,new LP(-1,Dp(12)){TopMargin=Dp(12)});
             card.AddView(Text($"{pct}%   {Bytes(u.Completed)} / {Bytes(u.Size)}"+(u.Speed>0?"  ·  "+Bytes(u.Speed)+"/s":""),13,ink));
         }
-        if(u.Detail!="")card.AddView(Text(u.Detail,14,muted),new LP(-1,-2){TopMargin=Gap(12)});
+        if(u.Detail!=""&&u.Phase!="current")card.AddView(Text(u.Detail,14,muted),new LP(-1,-2){TopMargin=Gap(12)});
         if(row.Title!="")
         {
             var action=Text(row.Title,16,u.Busy?accent:onAccent,true);

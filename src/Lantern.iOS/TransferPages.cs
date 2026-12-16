@@ -231,7 +231,12 @@ internal sealed class SendPage(LanternTabs app,JsonElement result,string preferr
         busy=true;Render();
         var sent=await App.Call(new{type="send",peerIds=ids,selectionId=result.S("selectionId")});
         busy=false;
-        if(sent.B("ok"))DismissViewController(true,()=>App.Select(1));
+        if(sent.B("ok"))DismissViewController(true,()=>
+        {
+            if(preferred!=""&&selected.Count==1&&selected.Contains(preferred)&&App.SelectedViewController is UINavigationController {TopViewController:ChatView chat}
+                &&chat.Log.ActiveKey==preferred)chat.Log.Latest();
+            else App.Select(1);
+        });
         else Render();
     }
     private string[] Recipients()=>App.Peers.Where(p=>p.B("trusted")&&p.B("online")&&selected.Contains(p.S("conversationKey"))).Select(p=>p.S("id")).ToArray();

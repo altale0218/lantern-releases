@@ -107,10 +107,13 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             _=Execute(new{type="invite-pairing",id=peerId});
         await Refresh();
     }
-    internal void Resize()
+    internal bool Resize(int top=0)
     {
         int side=Dp(Math.Max(16,(owner.Resources!.Configuration!.ScreenWidthDp-530)/2));
-        Surface.SetPadding(side,Dp(10),side,Dp(14));
+        if(Surface.PaddingLeft==side&&Surface.PaddingTop==top+Dp(10))return false;
+        Surface.SetClipToPadding(false);
+        Surface.SetPadding(side,top+Dp(10),side,Dp(14));
+        return true;
     }
     internal void Close()
     {
@@ -153,8 +156,12 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
     private EditText Field(string hint,string value,int length,InputTypes type)
     {
         Label(hint,13);
-        var f=new EditText(context){Hint=hint,Text=value,InputType=type,TextSize=17};
+        var f=new EditText(context){Hint=length switch{15=>"例如 192.168.1.10",5=>"默认 53319",_=>"输入对方显示的数字"},
+            Text=value,InputType=type,TextSize=17,SaveEnabled=false,ImportantForAutofill=ImportantForAutofill.No};
         f.SetSingleLine(true);f.SetFilters([new InputFilterLengthFilter(length)]);
+        f.ImeOptions=length==8?Android.Views.InputMethods.ImeAction.Done:Android.Views.InputMethods.ImeAction.Next;
+        f.SetHintTextColor(dark?Color.Rgb(168,178,194):Color.Rgb(91,102,117));
+        f.BackgroundTintList=Android.Content.Res.ColorStateList.ValueOf(tint);
         f.SetTextColor(tint);f.SetMinHeight(Dp(48));
         body.AddView(f,new LinearLayout.LayoutParams(-1,-2));return f;
     }
@@ -206,7 +213,9 @@ internal sealed class NativePanels(Activity owner,AppController controller,Actio
             var ip=Field("对方局域网地址",address,15,InputTypes.ClassText|InputTypes.TextVariationVisiblePassword|InputTypes.TextFlagNoSuggestions);
             var endpoint=Field("传输端口",port,5,InputTypes.ClassNumber);
             var pin=Field("8 位匹配码","",8,InputTypes.ClassNumber);
-            pin.Gravity=GravityFlags.Center;pin.Typeface=Typeface.Monospace;pin.LetterSpacing=.12f;
+            pin.Gravity=GravityFlags.Center;pin.Typeface=Typeface.Monospace;
+            pin.TextChanged+=(_,_)=>pin.LetterSpacing=pin.Text?.Length>0?.12f:0;
+            if(address!="")pin.RequestFocus();
             ActionButton("连接",async ()=>
             {
                 address=ip.Text?.Trim()??"";port=endpoint.Text??"";

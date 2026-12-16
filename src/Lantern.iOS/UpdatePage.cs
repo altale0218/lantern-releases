@@ -23,9 +23,7 @@ internal sealed class UpdatePage(LanternTabs app):NativeList(app,"更新中心")
         running=true;
         try
         {
-            var result=await App.Call(new{type,source});
-            if(result.B("ok")&&ViewIfLoaded?.Window!=null&&type=="altstore-copy")
-                App.Message("已复制","可在 AltStore 的来源页粘贴订阅链接。");
+            await App.Call(new{type,source});
         }
         finally{running=false;if(ViewIfLoaded?.Window!=null)Render();}
     }
@@ -63,29 +61,55 @@ internal sealed class UpdatePage(LanternTabs app):NativeList(app,"更新中心")
                 if(valid&&probe.N("attempts")>0)details+=$"\n采样失败 {probe.S("failures")}/{probe.S("attempts")}"+
                     (probe.S("variation")==""?"":"  ·  波动 "+probe.S("variation")+"%");
                 choices.Add(new("network",UpdateDisplay.SourceName(id)+(probe.B("recommended")?"  ·  推荐":""),details,
-                    valid?()=>_=Run("altstore-choose",id):null,Color:valid?App.Accent:UIColor.SecondaryLabel));
+                    valid?()=>_=Run("altstore-choose",id):null,Color:valid?App.Accent:UIColor.SecondaryLabel,Direct:true));
             }
             if(u.Phase=="choosing")choices.Add(new("arrow.clockwise","重新检测","",()=>_=Run("ota-check"),Direct:true));
-            choices.Add(new("info.circle","线路如何选择","优先比较版本、可用性和速度。每条线路试读 3 次，合计最多 1.5 MiB，无需定位。采样失败不代表网络丢包。"));
-            yield return new("AltStore Classic",choices.ToArray(),"确认后会记住线路，可在备用方式里更换。");
+            yield return new("选择订阅源",choices.ToArray(),"每条线路采样 3 次，合计最多 1.5 MiB。可在备用方式中更换。");
         }
-        else
+        else if(u.Newer)
         {
-            if(u.Newer)
-                yield return new("新版内容",[new("doc.text","闪传 "+u.Version,UpdateDisplay.Lines(u.Notes,u.Version)[0],
-                    ()=>Push(new ReleaseNotesPage(App,u.Version,u.Notes)))]);
-            var subscription=new List<Row>
-            {
-                new("plus.circle","在 AltStore 添加源",UpdateDisplay.SourceName(Settings.S("updateSource")),()=>_=Run("altstore-source"),Direct:true),
-                new("doc.on.doc","复制订阅链接","",()=>_=Run("altstore-copy"),Direct:true)
-            };
-            if(u.Phase=="available")subscription.Add(new("arrow.clockwise","重新检查","",()=>_=Run("ota-check"),Direct:true));
-            yield return new("AltStore Classic",subscription.ToArray(),"使用原 Apple 账户重签，保持 AltServer 可连接。");
+            var release=new List<Row>{new("doc.text","新版内容",UpdateDisplay.Lines(u.Notes,u.Version)[0],
+                ()=>Push(new ReleaseNotesPage(App,u.Version,u.Notes)))};
+            if(u.Phase=="available")release.Add(new("arrow.clockwise","重新检查","",()=>_=Run("ota-check"),Direct:true));
+            yield return new("",release.ToArray());
         }
-        var about=new List<Row>{new("doc.text","更新日志","当前版本 "+AppRelease.Version,
+
+        var links=new List<Row>{new("clock.arrow.circlepath","本版更新日志","",
             ()=>Push(new ReleaseNotesPage(App,AppRelease.Version,AppRelease.Notes)))};
-        if(!Selecting)about.Add(new("externaldrive","备用方式","切换更新源或手动保存 IPA",()=>Push(new BackupUpdatePage(App))));
-        yield return new("版本与设置",about.ToArray());
+        if(!Selecting)
+        {
+            links.Add(new("point.3.connected.trianglepath.dotted","AltStore 订阅",UpdateDisplay.SourceName(Settings.S("updateSource")),
+                ()=>Push(new SubscriptionPage(App))));
+            links.Add(new("externaldrive","备用方式","切换更新源或保存 IPA",()=>Push(new BackupUpdatePage(App))));
+        }
+        yield return new("",links.ToArray());
+    }
+}
+
+internal sealed class SubscriptionPage(LanternTabs app):NativeList(app,"AltStore 订阅")
+{
+    protected override bool ShowDisclosure=>false;
+    private bool running;
+    private async void Run(string type)
+    {
+        if(running)return;
+        running=true;
+        try
+        {
+            var result=await App.Call(new{type});
+            if(result.B("ok")&&type=="altstore-copy"&&ViewIfLoaded?.Window!=null)
+                App.Message("已复制","在 AltStore 的来源页粘贴订阅链接即可添加。");
+        }
+        finally{running=false;}
+    }
+    protected override IEnumerable<Group> Build()
+    {
+        string source=Settings.S("updateSource");
+        yield return new("当前线路",[new("network",UpdateDisplay.SourceName(source),"AltStore Classic · 测试版")]);
+        yield return new("添加订阅",[
+            new("plus.circle","在 AltStore 中添加","",()=>Run("altstore-source"),Color:App.Accent),
+            new("doc.on.doc","复制订阅链接","",()=>Run("altstore-copy"))],
+            "已添加过此来源的设备无需重复添加。安装时请保持 AltServer 可连接，并使用原 Apple 账户。");
     }
 }
 
@@ -164,7 +188,7 @@ internal sealed class UpdateCardCell:UITableViewCell
         var background=UIBackgroundConfiguration.ListGroupedCellConfiguration;
         background.BackgroundColor=app.Accent.ColorWithAlpha(.095f);
         BackgroundConfiguration=background;
-        title.Text=u.Title;title.TextColor=UIColor.Label;
+        title.Text=u.Phase=="choosing"?"选择更新线路":u.Title;title.TextColor=UIColor.Label;
         title.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.BoldSystemFontOfSize(21*app.FontScale));
         version.Font=detail.Font=size.Font=UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize(14*app.FontScale));
         version.Text=u.VersionLine;
@@ -184,7 +208,8 @@ internal sealed class UpdateCardCell:UITableViewCell
         size.Text=u.HasProgress?$"{u.Ratio:P0}   {Bytes(u.Completed)} / {Bytes(u.Size)}"+(u.Speed>0?"  ·  "+Bytes(u.Speed)+"/s":""):
             UpdateDisplay.SourceName(u.Origin)+"  ·  "+Bytes(u.Size);
         meter.Hidden=!u.HasProgress;meter.ProgressTintColor=app.Accent;meter.Progress=(float)u.Ratio;
-        detail.Text=u.Detail;detail.Hidden=u.Detail=="";
+        detail.Text=u.Detail;
+        detail.Hidden=u.Detail==""||u.Phase=="current"&&!u.Detail.StartsWith("IPA ")&&!u.Detail.Contains("失败")&&!u.Detail.Contains("取消");
         perform=label==""?null:action;
         button.Hidden=perform==null;
         var config=UIButtonConfiguration.FilledButtonConfiguration;

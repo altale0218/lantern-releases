@@ -29,6 +29,7 @@ try {
         Run 'Lantern.SpeedTests'
         Run 'Lantern.SecurityTests'
         Run 'Lantern.ChatTests' @((Join-Path $ArtifactsDirectory 'fixtures/chat'))
+        Run 'Lantern.ChatTests' @((Join-Path $ArtifactsDirectory 'fixtures/apple-chat'),'--apple')
         Run 'Lantern.PairingTests' @((Join-Path $ArtifactsDirectory 'fixtures/pairing'))
         Run 'Lantern.PairingTests' @('--matrix',(Join-Path $ArtifactsDirectory 'fixtures/matrix'))
         Run 'Lantern.OtaTests' @('--preferences',(Join-Path $ArtifactsDirectory 'fixtures/preferences'))
