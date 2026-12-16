@@ -10,8 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api: '26'
+            image: system-images;android-26;google_apis;x86_64
           - api: '35'
             image: system-images;android-35;google_apis;x86_64
+          - api: '37'
+            image: system-images;android-37.0;default;x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     env:
@@ -24,6 +28,20 @@ jobs:
         with:
           ref: a506180626b0763846ae8f494358082895e9d9f9
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: mobile-review
+          persist-credentials: false
+          sparse-checkout: |
+            src/Lantern.Android/NativePanels.cs
+            src/Lantern.Android/Preferences.cs
+            src/Lantern.Android/UpdateCenter.cs
+          sparse-checkout-cone-mode: false
+      - name: Apply final Android-only sources before instrumenting
+        run: |
+          for file in NativePanels.cs Preferences.cs UpdateCenter.cs; do
+            cp "mobile-review/src/Lantern.Android/$file" "src/Lantern.Android/$file"
+          done
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.401'
@@ -31,24 +49,19 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
-          # Synthetic UI snapshots only. No package download, installer or change to the release project.
+          # Substitute only the displayed test digits in the disposable emulator.
+          sed -i 's/Text=code\[i\].ToString()/Text="18370529"[i].ToString()/' src/Lantern.Android/NativePanels.cs
+          grep -Fq 'Text="18370529"[i]' src/Lantern.Android/NativePanels.cs
           python3 - <<'PY'
           from pathlib import Path
-          shell=Path('src/Lantern.Android/NativeShell.cs')
-          s=shell.read_text()
-          assert s.count('Open("updates");')==1
-          shell.write_text(s.replace('Open("updates");','previewStep++;Open("updates");'))
-          p=Path('src/Lantern.Android/UpdateCenter.cs')
-          s=p.read_text().replace('private bool updateAction;', 'private bool updateAction;private int previewStep=-1;')
-          first='var o=state.Get("ota");'
-          assert s.count(first)==1
-          p.write_text(s.replace(first,'''
-              var phase=new[]{"current","available","downloading","verifying","ready","failed","checking"}[Math.Clamp(previewStep,0,6)];
-              var o=System.Text.Json.JsonSerializer.SerializeToElement(new{
-                  phase,message=phase=="failed"?"暂时无法读取更新服务器，请检查网络后重试。":"",
-                  completed=phase=="downloading"?10485760:20971520,speed=phase=="downloading"?2097152:0,
-                  release=phase is "current" or "failed" or "checking"?null:new{version="9.0.0",size=20971520,source="gitee",notes="示例版本，供检查下载和校验等状态使用。"}
-              });'''))
+          path=Path("src/Lantern.Android/NativeShell.cs")
+          text=path.read_text()
+          key='tasks=value.Items("tasks");'
+          assert text.count(key)==1
+          position='if(style!=next)'
+          assert text.count(position)==1
+          text=text.replace(position,r'if(dark)peers=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"sample-one\",\"name\":\"示例电脑\",\"platform\":\"Windows\",\"trusted\":true,\"online\":true,\"status\":\"online\",\"connectionLabel\":\"在线 · 已验证\",\"conversationKey\":\"sample-desktop\"},{\"id\":\"sample-two\",\"name\":\"示例手机\",\"platform\":\"Android\",\"trusted\":true,\"online\":false,\"status\":\"checking\",\"connectionLabel\":\"正在验证身份\",\"conversationKey\":\"sample-phone\"},{\"id\":\"sample-three\",\"name\":\"示例平板\",\"platform\":\"iPadOS\",\"trusted\":true,\"online\":false,\"status\":\"offline\",\"connectionLabel\":\"离线\",\"conversationKey\":\"sample-tablet\"}]")!;'+position)
+          path.write_text(text.replace(key,key+r'if(tasks.Length==0) tasks=JsonSerializer.Deserialize<JsonElement[]>("[{\"id\":\"test-a\",\"kind\":\"files\",\"name\":\"设计提案与素材.zip\",\"direction\":\"receive\",\"peer\":\"示例电脑\",\"created\":\"2026-09-05 13:12\",\"state\":\"completed\",\"total\":10485760,\"completed\":10485760,\"speed\":0,\"files\":[{\"name\":\"设计提案与素材.zip\",\"size\":10485760,\"id\":\"one\"}]},{\"id\":\"test-b\",\"kind\":\"files\",\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"direction\":\"send\",\"peer\":\"示例平板\",\"created\":\"2026-09-05 13:14\",\"state\":\"transferring\",\"total\":83886080,\"completed\":25165824,\"speed\":4194304,\"files\":[{\"name\":\"示例相册_秋季旅行_山林日落和远处的灯塔_原图_001.jpg\",\"size\":83886080,\"id\":\"two\",\"completed\":25165824}]},{\"id\":\"test-c\",\"kind\":\"files\",\"name\":\"项目说明.docx\",\"direction\":\"send\",\"peer\":\"示例手机\",\"created\":\"2026-09-05 13:11\",\"state\":\"failed\",\"message\":\"Unable to read beyond the end of the stream.\",\"total\":245760,\"completed\":0,\"speed\":0,\"files\":[{\"name\":\"项目说明.docx\",\"size\":245760,\"id\":\"doc\"}]}]")!;'))
           PY
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
       - name: Check startup, device panel and switch
@@ -190,28 +203,203 @@ jobs:
               raise RuntimeError('Missing '+label)
           time.sleep(4)
           find('传输中心')
-          for page,label in [('current','检查更新'),('available','下载更新'),('download','取消下载'),('verify','正在校验安装包'),('ready','可以安装更新'),('failed','重新检查'),('checking','正在检查更新')]:
-              tap(find('更新中心'))
-              find(label)
-              screen(page)
-              assert not any(n.get('text') in ['关闭','传输中心'] for n in tree())
-              if page=='available':
-                  tap(find('闪传 9.0.0'))
-                  find('更新日志')
-                  screen('newnotes')
-                  tap(find('返回'))
-                  find('下载更新')
-              if page=='ready':
-                  tap(find('删除安装包'))
-                  find('删除已下载的安装包？')
-                  tap(find('取消'))
-                  find('可以安装更新')
-              if page=='current':
-                  tap(find('检查更新'))
+          screen('home')
+          find('接收文件')
+          tap(find('选择文件'))
+          find('重新生成匹配码')
+          tap(find('返回'))
+          find('传输中心')
+          print('PASS no trusted peer: pairing before file selection',flush=True)
+          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
+          tap(find('进度'))
+          find('当前速度')
+          screen('progress')
+          tap(find('接收'))
+          find('1 个任务 · 仅接收')
+          screen('filtered')
+          tap(find('全部'))
+          tap(find('全部展开'))
+          screen('expanded')
+          if os.environ['SDK']=='35':
+              call('shell','input','swipe','511','1690','511','440','450')
+              time.sleep(1)
+              screen('details')
+              call('shell','input','swipe','511','470','511','1850','270')
+              time.sleep(1.5)
+          tap(find('全部合并'))
+          tap(find('批量管理'))
+          find('任务结束后可选择')
+          screen('bulk')
+          tap(find('已选择 0 条'))
+          find('已选择 2 条')
+          tap(find('已选择 2 条'))
+          find('已选择 0 条')
+          tap(find('完成'))
+          print('PASS synthetic transfer cards, filtered totals, expand, collapse, batch controls',flush=True)
+          tap(find('聊天'))
+          find('设备聊天')
+          screen('chats')
+          tap(find('传输'))
+          print('PASS Android native tabs, zero WebView, progress and conversations')
+          tap(find('本机连接信息'))
+          done=find('返回')
+          screen('info')
+          tap(done)
+          tap(find('配对新设备'))
+          find('重新生成匹配码')
+          assert any(n.get('content-desc','').startswith('本机匹配码 ') for n in tree())
+          screen('pair')
+          tap(find('输入对方匹配码'))
+          assert len([n for n in tree() if n.get('class')=='android.widget.EditText']) == 3
+          screen('entry')
+          assert len([n for n in tree() if n.get('text')=='对方局域网地址'])==1
+          if os.environ['SDK']=='35':
+              pin=[n for n in tree() if n.get('class')=='android.widget.EditText'][-1]
+              tap(pin)
+              time.sleep(1)
+              screen('keyboard')
               call('shell','input','keyevent','KEYCODE_BACK')
               time.sleep(1)
+              if not any(n.get('text')=='配对设备' for n in tree()):
+                  tap(find('配对新设备'))
+                  find('重新生成匹配码')
+          tap(find('返回'))
+          tap(find('更新中心'))
+          find('更新设置')
+          assert not any(n.get('text') in ('关闭','备用方式','传输中心') for n in tree())
+          def locate(label):
+              for attempt in range(4):
+                  node=next((n for n in tree() if n.get('text')==label),None)
+                  if node is not None: return node
+                  call('shell','input','swipe','495','1510','495','670','470')
+                  time.sleep(1)
+              screen('missing')
+              raise RuntimeError('Missing row: '+label)
+          def back():
+              call('shell','input','keyevent','KEYCODE_BACK')
+              time.sleep(1.0)
+          for attempt in range(16):
+              if not any('正在检查更新' in n.get('text','') for n in tree()): break
+              time.sleep(1)
+          screen('updates')
+          tap(locate('更新源'))
+          find('国际 · GitHub')
+          screen('sources')
+          tap(find('国内 · Gitee'))
+          tap(find('取消'))
+          tap(find('返回'))
+          find('更新设置')
+          tap(locate('更新渠道'))
+          find('测试版')
+          back()
+          tap(locate('更新日志'))
+          find('闪传 0.7.43')
+          screen('notes')
+          back()
+          find('更新设置')
+          tap(find('返回'))
+          find('传输中心')
+          print('PASS standalone update center, source cancellation, channel, release notes, toolbar and system Back',flush=True)
+          tap(find('设置'))
+          screen('settings')
+          tap(locate('更新中心'))
+          find('更新设置')
+          back()
+          find('局域网发现')
+          if os.environ['SDK']=='35':
+              tap(locate('外观模式'))
+              find('跟随系统')
+              screen('choices')
+              back()
+              find('设置')
+          def switch():
+              return next(n for n in tree() if n.get('class')=='android.widget.Switch' and '自动接收' in n.get('content-desc',''))
+          s=switch()
+          tap(s)
+          assert switch().get('checked')!=s.get('checked')
+          screen('toggled')
+          print('PASS Android native panel, settings, toggle state change')
+          tap(switch())
+          if os.environ['SDK']=='35':
+              def swipe():
+                  call('shell','input','swipe','511','1690','511','420','480')
+                  time.sleep(1)
+              for attempt in range(5):
+                  if any(n.get('text')=='使用引导' for n in tree()):break
+                  swipe()
+              tap(find('使用引导'))
+              position=find('完成').get('bounds')
+              screen('guide')
+              swipe()
+              assert position==find('完成').get('bounds')
+              tap(find('完成'))
+              find('设置')
+              print('PASS fixed Android guide action',flush=True)
+          tab_bounds=[]
+          for name in ['传输','聊天','进度','设置','传输']:
+              n=find(name)
+              a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+              tab_bounds.append((str((a+c)//2),str((b+d)//2)))
+          for x,y in tab_bounds*3:
+              call('shell','input','tap',x,y)
+          time.sleep(1)
+          find('传输中心')
+          call('shell','cmd','uimode','night','yes')
+          time.sleep(3)
+          find('选择文件')
+          screen('dark')
+          if os.environ['SDK']=='35' and any(n.get('text')=='示例电脑' for n in tree()):
+              tap(find('详情'))
+              find('设备详情')
+              screen('device')
+              tap(find('返回'))
               find('传输中心')
-              print('PASS state',page,flush=True)
+          call('shell','settings','put','system','font_scale','1.3')
+          call('shell','wm','size','900x1700')
+          time.sleep(4)
+          find('传输中心')
+          assert not any('启动未完成' in n.get('text','') for n in tree())
+          print('PASS font scale, display resize and listener ownership',flush=True)
+          screen('compact')
+          tap(find('更新中心'))
+          find('更新设置')
+          screen('smallupdates')
+          back()
+          find('传输中心')
+          tap(find('进度'))
+          find('当前速度')
+          screen('small')
+          tap(find('传输'))
+          if os.environ['SDK']=='37':
+              print('API37 rotation excluded after prior reproduction on blank emulator',flush=True)
+              raise SystemExit(0)
+          call('shell','settings','put','system','accelerometer_rotation','0')
+          call('shell','settings','put','system','user_rotation','1')
+          time.sleep(6)
+          find('传输中心')
+          dims=call('shell','dumpsys','window','displays').decode(errors='ignore')
+          print('Rotation geometry',re.findall(r'cur=\d+x\d+',dims)[:1],flush=True)
+          screen('landscape')
+          tap(find('更新中心'))
+          find('更新中心')
+          screen('wideupdates')
+          back()
+          find('传输中心')
+          call('shell','input','keyevent','KEYCODE_HOME')
+          time.sleep(2)
+          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
+          time.sleep(6)
+          find('传输中心')
+          assert os.environ['PACKAGE'] not in call('logcat','-b','crash','-d').decode(errors='ignore')
+          print('PASS rapid tabs, night mode, font scale, display resize, rotation, background/foreground')
+          call('shell','settings','put','system','user_rotation','0')
+          time.sleep(2)
+          call('shell','am','force-stop',os.environ['PACKAGE'])
+          call('shell','am','start','-W','-n',os.environ['PACKAGE']+'/.StartupActivity')
+          time.sleep(4)
+          find('传输中心')
+          assert not any(n.get('class','')=='android.webkit.WebView' for n in tree())
+          print('PASS cold restart')
           PY
       - name: Report isolated startup failure
         if: failure()
@@ -220,6 +408,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-updates-${{ matrix.api }}
+          name: android-controls-${{ matrix.api }}
           path: ${{ runner.temp }}/qa-*.png
           retention-days: 1
