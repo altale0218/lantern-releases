@@ -223,25 +223,67 @@ internal sealed partial class NativeShell
             yield return new("",editing?"select":"task",extra.Length>0?"open":"closed",editing&&!job.Done()?null:()=>
             {
                 if(editing){Select(job);return;}
-                if(!expanded.Remove(id))expanded.Add(id);Render();
+                ChangeDetails([id]);
             },Kind:"task",Marked:editing&&chosen.Contains(id),Transfer:card);
-            for(int i=0;i<extra.Length;i++)yield return extra[i] with{Nested=true,Last=i==extra.Length-1};
+            for(int i=0;i<extra.Length;i++)yield return extra[i] with{Nested=true,TaskId=id,Last=i==extra.Length-1};
         }
         if(jobs.Length>visible.Length)yield return new("","加载更多任务",$"剩余 {jobs.Length-visible.Length} 项",()=>{progressLimit+=ProgressSummary.PageSize;Render();});
     }
     private void FilterProgress(string direction)
     {
-        filter=direction;chosen.Clear();progressLimit=ProgressSummary.PageSize;Render();
+        FinishDetails();filter=direction;chosen.Clear();progressLimit=ProgressSummary.PageSize;Render();
     }
     private void ExpandTasks()
     {
         var visible=ProgressSummary.Filtered(tasks,filter).Take(progressLimit).ToArray();
-        bool collapse=visible.Any(t=>expanded.Contains(t.S("id")));
-        foreach(var t in visible)
+        ChangeDetails(visible.Select(t=>t.S("id")).ToArray());
+    }
+    private readonly HashSet<string> movingDetails=[];
+    private Android.Animation.ValueAnimator? detailMotion;
+    private float detailFraction=1;
+    private bool collapsing;
+    private void FinishDetails()
+    {
+        var active=detailMotion;
+        detailMotion=null;
+        if(active!=null)
         {
-            if(collapse)expanded.Remove(t.S("id"));else expanded.Add(t.S("id"));
+            active.RemoveAllUpdateListeners();
+            active.RemoveAllListeners();
+            active.Cancel();
+            active.Dispose();
         }
+        if(collapsing)expanded.ExceptWith(movingDetails);
+        movingDetails.Clear();detailFraction=1;collapsing=false;
+    }
+    private void ChangeDetails(string[] ids)
+    {
+        FinishDetails();
+        collapsing=ids.Any(expanded.Contains);
+        foreach(string id in ids)
+            if(collapsing?expanded.Contains(id):expanded.Add(id))movingDetails.Add(id);
+        if(!canAnimate||!Android.Animation.ValueAnimator.AreAnimatorsEnabled()||!list.IsShown||movingDetails.Count==0)
+        {FinishDetails();Render();return;}
+        detailFraction=collapsing?1:0;
+        var motion=detailMotion=Android.Animation.ValueAnimator.OfFloat(0f,1f)!;
+        motion.SetDuration(collapsing?155:205);
+        motion.SetInterpolator(new Android.Views.Animations.AccelerateDecelerateInterpolator());
+        void Frame(float amount)
+        {
+            detailFraction=amount;
+            for(int i=0;i<list.ChildCount;i++)
+                if(list.GetChildAt(i) is Holder {Item:{Nested:true,TaskId:{} id}} row&&movingDetails.Contains(id))
+                    row.RequestLayout();
+        }
+        motion.Update+=(_,_)=>{
+            if(detailMotion==motion&&!disposed)Frame(collapsing?1-motion.AnimatedFraction:motion.AnimatedFraction);
+        };
+        motion.AnimationEnd+=(_,_)=>{
+            if(detailMotion!=motion||disposed)return;
+            Frame(1);FinishDetails();Render();
+        };
         Render();
+        motion.Start();
     }
 
     private IEnumerable<Row> Operations(JsonElement t)
@@ -264,7 +306,7 @@ internal sealed partial class NativeShell
         if(!t.Done())yield break;
         if(t.S("direction")=="receive"&&t.S("folder")!="")
         {
-            yield return new("folder","打开接收文件","",()=>_=Call(new{type="open-folder",id}),"compact");
+            yield return new("folder",t.S("folder").StartsWith("lantern-public:")?"打开保存目录":"查看旧版文件","",()=>_=Call(new{type="open-folder",id}),"compact");
             if(!t.S("folder").StartsWith("lantern-public:"))
                 yield return new("update","导出到手机公共目录","",()=>_=Call(new{type="export-received",id}));
             yield return new("trash","删除接收文件","保留传输记录",()=>Confirm("删除此任务全部接收文件？","此操作无法撤销。","删除文件",()=>_=Call(new{type="delete-received",id,confirmed=true})),"danger");
@@ -281,7 +323,10 @@ internal sealed partial class NativeShell
         bool ready=picked||t.Done()&&!f.B("deleted");
         string label=f.B("deleted")?"已删除":!picked&&!t.Done()?Bytes(f.N("completed"))+" / "+Bytes(f.N("size")):Bytes(f.N("size"));
         if(ready&&(thumb||doc))label+=thumb?" · 缩略图":" · 预览";
-        return new(image?"photo":"file",name,label,ready&&(thumb||doc)?()=>_=Preview(f,t,picked,thumb):null,"compact",
+        bool open=ready&&!picked&&t.S("direction")=="receive"&&t.S("state")=="completed"&&t.S("folder").StartsWith("lantern-public:");
+        if(open&&!thumb&&!doc)label+=" · 打开文件";
+        return new(image?"photo":"file",name,label,ready&&(thumb||doc)?()=>_=Preview(f,t,picked,thumb):
+            open?()=>_=Call(new{type="open-file",id=t.S("id"),fileId=f.S("id")}):null,"compact",
             Preview:preview,File:f.B("hasPreview")?f.S("id"):null,TaskId:t.S("id"));
     }
     private async Task Preview(JsonElement f,JsonElement t,bool picked,bool thumb)

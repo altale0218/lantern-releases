@@ -1,4 +1,9 @@
 <Project>
+  <!-- Windows identifies listeners by executable path. Keep test runs on the
+       same dotnet host when output directories change between builds. -->
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and $(MSBuildProjectName.EndsWith('Tests'))">
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>

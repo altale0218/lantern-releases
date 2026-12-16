@@ -175,7 +175,7 @@ internal sealed partial class NativeShell
             if(task.ValueKind!=System.Text.Json.JsonValueKind.Object)return card;
             foreach(var action in Operations(task))Add(action.Title,action.Tap!);
             if(!open&&job.State=="completed"&&!job.Sent&&task.S("folder")!="")
-                Add("打开文件",()=>_=Call(new{type="open-folder",id=job.Id}));
+                Add(task.S("folder").StartsWith("lantern-public:")?"保存目录":"查看文件",()=>_=Call(new{type="open-folder",id=job.Id}));
             Add(open?"收起详情":"文件详情",row.Tap!);
         }
         card.AddView(actions,new LP(-1,-2){TopMargin=Dp(3)});

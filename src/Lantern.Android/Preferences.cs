@@ -93,7 +93,7 @@ internal sealed partial class NativeShell
             void Seen(){prefs.Edit()!.PutBoolean("seen",true)!.Apply();_=Call(new{type="release-seen"});}
             if(!prefs.GetBoolean("seen",false))
                 Dialog("欢迎使用闪传","同一网络，文件轻松互传\n\n1   在另一台设备上打开闪传。\n2   输入匹配码，在两端核对确认。\n3   选择文件与接收设备，进度页可查看或重试。\n\n接收文件会保存在手机公共目录。",null,"查看引导",()=>{Seen();Open("guide");},"跳过引导",Seen);
-            else Dialog("已更新至 "+AppRelease.Version,UpdateDisplay.Lines(AppRelease.Notes,AppRelease.Version)[0],null,"查看日志",()=>{Seen();ShowReleaseNotes(AppRelease.Version,AppRelease.Notes);},"开始使用",Seen);
+            else ReleaseNotice(true);
             return;
         }
         if(!wifiNotice&&state.Get("connection").B("needsConnection"))
@@ -103,9 +103,10 @@ internal sealed partial class NativeShell
             return;
         }
         var ota=state.Get("ota");var release=ota.Get("release");
-        if(Primary&&!editing&&ota.S("phase") is "available" or "ready" && updateSeen.Add(release.S("sha256")))
+        if(page=="transfer"&&!editing&&!keyboard&&owner.HasWindowFocus&&
+            ota.S("phase") is "available" or "ready"&&Remind(release.S("version")))
         {
-            Dialog(ota.S("phase")=="ready"?"更新已就绪":"发现新版本","闪传 "+release.S("version")+"  ·  "+Bytes(release.N("size")),null,"查看更新",Updates,"稍后");return;
+            ReleaseNotice(false,UpdateDisplay.From(ota));return;
         }
         if(!invited&&settings.B("transferNotifications")&&tasks.Any(t=>!t.Done()&&t.S("kind")!="text"))
         {invited=true;notifications.InvitePermission();}

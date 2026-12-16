@@ -21,9 +21,8 @@ internal sealed partial class NativeShell
     }
     private IEnumerable<Row> ReleaseNotes()
     {
-        yield return new("","闪传 "+logVersion,Kind:"section");
-        foreach(string line in UpdateDisplay.Lines(logBody,logVersion))
-            yield return new("",line,Kind:"compact");
+        var paragraphs=NoteText(logBody,logVersion);
+        yield return new("",string.Join("\n\n",paragraphs),logVersion,Kind:"article");
     }
     private async Task UpdateCommand(string type)
     {
@@ -47,14 +46,13 @@ internal sealed partial class NativeShell
     {
         var o=state.Get("ota");
         var release=o.Get("release");
-        if(release.S("sha256")!="")updateSeen.Add(release.S("sha256"));
+        if(release.S("sha256")!="")updateSeen.Add(release.S("version"));
         var u=UpdateDisplay.From(o);
         string source=settings.S("updateSource"),channel=settings.S("updateChannel");
         yield return new("","",Kind:"updatehero",Update:u,TaskId:source+channel);
         if(u.Newer)
         {
-            yield return new("","新版内容",Kind:"section");
-            yield return new("file","闪传 "+u.Version,UpdateDisplay.Lines(u.Notes,u.Version)[0],
+            yield return new("file","新版更新日志",NoteText(u.Notes,u.Version)[0],
                 ()=>ShowReleaseNotes(u.Version,u.Notes),"link");
             if(u.Phase=="available")
                 yield return new("refresh","重新检查","",()=>_=UpdateCommand("ota-check"),"compact");

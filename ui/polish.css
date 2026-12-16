@@ -1028,6 +1028,16 @@
 @keyframes paired-arrival{from{transform:scale(.84);opacity:.45}to{transform:none;opacity:1}}
 
 /* Transfer home: give the file picker priority and keep device actions close. */
+.notice-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 18px}
+.modal .notice-heading h2,.modal .notice-heading .release-kicker{margin:0}
+.modal .notice-heading .release-kicker{border-radius:999px;padding:5px 12px;line-height:1.5;font-weight:500;color:var(--accent);background:var(--accent-soft)}
+:root .release-notes.notice-copy{
+ white-space:normal;border:none;border-radius:18px;background:var(--bg);padding:18px 20px;
+ font-size:calc(15px * var(--font-scale,1));line-height:1.75;max-height:min(44vh,420px);overflow:auto;
+}
+:root .notice-copy p{font:inherit;letter-spacing:0;color:var(--text);margin:0;overflow-wrap:anywhere}
+:root .notice-copy p+p{margin-top:.85em}
+:root .modal .notice-copy{margin-block:12px 20px}
 :root[data-platform="Windows"][data-secondary="false"] .topbar .breadcrumb{line-height:calc(28px * var(--font-scale,1))}
 :root[data-platform="Windows"] .topbar .home-title{display:block;margin:0;color:var(--text);font-size:calc(22px * var(--font-scale,1));font-weight:600;letter-spacing:0}
 :root[data-platform="Windows"][data-page="transfer"] .topbar-actions{gap:12px;flex-wrap:wrap}
