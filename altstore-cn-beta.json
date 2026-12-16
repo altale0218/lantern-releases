@@ -12,6 +12,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.7.50",
+          "buildVersion": "83",
+          "date": "2026-12-16",
+          "localizedDescription": "闪传 Lantern 0.7.50 测试版\n\n- 调整传输进度字号。展开详情与切换收发筛选时，列表平滑过渡。\n- Windows 使用原生桌面界面，重做侧栏、滚动条与选项菜单。\n- 三端支持就地操作消息。短聊天从顶部开始显示，优化移动端设备列表和刷新图标。\n- Android versionCode 83，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
+          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.50/Lantern-iOS.ipa",
+          "size": 18220465,
+          "minOSVersion": "17.0",
+          "sha256": "0575852e5a095fb94d36814ca89f9b7bd41a0c9139ccdf718736f5a90c4da21e"
+        },
+        {
           "version": "0.7.49",
           "buildVersion": "82",
           "date": "2026-12-16",
@@ -60,23 +70,13 @@
           "size": 18054637,
           "minOSVersion": "17.0",
           "sha256": "5b604f986c3ee33fe3fce800f1f5f4e760ee647ee402e29d64391c44578d40e9"
-        },
-        {
-          "version": "0.7.44",
-          "buildVersion": "77",
-          "date": "2026-12-16",
-          "localizedDescription": "闪传 Lantern 0.7.44 测试版\n\n- iPad 聊天采用单一设备列表和右侧会话，窄窗口自动切换单栏。iPhone 调整搜索栏边界和聊天标题空间。\n- 新消息使用原生发送动效，时间和送达状态移至气泡外，支持减弱动态效果。\n- 精简 Apple 更新中心，分开本版更新日志、AltStore 订阅与备用下载。\n- Android 列表可滚入上下导航栏下方，加入局部模糊过渡并为末项和系统手势留出空间。\n- 恢复前台时检查接收监听。连接被拒绝时刷新设备地址并在发送内容之前尝试一次重连，保留身份与回执校验。\n- Android versionCode 77，Windows 手动确认安装。\n\r\nAltStore Classic 订阅源\r\n- [国内 · Gitee](https://raw.giteeusercontent.com/altalatic/lantern-releases/raw/lantern-update-catalog/altstore-cn-beta.json)\r\n- [国际 · GitHub](https://raw.githubusercontent.com/altale0218/lantern-releases/lantern-update-catalog/altstore-beta.json)\r\n闪传会记住线路。可在备用方式中手动切换，已有订阅请在 AltStore 中管理。",
-          "downloadURL": "https://gitee.com/altalatic/lantern-releases/releases/download/v0.7.44/Lantern-iOS.ipa",
-          "size": 18036879,
-          "minOSVersion": "17.0",
-          "sha256": "77594516b0fa8df034694434961496cea1b0ce234fc59861411f881a27dea75c"
         }
       ],
       "appPermissions": {
-        "entitlements": [],
         "privacy": {
           "NSLocalNetworkUsageDescription": "闪传需要查找同一局域网的设备，进行配对、加密传输和双向测速。"
-        }
+        },
+        "entitlements": []
       },
       "subtitle": "局域网文件互传 · Gitee 国内下载"
     }
