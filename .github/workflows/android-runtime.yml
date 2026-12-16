@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 2b1dfecd59244f24582e0e2c046f90f677ddbb92
+          ref: ed1fe587f5a8621840f3d6b4a75d4a0f0a440c37
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -35,6 +35,15 @@ jobs:
         run: |
           dotnet workload install android --version 10.0.401
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          # Isolated presentation-only fixtures. No network traffic or real data in the sample rows.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("src/Lantern.Android/NativeShell.cs")
+          s=p.read_text()
+          old='state=value;peers=value.Items("devices");tasks=value.Items("tasks");'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,old+'''var sample=JsonSerializer.Deserialize<JsonElement>("""{"devices": [{"id": "sample", "name": "Studio Demo", "online": false, "trusted": true, "conversationKey": "demo", "platform": "Windows", "connectionLabel": "离线"}], "tasks": [{"id": "sample-text", "conversationKey": "demo", "kind": "text", "peer": "Studio Demo", "direction": "send", "created": "2026-01-01 10:10:00", "state": "completed", "chatText": "Demo short chat", "total": 12, "completed": 12, "files": []}, {"id": "job0", "kind": "files", "peer": "Studio Demo", "conversationKey": "example", "direction": "send", "name": "Report.txt", "state": "completed", "total": 2100000, "completed": 2100000, "created": "2026-01-01 10:11:00", "files": [{"id": "f", "name": "Report.txt", "size": 2100000, "completed": 2100000, "mime": "text/plain"}]}, {"id": "job1", "kind": "files", "peer": "Studio Demo", "conversationKey": "example", "direction": "receive", "name": "Photo.jpg", "state": "completed", "total": 2100000, "completed": 2100000, "created": "2026-01-01 10:11:00", "files": [{"id": "f", "name": "Photo.jpg", "size": 2100000, "completed": 2100000, "mime": "text/plain"}]}]}""");peers=sample.Items("devices");tasks=sample.Items("tasks");'''))
+          PY
           dotnet publish src/Lantern.Android/Lantern.Android.csproj -c Release -o "$RUNNER_TEMP/build" -p:AndroidSdkDirectory="$ANDROID_HOME"
       - name: Check startup, device panel and switch
         shell: bash
@@ -130,7 +139,7 @@ jobs:
             echo "PASS Lantern $version started the native Android main activity on API $SDK"
           }
           install_apk -g "$RUNNER_TEMP/build/com.lantern.transfer-Signed.apk"
-          startup 82 0.7.49
+          startup 83 0.7.50
           trap 'device logcat -b crash -d | tail -45 || true; kill "$emu" 2>/dev/null || true' EXIT
           python3 - <<'PY'
           import os, subprocess, time, re, xml.etree.ElementTree as ET
@@ -175,30 +184,38 @@ jobs:
               raise RuntimeError('Missing '+label)
           time.sleep(4)
           find('传输中心')
-          tap(find('设置'))
-          tap(find('语言'))
-          for choose,expected,home,heading,name in [('英语','Language','Transfer','Transfers','en'),('Japanese','言語','転送','転送センター','ja'),('韓国語','언어','전송','전송 센터','ko'),('중국어 번체','語言','傳輸','傳輸中心','zh-Hant'),('簡體中文','语言','传输','传输中心','zh-Hans')]:
-              tap(find(choose))
-              find(expected)
-              screen('options-'+name)
-              call('shell','input','keyevent','4')
-              time.sleep(1)
-              find(expected)
-              screen('settings-'+name)
-              tap(find(home))
-              find(heading)
-              screen('home-'+name)
-              print('PASS language', name, flush=True)
-              if name=='zh-Hans': break
-              tap(find({'en':'Settings','ja':'設定','ko':'설정','zh-Hant':'設定'}[name]))
-              tap(find(expected))
+          screen('home')
+          tap(find('刷新设备'))
+          tap(find('与Studio Demo聊天'))
+          message=find('Demo short chat')
+          screen('short')
+          def bottom(n):return int(re.findall(r'\d+',n.get('bounds'))[3])
+          assert bottom(message)<bottom(find('输入消息'))*.6, 'Short chat pinned to bottom'
+          call('shell','input','keyevent','4')
+          time.sleep(2)
+          tap(find('进度'))
+          find('传输进度')
+          screen('progress')
+          tap(find('全部展开'))
+          find('收起详情')
+          screen('expanded')
+          tap(find('全部合并'))
+          tap(find('文件详情'))
+          tap(find('收起详情'))
+          for kind,name in [('发送','Report.txt'),('接收','Photo.jpg'),('全部','Report.txt')]:
+              tap(find(kind));find(name)
+          screen('filtered')
+          call('shell','cmd','uimode','night','yes')
+          time.sleep(3)
+          find('传输进度')
+          screen('dark')
           if os.environ['SDK']!='37':
               call('shell','settings','put','system','accelerometer_rotation','0')
               call('shell','settings','put','system','user_rotation','1')
-              time.sleep(4)
-              find('传输中心')
+              time.sleep(5)
+              find('传输进度')
               screen('landscape')
-          print('PASS native locale controls',flush=True)
+          print('PASS native progress, disclosure, direction and short chat position',flush=True)
           PY
       - name: Report isolated startup failure
         if: failure()
