@@ -138,11 +138,24 @@ public sealed partial class AndroidHost(Activity activity) : IPlatformHost
                 using var cursor = activity.ContentResolver!.Query(uri, [IOpenableColumns.DisplayName, IOpenableColumns.Size], null, null, null);
                 if (cursor is null || !cursor.MoveToFirst()) continue;
                 string name = cursor.GetString(0) ?? "file";
-                if (cursor.IsNull(1)) throw new IOException(L.T("请先将未知大小的云文件保存到本机"));
-                long size = cursor.GetLong(1);
+                long AssetLength()
+                {
+                    // MediaStore SIZE can lag a finished recording. Respect provider slice lengths.
+                    using var asset = activity.ContentResolver!.OpenAssetFileDescriptor(uri, "r");
+                    return asset?.Length ?? -1;
+                }
+                long size = AssetLength();
+                if (size < 0 && !cursor.IsNull(1)) size = cursor.GetLong(1);
+                if (size < 0) throw new IOException(L.T("请先将未知大小的云文件保存到本机"));
+                if (size > Transfers.MaxFileBytes) throw new IOException(L.T("文件大小超出限制"));
                 string mime = activity.ContentResolver.GetType(uri) ?? "application/octet-stream";
                 var source = new SourceFile(name, size, mime, () =>
-                    Task.FromResult(activity.ContentResolver.OpenInputStream(uri) ?? throw new IOException(L.T("无法打开文件"))));
+                {
+                    long current = AssetLength();
+                    if (current >= 0 && current != size)
+                        throw new IOException(L.T("源文件已变化，请重新选择文件发送"));
+                    return Task.FromResult(activity.ContentResolver.OpenInputStream(uri) ?? throw new IOException(L.T("无法打开文件")));
+                });
                 selected.Add((uri, new PickedFile(source, null)));
             }
 

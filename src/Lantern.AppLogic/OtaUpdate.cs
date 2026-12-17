@@ -7,11 +7,11 @@ namespace Lantern.AppLogic;
 
 public static class AppRelease
 {
-    public const string Version="0.7.50";
-    public const int AndroidCode=83;
+    public const string Version="0.7.51";
+    public const int AndroidCode=84;
     public const string PackageId="com.lantern.transfer";
     public static string LocalNotes=>L.Notes(Notes,Version);
-    public const string Notes="0.7.50\n• 调整传输进度字号。展开详情与切换收发筛选时，列表平滑过渡。\n• Windows 使用原生桌面界面，重做侧栏、滚动条与选项菜单。\n• 三端支持就地操作消息。短聊天从顶部开始显示，优化移动端设备列表和刷新图标。";
+    public const string Notes="0.7.51\n• 修复 Android 选择已录制视频时媒体库大小滞后，导致大文件在末尾中断的问题。\n• 发送前重新核对源文件长度，保留端到端加密、文件摘要与保存回执校验。";
 }
 
 public record OtaView(string Phase="idle",string Message="",ServerRelease? Release=null,long Completed=0,double Speed=0,object? Sources=null,string Outcome="");

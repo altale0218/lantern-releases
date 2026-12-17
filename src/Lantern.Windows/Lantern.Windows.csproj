@@ -4,5 +4,5 @@
   <ItemGroup><Content Include="../../licenses/*"><Link>licenses/%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory><CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory></Content></ItemGroup>
   <ItemGroup><Content Include="../../tools/Update-Windows.ps1" Link="Update-Windows.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
   <PropertyGroup><ApplicationIcon>Resources/lantern.ico</ApplicationIcon></PropertyGroup>
-  <PropertyGroup><Version>0.7.50</Version></PropertyGroup>
+  <PropertyGroup><Version>0.7.51</Version></PropertyGroup>
 </Project>
